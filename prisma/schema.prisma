@@ -454,7 +454,12 @@ enum ItemGroup {
   OUTDOOR_SPORTS
   CHILLED_FOOD
   BUILDING_MATERIALS
+  /// Retired: entries deactivated in 20261207120100; kept for historic OrderItem rows.
   EVENT_EQUIPMENT
+  COMMERCIAL_AUTOMOTIVE
+  COMMERCIAL_PHARMA
+  COMMERCIAL_FOOD_BEVERAGE
+  COMMERCIAL_OTHER
 }
 
 /// Where an `OrderItem` line came from: picked from the catalogue, typed by the

@@ -69,6 +69,22 @@ test.describe("parseGoodsParam", () => {
     expect(withGoodsParam("/book", "moving-home")).toBe("/book");
   });
 
+  test("drops the retired event shortcut", () => {
+    // "Event equipment" left the shortcut list; an old link carrying it opens
+    // the booking form with nothing preselected rather than failing.
+    expect(parseGoodsParam("event")).toBeNull();
+    expect(withGoodsParam("/", "event")).toBe("/");
+  });
+
+  test("forwards a sub-card code", () => {
+    // Commercial's sub-cards are full shortcut codes: a link straight to one
+    // survives sign-in/up like any top-level card.
+    expect(parseGoodsParam("commercial-pharma")).toBe("commercial-pharma");
+    expect(withGoodsParam("/", "commercial-pharma")).toBe(
+      "/?goods=commercial-pharma",
+    );
+  });
+
   test("treats a missing or repeated key as no answer", () => {
     expect(parseGoodsParam(null)).toBeNull();
     expect(parseGoodsParam(undefined)).toBeNull();

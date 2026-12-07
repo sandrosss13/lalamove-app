@@ -42,6 +42,10 @@
       "title": "Appliances",
       "description": "Fridges, washing machines, TVs"
     },
+    "commercial": {
+      "title": "Commercial products",
+      "description": "Auto, pharmacy, food and drink"
+    },
     "boxes": {
       "title": "Boxes and parcels",
       "description": "Boxes, suitcases, bags"
@@ -54,13 +58,25 @@
       "title": "Building materials",
       "description": "Cement, boards, tiles, timber"
     },
-    "event": {
-      "title": "Event equipment",
-      "description": "Tables, staging, sound"
-    },
     "pallets": {
       "title": "Pallets",
       "description": "EUR or industrial pallets"
+    },
+    "commercial-automotive": {
+      "title": "Automotive products",
+      "description": "Tires, batteries, oils, spare parts"
+    },
+    "commercial-pharma": {
+      "title": "Pharmaceutical products",
+      "description": "Medicines, cosmetics, medical devices"
+    },
+    "commercial-food": {
+      "title": "Food and beverages",
+      "description": "Water, drinks, canned and dry goods"
+    },
+    "commercial-other": {
+      "title": "Other goods",
+      "description": "Cartons and mixed stock"
     }
   },
   "languageToggle": {
@@ -86,6 +102,7 @@
     "floorOutOfRange": "{field} must be a whole number between 0 and {max}.",
     "helperCountOutOfRange": "helperCount must be a whole number between 0 and {max}.",
     "locationHelpersOutOfRange": "{field} must be a whole number between 0 and {max}.",
+    "locationInvalid": "{field} must be a point (lat, lng) inside Georgia.",
     "manualQuoteRequired": "This route is longer than {km} km, so it cannot be priced automatically. Please contact support for a quote.",
     "pickupaddressIsRequired": "pickupAddress is required.",
     "tariffChanged": "Prices were updated since you were quoted. Please review the new quote and book again.",
