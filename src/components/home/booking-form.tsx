@@ -2023,9 +2023,10 @@ export function BookingForm({
 
   // Keyed off the raw address *text*, not `pickupLocation`/`dropoffLocation`:
   // those only populate once a suggestion is picked from the browser-side
-  // Google Places autocomplete, but `/api/pricing/estimate` geocodes whatever
-  // address string it's given itself, server-side — it needs no client-side
-  // resolution at all. The automatic estimate below is debounced instead, so
+  // Google Places autocomplete. When they have, they are sent with the quote
+  // and priced from as-is; when they have not, `/api/pricing/estimate` falls
+  // back to geocoding the address string server-side — so a quote never has
+  // to wait for a pick. The automatic estimate below is debounced instead, so
   // typing an address does not spend a request per keystroke.
   const pricingInputsReady =
     sectionAnswered.route &&
@@ -2063,6 +2064,12 @@ export function BookingForm({
           vehicleTypeCode: pricedVehicleTypeCode,
           cargoCategory,
           ...locationHelpBody(pickupHelp, dropoffHelp),
+          // The exact points the user picked, so the route and the price are
+          // computed between the pins they see rather than wherever the
+          // server's geocoder would put the address text. `null` (no pick
+          // yet) makes the server geocode that address instead.
+          pickupLocation,
+          dropoffLocation,
         }),
         signal: controller.signal,
       });
@@ -2294,6 +2301,11 @@ export function BookingForm({
             scheduledAt: scheduledDateTime.toISOString(),
             pickupAddress,
             dropoffAddress,
+            // The picked points, exactly as the quote above was priced from:
+            // the route re-quotes with them, and stores them as the order's
+            // coordinates. `null` falls back to geocoding the address.
+            pickupLocation,
+            dropoffLocation,
             // The delivery-info captured at each end. `JSON.stringify` drops an
             // `undefined` value entirely, which is exactly the "no contact for
             // this stop" the endpoint reads as an empty block.

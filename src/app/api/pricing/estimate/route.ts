@@ -18,9 +18,10 @@ import { getClientSupportPhone } from "@/lib/support-contact";
  * and quotes again, so one booking is a run of recalculations, not one call.
  *
  * A script still cannot burn through the LocationIQ key, because each allowed
- * call costs three LocationIQ requests — two geocode lookups plus the
- * directions call that routes between them — which caps one caller at 60
- * LocationIQ requests a minute.
+ * call costs at most three LocationIQ requests — a geocode lookup for each
+ * endpoint the client sent no coordinates for (the booking form sends both,
+ * so usually none) plus the directions call that routes between them — which
+ * caps one caller at 60 LocationIQ requests a minute.
  */
 const RATE_LIMIT = { limit: 20, windowMs: 60_000 };
 
@@ -53,12 +54,13 @@ function getCallerKey(request: Request): string {
  *
  * It returns the distance, the expected driving time and the fare breakdown,
  * plus the road geometry the booking form draws on its preview map, and the
- * geocoded pickup/dropoff points themselves — the caller already knows the
- * addresses it asked about, but not the exact coordinates LocationIQ resolved
- * them to, and the booking form needs those to place its markers on the same
- * points the route and the price are actually based on (Google's Places
- * autocomplete, which is what places the marker beforehand, can resolve a long
- * street to a different point along it than LocationIQ does).
+ * pickup/dropoff points the route and the price are actually based on. The
+ * booking form sends the exact points the user picked from Google's Places
+ * autocomplete (`pickupLocation`/`dropoffLocation`), and those are used as-is;
+ * only an endpoint sent without one is geocoded from its address with
+ * LocationIQ (which often misplaces Georgian addresses — the reason the
+ * client's point is preferred). Returning the points lets the form place its
+ * markers on exactly what was priced either way.
  *
  * It also returns the price at each of the three service levels, so the booking
  * form can show the tiers side by side without re-quoting per tier, plus the

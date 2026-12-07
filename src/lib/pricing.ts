@@ -10,7 +10,8 @@
  * imported them from here). This module is the Prisma-reading half: it loads
  * the vehicle's `PricingRule`, the `PricingConfig` singleton, the
  * `HelperFloorBand` rows and the `RouteAllowance` for the trip's city pair,
- * geocodes and routes, then hands everything to `computeQuote`.
+ * places both endpoints (the client's own coordinates where it sent them,
+ * geocoding otherwise) and routes, then hands everything to `computeQuote`.
  *
  * Server-only in practice — it reads pricing data through Prisma and pulls in
  * the geocoding module, which reads env vars. (Importing it without querying,
@@ -30,6 +31,7 @@ import {
   geocodeAddress,
   getRoute,
   haversineDistanceKm,
+  isWithinGeorgia,
   type LatLng,
   type Route,
 } from "@/lib/geo";
@@ -103,6 +105,17 @@ export type QuoteInput = {
    * endpoint ignores it.
    */
   tariffVersion: number | null;
+  /**
+   * The exact pickup point the client picked (the booking form's Google
+   * Places selection), when it sent one. Preferred over geocoding
+   * `pickupAddress`: LocationIQ often places Georgian addresses somewhere
+   * else, which moved the map markers and priced the wrong route. `null` or
+   * absent → `estimateDelivery` geocodes the address text, as before.
+   * Validated by `parseQuoteFields` to lie inside Georgia.
+   */
+  pickupLocation?: LatLng | null;
+  /** The dropoff's counterpart of `pickupLocation`. */
+  dropoffLocation?: LatLng | null;
 };
 
 /** Re-exported tier type: an alias of the generated `ServiceLevel` enum. */
@@ -315,6 +328,12 @@ const LOCATION_FIELDS = [
  * `tariffVersion` (optional positive integer) is the version the client was
  * quoted at; see `QuoteInput.tariffVersion`.
  *
+ * `pickupLocation`/`dropoffLocation` (optional, may be `null`) are the exact
+ * `{ lat, lng }` points the client picked; see `QuoteInput.pickupLocation`.
+ * When present each must be an object of two finite numbers inside Georgia
+ * (`isWithinGeorgia`) — they are pricing inputs, so a point elsewhere is
+ * refused rather than quoted.
+ *
  * `t` localises the messages into the caller's request locale; without it the
  * English original is returned.
  */
@@ -335,6 +354,8 @@ export function parseQuoteFields(
     cargoCategory,
     helperCount,
     tariffVersion,
+    pickupLocation,
+    dropoffLocation,
   } = record;
 
   if (typeof pickupAddress !== "string" || pickupAddress.trim().length === 0) {
@@ -494,6 +515,28 @@ export function parseQuoteFields(
     };
   }
 
+  const locations: Partial<Record<"pickup" | "dropoff", LatLng | null>> = {};
+  for (const [end, value] of [
+    ["pickup", pickupLocation],
+    ["dropoff", dropoffLocation],
+  ] as const) {
+    if (value === undefined || value === null) {
+      locations[end] = null;
+      continue;
+    }
+    const location = parseLocation(value);
+    if (!location) {
+      return {
+        error: message(
+          "common.pricing.locationInvalid",
+          `${end}Location must be a point (lat, lng) inside Georgia.`,
+          { field: `${end}Location` },
+        ),
+      };
+    }
+    locations[end] = location;
+  }
+
   return {
     data: {
       pickupAddress: pickupAddress.trim(),
@@ -504,8 +547,34 @@ export function parseQuoteFields(
       dropoffHelp,
       helperCount: crewHelperCount(pickupHelp, dropoffHelp),
       tariffVersion: typeof tariffVersion === "number" ? tariffVersion : null,
+      pickupLocation: locations.pickup ?? null,
+      dropoffLocation: locations.dropoff ?? null,
     },
   };
+}
+
+/**
+ * A client-supplied `{ lat, lng }` as a `LatLng`, or `null` when it is not
+ * one: not an object, a coordinate that is not a finite number (`NaN` and
+ * `Infinity` cannot survive JSON, but a direct caller could pass them), or a
+ * point outside Georgia. Extra properties are dropped rather than carried
+ * into the quote.
+ */
+function parseLocation(value: unknown): LatLng | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { lat, lng } = value as Record<string, unknown>;
+  if (
+    typeof lat !== "number" ||
+    typeof lng !== "number" ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  ) {
+    return null;
+  }
+  const location = { lat, lng };
+  return isWithinGeorgia(location) ? location : null;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -514,8 +583,15 @@ export function parseQuoteFields(
 
 /**
  * Resolve the vehicle type and its rates, check the cargo may travel in it,
- * check the helper counts against the config, geocode both addresses, route
+ * check the helper counts against the config, place both endpoints, route
  * between them, then derive the itemised price with `computeQuote`.
+ *
+ * An endpoint is placed at the client's own `pickupLocation`/`dropoffLocation`
+ * when the input carries one (the exact Places pick the user saw on the map);
+ * only an endpoint without one is geocoded from its address text, and fails
+ * `unresolved_address` when LocationIQ cannot place it. Everything downstream —
+ * the route, the distance, the returned `pickup`/`dropoff`, and so the order's
+ * stored coordinates — uses those points.
  *
  * Cheap local checks come first so no LocationIQ lookup is spent on a request
  * that cannot be quoted. Distance and duration come from the real driving
@@ -539,6 +615,8 @@ export async function estimateDelivery(
     cargoCategory,
     pickupHelp,
     dropoffHelp,
+    pickupLocation,
+    dropoffLocation,
   }: QuoteInput,
   now: Date = new Date(),
 ): Promise<DeliveryEstimateResult> {
@@ -582,9 +660,13 @@ export async function estimateDelivery(
     };
   }
 
+  // The client's point wins: it is the one the user picked and saw on the
+  // map, and geocoding the text instead is what put Georgian addresses in the
+  // wrong place. Geocoding is the fallback, spent only on an endpoint the
+  // client did not place.
   const [pickup, dropoff] = await Promise.all([
-    geocodeAddress(pickupAddress),
-    geocodeAddress(dropoffAddress),
+    pickupLocation ?? geocodeAddress(pickupAddress),
+    dropoffLocation ?? geocodeAddress(dropoffAddress),
   ]);
 
   if (!pickup) {
