@@ -37,21 +37,27 @@ import { CARGO_MEASUREMENT_BOUNDS } from "@/lib/cargo";
 /* -------------------------------------------------------------------------- */
 
 /**
- * `ItemGroup` members, in the order the editor lists the groups (the same
- * order as the schema, which is the order the booking form's browse view
- * uses). The `Record` makes a new enum member a typecheck failure here until it
- * is placed.
+ * `ItemGroup` members, in the order the editor lists the groups: the household
+ * groups, then the commercial-goods groups after the kitchen, then everything
+ * else. `EVENT_EQUIPMENT` is retired (its entries were deactivated by migration
+ * 20261207120100) but stays a valid group so historic rows can still be shown
+ * and edited; it sorts last. The `Record` makes a new enum member a typecheck
+ * failure here until it is placed.
  */
 const ITEM_GROUP_ORDER: Record<ItemGroup, number> = {
   LIVING_ROOM: 0,
   BEDROOM: 1,
   KITCHEN_APPLIANCES: 2,
-  OFFICE: 3,
-  BOXES_PARCELS: 4,
-  OUTDOOR_SPORTS: 5,
-  CHILLED_FOOD: 6,
-  BUILDING_MATERIALS: 7,
-  EVENT_EQUIPMENT: 8,
+  COMMERCIAL_AUTOMOTIVE: 3,
+  COMMERCIAL_PHARMA: 4,
+  COMMERCIAL_FOOD_BEVERAGE: 5,
+  COMMERCIAL_OTHER: 6,
+  OFFICE: 7,
+  BOXES_PARCELS: 8,
+  OUTDOOR_SPORTS: 9,
+  CHILLED_FOOD: 10,
+  BUILDING_MATERIALS: 11,
+  EVENT_EQUIPMENT: 12,
 };
 
 export const ITEM_GROUPS = (Object.keys(ITEM_GROUP_ORDER) as ItemGroup[]).sort(

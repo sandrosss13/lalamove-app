@@ -128,8 +128,11 @@ import {
   GOODS_SHORTCUTS,
   isGoodsShortcutCode,
   shortcutsFor,
+  subShortcutsOf,
+  topLevelCodeOf,
   type GoodsShortcut,
   type GoodsShortcutCode,
+  type ItemGroupCode,
 } from "@/lib/goods-shortcuts";
 
 /** A single map coordinate, as `AddressAutocomplete` reports it. Mirrors
@@ -400,6 +403,49 @@ function goodsShortcutByCode(
  */
 function initialItemLines(shortcut: GoodsShortcut | null): PickerLine[] {
   return shortcut?.mode === "pallets" ? addPalletLine([]) : [];
+}
+
+/**
+ * One step-3 goods card: an `aria-pressed` pick card, matching the vehicle
+ * grid below. Shared by the top row and a parent's sub-cards, so the two rows
+ * cannot drift apart.
+ */
+function GoodsShortcutCard({
+  shortcut,
+  selected,
+  onPick,
+}: {
+  shortcut: GoodsShortcut;
+  selected: boolean;
+  onPick: (shortcut: GoodsShortcut) => void;
+}) {
+  // Shared with the landing page's tiles: one wording for the same shortcut
+  // wherever it appears.
+  const tGoods = useTranslations("common.goodsShortcut");
+  const { code, Icon } = shortcut;
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onPick(shortcut)}
+      className={`${PICK_CARD_BASE_CLASSES} gap-1.5 ${
+        selected ? PICK_CARD_SELECTED_CLASSES : PICK_CARD_IDLE_CLASSES
+      }`}
+    >
+      <Icon
+        aria-hidden="true"
+        className={`size-5 ${selected ? "text-accent" : "text-muted"}`}
+      />
+      <span className="pr-4 text-[0.8125rem] leading-snug font-semibold text-paper">
+        {tGoods(`${code}.title`)}
+      </span>
+      <span className="text-xs leading-snug text-muted">
+        {tGoods(`${code}.description`)}
+      </span>
+      {selected ? <SelectedTick /> : null}
+    </button>
+  );
 }
 /** Placeholder for a figure that isn't known yet. */
 const EMPTY_STAT = "—";
@@ -969,9 +1015,6 @@ export function BookingForm({
     // local zone the `Date` is constructed in.
     timeSlotFormatter.format(new Date(2000, 0, 1, slot.hour, slot.minute));
   const tShared = useTranslations("common.shared");
-  // The goods shortcuts' titles and descriptions, shared with the landing
-  // page's tiles — one wording for the same shortcut wherever it appears.
-  const tGoods = useTranslations("common.goodsShortcut");
   const router = useRouter();
 
   // The shared radio `name` binding the three load-space radios together, for
@@ -1131,8 +1174,20 @@ export function BookingForm({
       initialItems?.lines ??
       initialItemLines(goodsShortcutByCode(initialGoods)),
   );
+  /**
+   * The catalogue group the picker is asked to open on. Kept apart from
+   * `goodsShortcut` because a parent card (Commercial) has no group of its
+   * own: picking it reveals its sub-cards and must leave the picker on
+   * whatever group it was showing, not reset it. Only a card with a group
+   * moves it (`handleGoodsShortcut`).
+   */
+  const [pickerGroup, setPickerGroup] = useState<ItemGroupCode | null>(
+    () => goodsShortcutByCode(initialGoods)?.group ?? null,
+  );
   const activeMode = effectiveMode(loadMode, accountType);
-  const selectedGoodsShortcut = goodsShortcutByCode(goodsShortcut);
+  /** The top-row card the current pick belongs to (a sub-card's parent). */
+  const topLevelGoods =
+    goodsShortcut === null ? null : topLevelCodeOf(goodsShortcut);
 
   /** The item catalogue in the UI language, fetched once per page load. */
   const {
@@ -1199,6 +1254,9 @@ export function BookingForm({
     // `GoodsShortcut` types its code as a plain string.
     if (isGoodsShortcutCode(shortcut.code)) {
       setGoodsShortcut(shortcut.code);
+    }
+    if (shortcut.group !== null) {
+      setPickerGroup(shortcut.group);
     }
     setLoadMode(shortcut.mode);
     // Pallets opens on one group to fill in, exactly as flipping the picker's
@@ -2780,44 +2838,48 @@ export function BookingForm({
                 catalogue group (or, for a business, on Pallets) and decides
                 nothing else — the cargo category is derived from the items.
                 `aria-pressed` buttons, matching the cargo-category grid this
-                replaced and the vehicle grid below. */}
+                replaced and the vehicle grid below. A sub-card's pick keeps
+                its parent pressed in the top row (`topLevelCodeOf`). */}
             <StepCard
               step={3}
               title={t("whatAreYouMoving")}
               description={t("pickTheClosestMatchYoullList")}
             >
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {shortcutsFor(accountType).map((shortcut) => {
-                  const { code, Icon } = shortcut;
-                  const selected = code === goodsShortcut;
-
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => handleGoodsShortcut(shortcut)}
-                      className={`${PICK_CARD_BASE_CLASSES} gap-1.5 ${
-                        selected
-                          ? PICK_CARD_SELECTED_CLASSES
-                          : PICK_CARD_IDLE_CLASSES
-                      }`}
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className={`size-5 ${selected ? "text-accent" : "text-muted"}`}
-                      />
-                      <span className="pr-4 text-[0.8125rem] leading-snug font-semibold text-paper">
-                        {tGoods(`${code}.title`)}
-                      </span>
-                      <span className="text-xs leading-snug text-muted">
-                        {tGoods(`${code}.description`)}
-                      </span>
-                      {selected ? <SelectedTick /> : null}
-                    </button>
-                  );
-                })}
+                {shortcutsFor(accountType).map((shortcut) => (
+                  <GoodsShortcutCard
+                    key={shortcut.code}
+                    shortcut={shortcut}
+                    selected={shortcut.code === topLevelGoods}
+                    onPick={handleGoodsShortcut}
+                  />
+                ))}
               </div>
+              {/* A parent card (Commercial) reveals its sub-cards here; each
+                  opens the picker on its own catalogue group. */}
+              {topLevelGoods === "commercial" ? (
+                <div
+                  role="group"
+                  aria-label={t("commercialKindLegend")}
+                  className="mt-4 flex flex-col gap-2"
+                >
+                  <p aria-hidden="true" className={PANEL_LABEL_CLASSES}>
+                    {t("commercialKindLegend")}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {subShortcutsOf("commercial", accountType).map(
+                      (shortcut) => (
+                        <GoodsShortcutCard
+                          key={shortcut.code}
+                          shortcut={shortcut}
+                          selected={shortcut.code === goodsShortcut}
+                          onPick={handleGoodsShortcut}
+                        />
+                      ),
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </StepCard>
 
             <StepCard
@@ -2835,7 +2897,7 @@ export function BookingForm({
                   submits them. The picker keeps only presentation state. */}
               <ItemListPicker
                 accountType={accountType}
-                initialGroup={selectedGoodsShortcut?.group ?? null}
+                initialGroup={pickerGroup}
                 mode={loadMode}
                 onModeChange={setLoadMode}
                 lines={itemLines}
@@ -3741,12 +3803,13 @@ export function BookingForm({
               className={`mt-3 lg:mt-0 lg:block ${mapVisible ? "block" : "hidden"}`}
             >
               <RoutePreviewMap
-                // Once an estimate has resolved, its LocationIQ-geocoded points
-                // are what the route line and the price are actually based on —
-                // preferred here over the Places autocomplete pin so the
-                // markers and the route line agree. Before that (or if pricing
-                // fell back and returned none), the Places pin is the best
-                // coordinate available.
+                // Once an estimate has resolved, its points are what the route
+                // line and the price are actually based on — preferred here so
+                // the markers and the route line always agree. They are the
+                // Places pins themselves whenever the form had them to send;
+                // only an address sent without one is geocoded server-side.
+                // Before an estimate (or if pricing returned none), the Places
+                // pin is the best coordinate available.
                 pickup={estimate?.pickup ?? pickupLocation}
                 pickupLabel={pickupAddress}
                 dropoff={estimate?.dropoff ?? dropoffLocation}

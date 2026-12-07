@@ -190,7 +190,8 @@
     "manualQuoteTitle": "This route needs a personal quote",
     "manualQuoteFallback": "This route is too long to price online. Please contact our support team for a quote.",
     "manualQuoteCall": "Call support: {phone}",
-    "priceUpdatedReviewAndBook": "The price has been updated. Please review the new total and press Book again."
+    "priceUpdatedReviewAndBook": "The price has been updated. Please review the new total and press Book again.",
+    "commercialKindLegend": "What kind of products?"
   },
   "homeEntry": {
     "loading": "Loading…"
@@ -219,6 +220,10 @@
       "livingRoom": "Living room",
       "bedroom": "Bedroom",
       "kitchenAppliances": "Kitchen and appliances",
+      "commercialAutomotive": "Automotive products",
+      "commercialPharma": "Pharmaceutical products",
+      "commercialFoodBeverage": "Food and beverages",
+      "commercialOther": "Other commercial goods",
       "office": "Office",
       "boxesParcels": "Boxes and parcels",
       "outdoorSports": "Outdoor and sport",

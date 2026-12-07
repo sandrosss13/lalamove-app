@@ -28,6 +28,12 @@ export const ITEM_GROUP_LABEL_KEYS: Record<ItemGroup, string> = {
   BUILDING_MATERIALS:
     "admin.adminContentItemCatalogue.groups.buildingMaterials",
   EVENT_EQUIPMENT: "admin.adminContentItemCatalogue.groups.eventEquipment",
+  COMMERCIAL_AUTOMOTIVE:
+    "admin.adminContentItemCatalogue.groups.commercialAutomotive",
+  COMMERCIAL_PHARMA: "admin.adminContentItemCatalogue.groups.commercialPharma",
+  COMMERCIAL_FOOD_BEVERAGE:
+    "admin.adminContentItemCatalogue.groups.commercialFoodBeverage",
+  COMMERCIAL_OTHER: "admin.adminContentItemCatalogue.groups.commercialOther",
 };
 
 export const CHASSIS_TYPE_LABEL_KEYS: Record<ChassisType, string> = {

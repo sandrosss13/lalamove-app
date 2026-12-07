@@ -141,13 +141,20 @@ export type ItemListPickerProps = {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Browse groups, in `ItemGroup` enum order, with their keys under
+ * Browse groups, in the order the picker lists them, with their keys under
  * `home.itemListPicker.groups`. A `Record` so a new group fails typecheck here.
+ * Only groups with at least one item in the catalogue are offered
+ * (`BrowseGroups`), so the retired `EVENT_EQUIPMENT`, whose items are all
+ * deactivated, never shows.
  */
 const GROUP_KEYS: Record<ItemGroupCode, string> = {
   LIVING_ROOM: "livingRoom",
   BEDROOM: "bedroom",
   KITCHEN_APPLIANCES: "kitchenAppliances",
+  COMMERCIAL_AUTOMOTIVE: "commercialAutomotive",
+  COMMERCIAL_PHARMA: "commercialPharma",
+  COMMERCIAL_FOOD_BEVERAGE: "commercialFoodBeverage",
+  COMMERCIAL_OTHER: "commercialOther",
   OFFICE: "office",
   BOXES_PARCELS: "boxesParcels",
   OUTDOOR_SPORTS: "outdoorSports",
