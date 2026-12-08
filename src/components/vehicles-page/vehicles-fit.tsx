@@ -7,10 +7,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
-import { loadBucketLimits, vehiclesFittingLoad } from "@/lib/vehicles-page";
+import {
+  formatKg,
+  loadBucketLimits,
+  vehiclesFittingLoad,
+} from "@/lib/vehicles-page";
 
 /**
  * The interactive layer of `/vehicles`: the hero's "Which vehicle do I need?"
@@ -86,6 +90,7 @@ export function WhichVehicleHelper() {
   const fit = useVehiclesFit();
   const t = useTranslations("vehiclesCatalogue.helper");
   const format = useFormatter();
+  const locale = useLocale();
 
   if (!fit || fit.vehicles.length === 0) {
     return null;
@@ -124,9 +129,7 @@ export function WhichVehicleHelper() {
                   : "bg-transparent text-home-on-night hover:border-home-on-night",
               )}
             >
-              {t("upTo", {
-                kg: format.number(limit, { maximumFractionDigits: 0 }),
-              })}
+              {t("upTo", { kg: formatKg(limit, locale) })}
             </button>
           );
         })}

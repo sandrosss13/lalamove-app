@@ -129,6 +129,20 @@ export function cargoVolumeM3(row: {
 // ---------------------------------------------------------------------------
 
 /** Most weight choices the helper offers, so the row stays one glance wide. */
+/**
+ * A whole number of kilograms with a thousands separator, the same on the
+ * server and in every browser: `1,100` in English, `1 100` (no-break space)
+ * in Georgian. `Intl` is not used because its Georgian data differs between
+ * engines (Node leaves 4-digit numbers ungrouped, browsers vary), which made
+ * the helper and the cards disagree.
+ */
+export function formatKg(value: number, locale: string): string {
+  const digits = String(Math.round(Math.abs(value)));
+  const separator = locale.startsWith("ka") ? "\u00a0" : ",";
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
+  return value < 0 ? `-${grouped}` : grouped;
+}
+
 export const MAX_LOAD_BUCKETS = 4;
 
 /**

@@ -1,7 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { LandingLink } from "@/components/landing/landing-link";
-import { VehicleGlyph } from "@/components/landing/vehicle-glyph";
 import {
   SITE_BODY,
   SITE_CONTAINER,
@@ -22,6 +21,7 @@ import {
   VEHICLE_CATEGORY_ORDER,
   cargoVolumeM3,
   coolingRegime,
+  formatKg,
   formatTemperatureC,
 } from "@/lib/vehicles-page";
 
@@ -79,11 +79,9 @@ function cargoSpaceText(
 function payloadText(
   vehicleType: VehiclesPageType,
   t: Translator,
-  format: Formatter,
+  locale: AppLocale,
 ): string {
-  return t("payloadValue", {
-    kg: format.number(vehicleType.maxPayloadKg, { maximumFractionDigits: 0 }),
-  });
+  return t("payloadValue", { kg: formatKg(vehicleType.maxPayloadKg, locale) });
 }
 
 function bodyText(vehicleType: VehiclesPageType, t: Translator): string {
@@ -179,7 +177,7 @@ export async function VehiclesCatalogue({
       (locale === "ka"
         ? vehicleType.descriptionKa
         : vehicleType.descriptionEn) ?? null,
-    payload: payloadText(vehicleType, t, format),
+    payload: payloadText(vehicleType, t, locale),
     volume: cargoVolumeM3(vehicleType),
     cargoSpace: cargoSpaceText(vehicleType, t, format),
     body: bodyText(vehicleType, t),
@@ -212,25 +210,28 @@ export async function VehiclesCatalogue({
                 category={vehicleType.category}
                 className="flex flex-col overflow-hidden rounded-[22px] bg-home-surface"
               >
-                <div className="relative grid h-[190px] place-items-center bg-home-slot text-home-muted">
-                  {vehicleType.imageUrl ? (
-                    // Plain <img>: CMS photo URLs can point at any host.
-                    // eslint-disable-next-line @next/next/no-img-element
+                {vehicleType.imageUrl ? (
+                  <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-home-slot">
+                    {/* Plain <img>: CMS photo URLs can point at any host. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={vehicleType.imageUrl}
                       alt={name}
                       loading="lazy"
-                      className="h-full w-full object-cover"
+                      className="absolute inset-0 size-full object-cover"
                     />
-                  ) : (
-                    <VehicleGlyph />
-                  )}
-                  <span className="absolute top-4 left-4 rounded-full bg-home-surface px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
-                    {classTitle(vehicleType.category)}
-                  </span>
-                </div>
+                    <span className="absolute top-4 left-4 rounded-full bg-home-surface px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
+                      {classTitle(vehicleType.category)}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex flex-1 flex-col gap-[18px] p-6">
                   <div>
+                    {vehicleType.imageUrl ? null : (
+                      <span className="mb-3 inline-block rounded-full bg-home-chip px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
+                        {classTitle(vehicleType.category)}
+                      </span>
+                    )}
                     <h2 className="m-0 text-[24px] leading-tight font-semibold tracking-[-0.01em]">
                       {name}
                     </h2>
@@ -282,9 +283,10 @@ export async function VehiclesCatalogue({
                   <div className="mt-auto flex items-center justify-end gap-3 border-t border-home-line pt-[18px]">
                     <LandingLink
                       href={BOOK_HREF}
-                      className="rounded-full bg-home-btn-bg px-5 py-3 text-center text-[15px] font-semibold text-home-btn-fg transition-opacity hover:opacity-90"
+                      ariaLabel={t("bookVehicle", { vehicle: name })}
+                      className="inline-flex min-h-11 items-center rounded-full bg-home-btn-bg px-6 py-3 text-center text-[15px] font-semibold text-home-btn-fg transition-opacity hover:opacity-90"
                     >
-                      {t("bookVehicle", { vehicle: name })}
+                      {t("book")}
                     </LandingLink>
                   </div>
                 </div>

@@ -55,9 +55,9 @@
     "volumeValue": "{volume} მ³",
     "body": "ძარა",
     "bodyTypes": {
-      "DRY_BOX": "მშრალი ფურგონი",
-      "REFRIGERATED": "მაცივარ-ფურგონი",
-      "OPEN_CHASSIS": "ღია პლატფორმა"
+      "DRY_BOX": "დახურული ძარა",
+      "REFRIGERATED": "მაცივარი",
+      "OPEN_CHASSIS": "ღია ძარა"
     },
     "cooling": "გაგრილება",
     "coolingRange": "{min}-დან {max}-მდე",

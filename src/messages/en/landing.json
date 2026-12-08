@@ -55,9 +55,9 @@
     "volumeValue": "{volume} m³",
     "body": "Body",
     "bodyTypes": {
-      "DRY_BOX": "Dry box",
+      "DRY_BOX": "Closed box",
       "REFRIGERATED": "Refrigerated",
-      "OPEN_CHASSIS": "Open chassis"
+      "OPEN_CHASSIS": "Open body"
     },
     "cooling": "Cooling",
     "coolingRange": "{min} to {max}",
@@ -74,7 +74,7 @@
       "OPEN_FLATBED": "Open flatbed, any side"
     },
     "book": "Book",
-    "bookVehicle": "Book a {vehicle}",
+    "bookVehicle": "Book the {vehicle}",
     "empty": "No vehicles to show right now. Please check back soon."
   }
 }

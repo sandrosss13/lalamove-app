@@ -6,7 +6,11 @@
 
 import { expect, test } from "@playwright/test";
 
-import { loadBucketLimits, vehiclesFittingLoad } from "@/lib/vehicles-page";
+import {
+  formatKg,
+  loadBucketLimits,
+  vehiclesFittingLoad,
+} from "@/lib/vehicles-page";
 
 test.describe("loadBucketLimits", () => {
   test("distinct positive payloads, ascending", () => {
@@ -45,5 +49,15 @@ test.describe("vehiclesFittingLoad", () => {
 
   test("nothing rated for it, nothing suggested", () => {
     expect(codes(20000)).toEqual([]);
+  });
+});
+
+test.describe("formatKg", () => {
+  test("groups thousands the same way everywhere", () => {
+    expect(formatKg(400, "en")).toBe("400");
+    expect(formatKg(1100, "en")).toBe("1,100");
+    expect(formatKg(10000, "en")).toBe("10,000");
+    expect(formatKg(1100, "ka")).toBe("1\u00a0100");
+    expect(formatKg(10000, "ka")).toBe("10\u00a0000");
   });
 });
