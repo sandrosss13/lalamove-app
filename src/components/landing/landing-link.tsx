@@ -63,12 +63,15 @@ export function LandingLink({
   onClick,
   children,
   ariaLabel,
+  ariaCurrent,
 }: {
   href: string;
   className?: string;
   onClick?: () => void;
   children: ReactNode;
   ariaLabel?: string;
+  /** `"page"` on the nav link for the page being shown. */
+  ariaCurrent?: "page";
 }) {
   const resolved = useLandingHref(href);
 
@@ -79,6 +82,7 @@ export function LandingLink({
         className={className}
         onClick={onClick}
         aria-label={ariaLabel}
+        aria-current={ariaCurrent}
       >
         {children}
       </Link>
@@ -94,6 +98,7 @@ export function LandingLink({
       className={className}
       onClick={onClick}
       aria-label={ariaLabel}
+      aria-current={ariaCurrent}
       rel={isExternal ? "noreferrer" : undefined}
     >
       {children}

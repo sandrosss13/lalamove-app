@@ -1,13 +1,18 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import {
-  HOME_CARD,
-  HOME_CONTAINER,
-  HOME_MONO_LABEL,
-  HOME_SECTION_INTRO,
-} from "@/components/landing/landing-home-styles";
 import { LandingLink } from "@/components/landing/landing-link";
 import { VehicleGlyph } from "@/components/landing/vehicle-glyph";
+import {
+  SITE_BODY,
+  SITE_CONTAINER,
+  SITE_H2,
+  SITE_SECTION,
+} from "@/components/site-pages/site-page-styles";
+import {
+  DutyClassFilter,
+  VehicleCardFrame,
+  type FitVehicle,
+} from "@/components/vehicles-page/vehicles-fit";
 import type { AppLocale } from "@/i18n/routing";
 import type { VehicleTypesContent } from "@/lib/admin/home-page-content";
 import { cn } from "@/lib/utils";
@@ -20,16 +25,19 @@ import {
   formatTemperatureC,
 } from "@/lib/vehicles-page";
 
-/** Where a card's Book button goes — the same target as the homepage card. */
-const BOOK_HREF = "/sign-up";
+/**
+ * Where a card's Book button goes: the guest-friendly booking form. Booking is
+ * goods-first (the form recommends the vehicle from the items), so no vehicle
+ * code travels with it.
+ */
+const BOOK_HREF = "/book";
 
 type Translator = Awaited<ReturnType<typeof getTranslations>>;
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
+type Category = (typeof VEHICLE_CATEGORY_ORDER)[number];
 
-/** One spec row of a card. */
-type SpecRow = { term: string; value: string };
-
-function coolingText(vehicleType: VehiclesPageType, t: Translator): string {
+/** The cooling figures as a tag, or `null` when there are none to show. */
+function coolingTag(vehicleType: VehiclesPageType, t: Translator) {
   const regime = coolingRegime(vehicleType);
   switch (regime.kind) {
     case "range":
@@ -41,84 +49,98 @@ function coolingText(vehicleType: VehiclesPageType, t: Translator): string {
       return t("coolingFrom", { min: formatTemperatureC(regime.minTempC) });
     case "upTo":
       return t("coolingUpTo", { max: formatTemperatureC(regime.maxTempC) });
+    // "Refrigerated" without figures is already the body tag.
     case "refrigerated":
-      return t("coolingRefrigerated");
     case "none":
-      return t("coolingNone");
+      return null;
   }
 }
 
-function specRows(
+/** "L × W × H m", or "L × W m, open top" for an open body. */
+function cargoSpaceText(
   vehicleType: VehiclesPageType,
   t: Translator,
   format: Formatter,
-): SpecRow[] {
+): string {
   const metres = (value: number) =>
     format.number(value, { maximumFractionDigits: 2 });
-  const volume = cargoVolumeM3(vehicleType);
-  const isOpen = vehicleType.cargoHeightM <= 0;
+  return vehicleType.cargoHeightM <= 0
+    ? t("dimensionsOpenValue", {
+        length: metres(vehicleType.cargoLengthM),
+        width: metres(vehicleType.cargoWidthM),
+      })
+    : t("dimensionsValue", {
+        length: metres(vehicleType.cargoLengthM),
+        width: metres(vehicleType.cargoWidthM),
+        height: metres(vehicleType.cargoHeightM),
+      });
+}
 
-  const rows: SpecRow[] = [
-    {
-      term: t("payload"),
-      value: t("payloadValue", {
-        kg: format.number(vehicleType.maxPayloadKg, {
-          maximumFractionDigits: 0,
-        }),
-      }),
-    },
-    {
-      term: t("dimensions"),
-      value: isOpen
-        ? t("dimensionsOpenValue", {
-            length: metres(vehicleType.cargoLengthM),
-            width: metres(vehicleType.cargoWidthM),
-          })
-        : t("dimensionsValue", {
-            length: metres(vehicleType.cargoLengthM),
-            width: metres(vehicleType.cargoWidthM),
-            height: metres(vehicleType.cargoHeightM),
-          }),
-    },
-  ];
+function payloadText(
+  vehicleType: VehiclesPageType,
+  t: Translator,
+  format: Formatter,
+): string {
+  return t("payloadValue", {
+    kg: format.number(vehicleType.maxPayloadKg, { maximumFractionDigits: 0 }),
+  });
+}
 
-  if (volume !== null) {
-    rows.push({
-      term: t("volume"),
-      value: t("volumeValue", {
-        volume: format.number(volume, { maximumFractionDigits: 1 }),
-      }),
-    });
+function bodyText(vehicleType: VehiclesPageType, t: Translator): string {
+  return vehicleType.bodyTypes.length > 0
+    ? vehicleType.bodyTypes.map((body) => t(`bodyTypes.${body}`)).join(", ")
+    : "—";
+}
+
+/** A card's tags: each body, the cooling figures (if any), loading access. */
+function cardTags(vehicleType: VehiclesPageType, t: Translator): string[] {
+  const tags = vehicleType.bodyTypes.map((body) => t(`bodyTypes.${body}`));
+  const cooling = coolingTag(vehicleType, t);
+  if (cooling) {
+    tags.push(`${t("cooling")}: ${cooling}`);
   }
+  tags.push(t(`loadingAccess.${vehicleType.loadingAccessType}`));
+  return tags;
+}
 
-  rows.push(
-    {
-      term: t("body"),
-      value:
-        vehicleType.bodyTypes.length > 0
-          ? vehicleType.bodyTypes
-              .map((body) => t(`bodyTypes.${body}`))
-              .join(", ")
-          : "—",
-    },
-    { term: t("cooling"), value: coolingText(vehicleType, t) },
-    {
-      term: t("loading"),
-      value: t(`loadingAccess.${vehicleType.loadingAccessType}`),
-    },
-  );
-
-  return rows;
+/** The duty-class label: the admin's homepage label, else the catalog's. */
+function classTitles(
+  content: VehicleTypesContent,
+  t: Translator,
+): Record<Category, string> {
+  return {
+    MEDIUM_DUTY: content.mediumDutyLabel?.trim() || t("categories.MEDIUM_DUTY"),
+    HEAVY_DUTY: content.heavyDutyLabel?.trim() || t("categories.HEAVY_DUTY"),
+  };
 }
 
 /**
- * The `/vehicles` page body: heading and intro, then one section per duty
- * class with a card per vehicle type — photo (or the glyph), localized name,
- * class, optional blurb, the spec list and a Book button. Server-rendered so
- * the whole catalogue is in the HTML for search.
+ * What the client "Which vehicle do I need?" helper needs: each type's code,
+ * localized name, payload and class. Built on the server, so the names match
+ * the cards exactly.
+ */
+export async function vehiclesFitList(
+  locale: AppLocale,
+  vehicleTypes: VehiclesPageType[],
+): Promise<FitVehicle[]> {
+  const tRoot = await getTranslations({ locale });
+  return vehicleTypes.map((vehicleType) => ({
+    code: vehicleType.code,
+    name: vehicleTypeSpecLabel(vehicleType.code, vehicleType.label, tRoot),
+    maxPayloadKg: vehicleType.maxPayloadKg,
+    category: vehicleType.category,
+  }));
+}
+
+/**
+ * The `/vehicles` page body: a sticky duty-class filter, one card per vehicle
+ * type — photo (or the glyph), class pill, localized name, the admin's blurb,
+ * payload / volume / cargo space, body, cooling and loading tags and a Book
+ * button — then a side-by-side table of every type.
  *
- * Rendered inside `SitePageShell`, which supplies the chrome, the `h1` and the
- * intro.
+ * Server-rendered so the whole catalogue is in the HTML for search; only the
+ * filter and each card's "fits your load" frame are client components, fed by
+ * `VehiclesFitProvider` around the page.
  */
 export async function VehiclesCatalogue({
   locale,
@@ -130,148 +152,197 @@ export async function VehiclesCatalogue({
   /** The homepage fleet section's content, for its duty-class labels. */
   content: VehicleTypesContent;
 }) {
-  const [t, tRoot, format] = await Promise.all([
+  const [t, tPage, tRoot, format] = await Promise.all([
     getTranslations({ locale, namespace: "landing.vehiclesPage" }),
+    getTranslations({ locale, namespace: "vehiclesCatalogue" }),
     getTranslations({ locale }),
     getFormatter({ locale }),
   ]);
 
-  const authoredTitle: Record<
-    (typeof VEHICLE_CATEGORY_ORDER)[number],
-    string | undefined
-  > = {
-    MEDIUM_DUTY: content.mediumDutyLabel,
-    HEAVY_DUTY: content.heavyDutyLabel,
-  };
+  if (vehicleTypes.length === 0) {
+    return (
+      <p className={cn(SITE_CONTAINER, SITE_BODY, "pt-12")}>{t("empty")}</p>
+    );
+  }
 
-  const groups = VEHICLE_CATEGORY_ORDER.map((category) => ({
-    category,
-    title: authoredTitle[category]?.trim() || t(`categories.${category}`),
-    types: vehicleTypes.filter(
-      (vehicleType) => vehicleType.category === category,
-    ),
-  })).filter((group) => group.types.length > 0);
+  const titles = classTitles(content, t);
+  const classTitle = (category: string) =>
+    titles[category as Category] ?? category;
+  const classes = VEHICLE_CATEGORY_ORDER.filter((category) =>
+    vehicleTypes.some((vehicleType) => vehicleType.category === category),
+  ).map((category) => ({ category, title: titles[category] }));
+
+  const rows = vehicleTypes.map((vehicleType) => ({
+    vehicleType,
+    name: vehicleTypeSpecLabel(vehicleType.code, vehicleType.label, tRoot),
+    description:
+      (locale === "ka"
+        ? vehicleType.descriptionKa
+        : vehicleType.descriptionEn) ?? null,
+    payload: payloadText(vehicleType, t, format),
+    volume: cargoVolumeM3(vehicleType),
+    cargoSpace: cargoSpaceText(vehicleType, t, format),
+    body: bodyText(vehicleType, t),
+  }));
 
   return (
     <>
-      {groups.length > 1 ? (
-        <nav
-          aria-label={t("jumpTo")}
-          className={cn(HOME_CONTAINER, "flex flex-wrap gap-2 pt-6")}
-        >
-          {groups.map((group) => (
-            <a
-              key={group.category}
-              href={`#${group.category.toLowerCase()}`}
-              className="rounded-full border border-home-line bg-home-surface px-[18px] py-2.5 text-[14px] font-semibold text-home-ink transition-colors hover:bg-home-chip"
-            >
-              {group.title}
-              <span className="ml-2 font-normal text-home-muted">
-                {group.types.length}
-              </span>
-            </a>
-          ))}
-        </nav>
+      {classes.length > 1 ? (
+        <div className="sticky top-[68px] z-30 border-b border-home-line bg-home-page py-4">
+          <div className={SITE_CONTAINER}>
+            <DutyClassFilter label={t("jumpTo")} classes={classes} />
+          </div>
+        </div>
       ) : null}
 
-      {groups.length === 0 ? (
-        <p className={cn(HOME_CONTAINER, HOME_SECTION_INTRO, "pt-10")}>
-          {t("empty")}
-        </p>
-      ) : null}
-
-      {groups.map((group) => (
-        <section
-          key={group.category}
-          id={group.category.toLowerCase()}
-          aria-labelledby={`${group.category.toLowerCase()}-heading`}
-          className={cn(
-            HOME_CONTAINER,
-            "scroll-mt-28 pt-[clamp(40px,5vw,72px)]",
-          )}
-        >
-          <h2
-            id={`${group.category.toLowerCase()}-heading`}
-            className="m-0 mb-5 text-[clamp(22px,2.4vw,30px)] leading-tight font-semibold tracking-[-0.03em]"
-          >
-            {group.title}
-          </h2>
-          <ul className="m-0 grid list-none gap-4 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))]">
-            {group.types.map((vehicleType) => {
-              const name = vehicleTypeSpecLabel(
-                vehicleType.code,
-                vehicleType.label,
-                tRoot,
-              );
-              const description =
-                locale === "ka"
-                  ? vehicleType.descriptionKa
-                  : vehicleType.descriptionEn;
-
-              return (
-                <li
-                  key={vehicleType.code}
-                  className={cn(HOME_CARD, "flex flex-col")}
-                >
-                  <div className="flex h-[190px] items-center justify-center bg-home-slot text-home-muted/50">
-                    {vehicleType.imageUrl ? (
-                      // Plain <img>: CMS photo URLs can point at any host.
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={vehicleType.imageUrl}
-                        alt={name}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <VehicleGlyph />
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col gap-4 px-[22px] pt-[18px] pb-5">
-                    <div>
-                      <p
-                        className={cn(
-                          HOME_MONO_LABEL,
-                          "m-0 mb-1 text-[10.5px] tracking-[0.14em] text-home-muted",
-                        )}
-                      >
-                        {group.title}
+      <section className={cn(SITE_CONTAINER, "pt-12")}>
+        <ul className="m-0 grid list-none gap-5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))]">
+          {rows.map(
+            ({
+              vehicleType,
+              name,
+              description,
+              payload,
+              volume,
+              cargoSpace,
+            }) => (
+              <VehicleCardFrame
+                key={vehicleType.code}
+                code={vehicleType.code}
+                category={vehicleType.category}
+                className="flex flex-col overflow-hidden rounded-[22px] bg-home-surface"
+              >
+                <div className="relative grid h-[190px] place-items-center bg-home-slot text-home-muted">
+                  {vehicleType.imageUrl ? (
+                    // Plain <img>: CMS photo URLs can point at any host.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={vehicleType.imageUrl}
+                      alt={name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <VehicleGlyph />
+                  )}
+                  <span className="absolute top-4 left-4 rounded-full bg-home-surface px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
+                    {classTitle(vehicleType.category)}
+                  </span>
+                </div>
+                <div className="flex flex-1 flex-col gap-[18px] p-6">
+                  <div>
+                    <h2 className="m-0 text-[24px] leading-tight font-semibold tracking-[-0.01em]">
+                      {name}
+                    </h2>
+                    {description ? (
+                      <p className="m-0 mt-1.5 text-[15px] leading-normal text-pretty text-home-muted">
+                        {description}
                       </p>
-                      <h3 className="m-0 text-[19px] font-semibold tracking-[-0.02em]">
-                        {name}
-                      </h3>
-                      {description ? (
-                        <p className="m-0 mt-2 text-[14.5px] leading-normal text-pretty text-home-muted">
-                          {description}
-                        </p>
-                      ) : null}
-                    </div>
-                    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-home-line pt-4 text-[14px]">
-                      {specRows(vehicleType, t, format).map((row) => (
-                        <div key={row.term} className="contents">
-                          <dt className="text-home-muted">{row.term}</dt>
-                          <dd className="m-0 text-right font-medium text-home-ink">
-                            {row.value}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <div className="mt-auto flex justify-end pt-1">
-                      <LandingLink
-                        href={BOOK_HREF}
-                        ariaLabel={t("bookVehicle", { vehicle: name })}
-                        className="rounded-full bg-home-btn-bg px-[18px] py-2.5 text-[14px] font-semibold whitespace-nowrap text-home-btn-fg transition-opacity hover:opacity-90"
-                      >
-                        {t("book")}
-                      </LandingLink>
-                    </div>
+                    ) : null}
                   </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                  <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3.5 text-[14px]">
+                    <div>
+                      <dt className="text-home-muted">{t("payload")}</dt>
+                      <dd className="m-0 mt-1 text-[17px] font-semibold">
+                        {payload}
+                      </dd>
+                    </div>
+                    {volume !== null ? (
+                      <div>
+                        <dt className="text-home-muted">{t("volume")}</dt>
+                        <dd className="m-0 mt-1 text-[17px] font-semibold">
+                          {t("volumeValue", {
+                            volume: format.number(volume, {
+                              maximumFractionDigits: 1,
+                            }),
+                          })}
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div className="col-span-2">
+                      <dt className="text-home-muted">{t("dimensions")}</dt>
+                      <dd className="m-0 mt-1 text-[17px] font-semibold">
+                        {cargoSpace}
+                      </dd>
+                    </div>
+                  </dl>
+                  <ul
+                    aria-label={t("body")}
+                    className="m-0 flex list-none flex-wrap gap-2 p-0"
+                  >
+                    {cardTags(vehicleType, t).map((tag) => (
+                      <li
+                        key={tag}
+                        className="rounded-full bg-home-chip px-3 py-1.5 text-[13px]"
+                      >
+                        {tag}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-auto flex items-center justify-end gap-3 border-t border-home-line pt-[18px]">
+                    <LandingLink
+                      href={BOOK_HREF}
+                      className="rounded-full bg-home-btn-bg px-5 py-3 text-center text-[15px] font-semibold text-home-btn-fg transition-opacity hover:opacity-90"
+                    >
+                      {t("bookVehicle", { vehicle: name })}
+                    </LandingLink>
+                  </div>
+                </div>
+              </VehicleCardFrame>
+            ),
+          )}
+        </ul>
+      </section>
+
+      <section
+        aria-labelledby="vehicles-compare-heading"
+        className={cn(SITE_CONTAINER, SITE_SECTION)}
+      >
+        <h2 id="vehicles-compare-heading" className={cn(SITE_H2, "mb-6")}>
+          {tPage("compare.title")}
+        </h2>
+        <div className="overflow-x-auto rounded-[20px] bg-home-surface">
+          <table className="w-full min-w-[760px] border-collapse text-left text-[15px]">
+            <thead>
+              <tr className="text-[13px] text-home-muted">
+                <th scope="col" className="px-6 py-[18px] font-medium">
+                  {tPage("compare.vehicle")}
+                </th>
+                <th scope="col" className="p-[18px] font-medium">
+                  {tPage("compare.class")}
+                </th>
+                <th scope="col" className="p-[18px] font-medium">
+                  {t("payload")}
+                </th>
+                <th scope="col" className="p-[18px] font-medium">
+                  {tPage("compare.cargoSpace")}
+                </th>
+                <th scope="col" className="p-[18px] font-medium">
+                  {t("body")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ vehicleType, name, payload, cargoSpace, body }) => (
+                <tr
+                  key={vehicleType.code}
+                  className="border-t border-home-line"
+                >
+                  <th scope="row" className="px-6 py-4 font-semibold">
+                    {name}
+                  </th>
+                  <td className="px-[18px] py-4">
+                    {classTitle(vehicleType.category)}
+                  </td>
+                  <td className="px-[18px] py-4">{payload}</td>
+                  <td className="px-[18px] py-4">{cargoSpace}</td>
+                  <td className="px-[18px] py-4">{body}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </>
   );
 }

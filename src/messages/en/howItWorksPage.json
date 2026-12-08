@@ -1,1 +1,78 @@
-{}
+{
+  "hero": {
+    "business": "For business clients"
+  },
+  "steps": {
+    "label": "How booking works, step by step"
+  },
+  "pricing": {
+    "eyebrow": "Transparent pricing",
+    "title": "The price you see is the price you pay",
+    "body": "Prices are worked out on the real route — distance and driving time — with the vehicle type's own rates, and itemised before you book. The same calculation runs again when you place the order, so the number you saw is the number you pay.",
+    "points": {
+      "noBidding": "No bidding, no haggling at the door",
+      "helpers": "Helpers and floors priced up front",
+      "vat": "Every price includes VAT"
+    },
+    "card": {
+      "title": "What makes up your price",
+      "badge": "Itemised before you book",
+      "transport": "Transportation",
+      "transportBody": "The real route's distance and driving time, at the rates of the vehicle type you picked.",
+      "helpers": "Helpers",
+      "helpersBody": "Loaders you add, and the floors they carry to, priced before you book.",
+      "total": "Total incl. VAT",
+      "totalBody": "The amount you pay, VAT included. It is recalculated the same way when you place the order."
+    }
+  },
+  "tracking": {
+    "eyebrow": "Live tracking",
+    "title": "See where your driver is, right now",
+    "body": "Once a driver accepts your order, you follow the vehicle live on the map — on its way to the pickup, while it carries your cargo, and up to the door. No calling to ask where they are.",
+    "points": {
+      "live": "The driver's position, updated live on the map",
+      "driver": "The driver, the vehicle and its plate number",
+      "share": "A tracking link you can share — the receiver opens it without an account",
+      "proof": "Proof of delivery: the recipient's signature and photos at drop-off",
+      "email": "Email updates on your order"
+    },
+    "map": {
+      "live": "Live",
+      "driver": "Your driver",
+      "vehicle": "Vehicle · plate",
+      "status": "On the way to drop-off"
+    }
+  },
+  "business": {
+    "eyebrow": "For business clients",
+    "title": "Every delivery, documented for your accounts",
+    "intro": "Open a business account with your company details, and every order comes with the paperwork your accountant needs — in Georgian or English.",
+    "cards": {
+      "account": "Business account",
+      "accountBody": "Register as a company with your legal name, VAT ID and legal address — they are printed on your order documents.",
+      "invoice": "Order details / invoice PDF",
+      "invoiceBody": "A PDF for every order, in Georgian or English, with VAT shown separately from the total. Download it from the order at any time.",
+      "history": "Order history",
+      "historyBody": "Every order you have placed, in one place in your account.",
+      "proof": "Proof of delivery",
+      "proofBody": "The recipient's signature and photos from the drop-off, saved to the order.",
+      "tracking": "Shareable live tracking",
+      "trackingBody": "Send the receiver a link to follow the vehicle live — no account needed to open it.",
+      "support": "Support",
+      "supportBody": "Chat with us on the site, or write to support@zomo.ge about any order."
+    },
+    "document": {
+      "label": "Order details / invoice",
+      "total": "Total incl. VAT"
+    },
+    "wide": {
+      "title": "One document per order, ready to download",
+      "body": "The order details / invoice PDF has your company name, VAT ID and legal address, the carrier, the driver and vehicle, the route and cargo, extra services, and the total with VAT shown separately. Download it from the order in your account at any time.",
+      "button": "Open a business account"
+    }
+  },
+  "ctaBand": {
+    "title": "Ready to move something?",
+    "text": "See the price for your route in under a minute."
+  }
+}

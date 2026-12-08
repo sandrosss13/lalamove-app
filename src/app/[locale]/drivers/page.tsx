@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 
+import { getTranslations } from "next-intl/server";
+
 import { DriversPageBody } from "@/components/site-pages/drivers-page-body";
+import { DriversHeroActions } from "@/components/site-pages/drivers/drivers-hero-actions";
+import { JobOfferPhone } from "@/components/site-pages/drivers/driver-phone-mocks";
 import { SitePageShell } from "@/components/site-pages/site-page-shell";
 import { resolveRouteLocale, type LocaleRouteParams } from "@/i18n/server";
 import { loadSitePageContext } from "@/lib/admin/home-page-data";
@@ -33,9 +37,10 @@ export default async function DriversRoute({
   params: LocaleRouteParams;
 }) {
   const locale = await resolveRouteLocale(params);
-  const [copy, context] = await Promise.all([
+  const [copy, context, t] = await Promise.all([
     loadSitePageCopy("drivers", locale),
     loadSitePageContext(locale),
+    getTranslations({ locale, namespace: "driversPage.ctaBand" }),
   ]);
   const jsonLd = await sitePageJsonLd(
     "drivers",
@@ -47,7 +52,15 @@ export default async function DriversRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell pageKey="drivers" nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell
+        pageKey="drivers"
+        nav={context.nav}
+        footer={context.footer}
+        copy={copy}
+        heroActions={<DriversHeroActions copy={copy} />}
+        heroAside={<JobOfferPhone />}
+        ctaBand={{ title: t("title"), text: t("text") }}
+      >
         <DriversPageBody copy={copy} />
       </SitePageShell>
     </>

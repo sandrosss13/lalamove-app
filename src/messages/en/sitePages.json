@@ -2,7 +2,6 @@
   "how_it_works": {
     "heading": "How it works",
     "intro": "Booking a van or a truck on zomo takes a few minutes: set the route, pick a vehicle rated for the load, see the price, and follow the delivery to the door.",
-    "body": "Prices are worked out on the real route — distance and driving time — with the vehicle type's own rates, and itemised before you book. The same calculation runs again when you place the order, so the number you saw is the number you pay.\n\nOnce a driver or a logistics company accepts the order, it gets its own tracking page, and the order stays in your account afterwards.",
     "ctaLabel": "Book a delivery",
     "seoTitle": "How cargo delivery works",
     "seoDescription": "How to book cargo delivery with zomo: set the route, choose a van or truck rated for the load, see the itemised price before you book and track the vehicle to the door."
@@ -88,6 +87,7 @@
   "vehicles": {
     "heading": "Our vehicles",
     "intro": "From a cargo van for a few boxes to a heavy truck for full loads. Compare payload, cargo space, body and cooling, then book the vehicle your load actually needs.",
+    "ctaLabel": "Book a delivery",
     "seoTitle": "Vehicles and specifications",
     "seoDescription": "Every zomo vehicle class side by side: maximum payload, cargo space, volume, body type, cooling and loading access, from cargo vans to heavy trucks across Georgia."
   },

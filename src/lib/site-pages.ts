@@ -396,7 +396,7 @@ export function bodyParagraphs(body: string): string[] {
 export const DEFAULT_CTA_HREFS: Record<SitePageKey, string> = {
   how_it_works: "/book",
   drivers: "@driver-sign-up",
-  vehicles: "",
+  vehicles: "/book",
   coverage: "/book",
   faq: "",
 };

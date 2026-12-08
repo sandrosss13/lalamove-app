@@ -2,16 +2,24 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import {
-  HOME_CONTAINER,
-  HOME_SECTION_INTRO,
-} from "@/components/landing/landing-home-styles";
-import { LandingLink } from "@/components/landing/landing-link";
-import { LandingTopCities } from "@/components/landing/landing-top-cities";
+  buildCoverageCities,
+  type KnownCity,
+} from "@/components/site-pages/coverage/coverage-cities";
+import { CoverageExplorer } from "@/components/site-pages/coverage/coverage-explorer";
+import {
+  CoverageCityPages,
+  CoverageRouteKinds,
+} from "@/components/site-pages/coverage/coverage-sections";
 import { SitePageShell } from "@/components/site-pages/site-page-shell";
 import { LOCALES } from "@/i18n/routing";
 import { resolveRouteLocale, type LocaleRouteParams } from "@/i18n/server";
 import { homepageAnchorHref } from "@/lib/admin/home-page-content";
 import { loadSitePageContext } from "@/lib/admin/home-page-data";
+import {
+  CITY_NAMES_NAMESPACE,
+  GEORGIAN_CITY_OPTIONS,
+  cityNameKey,
+} from "@/lib/georgian-cities";
 import { CITY_LANDING_SLUGS, cityLandingPath } from "@/lib/seo/cities";
 import { JsonLd } from "@/lib/seo/json-ld";
 import {
@@ -19,10 +27,12 @@ import {
   sitePageJsonLd,
   sitePageMetadata,
 } from "@/lib/site-pages-data";
-import { cn } from "@/lib/utils";
 
 /** Same bounded-staleness window as `/`; admin edits revalidate at once. */
 export const revalidate = 60;
+
+/** Where a customer whose city is not listed writes to. */
+const SUPPORT_EMAIL = "support@zomo.ge";
 
 export async function generateMetadata({
   params,
@@ -33,14 +43,14 @@ export async function generateMetadata({
 }
 
 /**
- * `/{locale}/coverage` — the full version of the homepage's coverage section:
- * its cities (the homepage section's own content), each linked to its city
- * landing page under `/gadazidva` where one exists, then a list of every city
- * page.
+ * `/{locale}/coverage` — where zomo operates: a map of Georgia with a pin per
+ * city beside a searchable city list, a dark tile per city landing page under
+ * `/gadazidva`, and the within-a-city / between-cities pair.
  *
- * A city card with no authored link is matched to a city page by name, in
- * either language, so the cities the homepage already lists link through
- * without an admin edit.
+ * The cities are the homepage coverage section's own (admin-authored) list
+ * plus every city landing page. An authored city with no link is matched to
+ * a city page by name, in either language, so it links through without an
+ * admin edit.
  */
 export default async function CoverageRoute({
   params,
@@ -48,72 +58,104 @@ export default async function CoverageRoute({
   params: LocaleRouteParams;
 }) {
   const locale = await resolveRouteLocale(params);
-  const [copy, context, tPage, tCityLanding, ...cityNames] = await Promise.all(
-    [
+  const [copy, context, t, tSitePage, tCityLanding, ...cityNameCatalogs] =
+    await Promise.all([
       loadSitePageCopy("coverage", locale),
       loadSitePageContext(locale),
+      getTranslations({ locale, namespace: "coveragePage" }),
       getTranslations({ locale, namespace: "sitePages.coverage" }),
       getTranslations({ locale, namespace: "cityLanding.cities" }),
       ...LOCALES.map((option) =>
-        getTranslations({
-          locale: option,
-          namespace: "cities.georgianCities",
-        }),
+        getTranslations({ locale: option, namespace: CITY_NAMES_NAMESPACE }),
       ),
-    ],
-  );
+    ]);
   const jsonLd = await sitePageJsonLd("coverage", locale, copy.heading);
+  const tCityNames = await getTranslations({
+    locale,
+    namespace: CITY_NAMES_NAMESPACE,
+  });
 
-  const slugByName = new Map<string, string>();
-  for (const slug of CITY_LANDING_SLUGS) {
-    for (const names of cityNames) {
-      slugByName.set(names(slug).trim().toLowerCase(), cityLandingPath(slug));
-    }
-  }
-
-  const coverage = context.shared.coverage;
-  const content = {
-    ...coverage,
-    ctaHref: homepageAnchorHref(coverage.ctaHref),
-    cities: coverage.cities.map((city) => ({
-      ...city,
-      href: city.href?.trim()
-        ? homepageAnchorHref(city.href)
-        : slugByName.get(city.name.trim().toLowerCase()),
+  const known: KnownCity[] = GEORGIAN_CITY_OPTIONS.map((option) => {
+    const key = cityNameKey(option.label);
+    return {
+      key,
+      name: tCityNames(key),
+      names: cityNameCatalogs.map((names) => names(key)),
+    };
+  });
+  const landingPages = new Map<string, string>(
+    CITY_LANDING_SLUGS.map((slug) => [slug, cityLandingPath(slug)]),
+  );
+  const cities = buildCoverageCities({
+    authored: context.shared.coverage.cities.map((city) => ({
+      name: city.name,
+      tier: city.tier,
+      href: city.href?.trim() ? homepageAnchorHref(city.href) : undefined,
     })),
-  };
+    known,
+    landingPages,
+  });
+
+  const regionBySlug = new Map<string, string>(
+    GEORGIAN_CITY_OPTIONS.map((option) => [
+      cityNameKey(option.label),
+      option.region,
+    ]),
+  );
+  const tiles = CITY_LANDING_SLUGS.map((slug) => {
+    const region = regionBySlug.get(slug);
+    return {
+      href: cityLandingPath(slug),
+      name: tCityNames(slug),
+      tag:
+        slug === "tbilisi"
+          ? t("capitalTag")
+          : region
+            ? tCityNames(cityNameKey(region))
+            : undefined,
+      linkText: tCityLanding(`${slug}.keyword`),
+    };
+  });
 
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell pageKey="coverage" nav={context.nav} footer={context.footer} copy={copy}>
-        <LandingTopCities content={content} />
-        <section
-          className={cn(HOME_CONTAINER, "pt-[clamp(40px,5vw,72px)]")}
-          aria-labelledby="city-pages-heading"
-        >
-          <h2
-            id="city-pages-heading"
-            className="m-0 mb-2 text-[clamp(22px,2.4vw,30px)] leading-tight font-semibold tracking-[-0.03em]"
-          >
-            {tPage("cityPagesTitle")}
-          </h2>
-          <p className={cn(HOME_SECTION_INTRO, "mb-5 max-w-[60ch]")}>
-            {tPage("cityPagesIntro")}
-          </p>
-          <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-            {CITY_LANDING_SLUGS.map((slug) => (
-              <li key={slug}>
-                <LandingLink
-                  href={cityLandingPath(slug)}
-                  className="inline-block rounded-full border border-home-line bg-home-surface px-[18px] py-2.5 text-[14px] font-semibold text-home-ink transition-colors hover:bg-home-chip"
-                >
-                  {tCityLanding(`${slug}.keyword`)}
-                </LandingLink>
-              </li>
-            ))}
-          </ul>
-        </section>
+      <SitePageShell
+        pageKey="coverage"
+        nav={context.nav}
+        footer={context.footer}
+        copy={copy}
+        ctaBand={{ title: t("ctaTitle"), text: t("ctaText") }}
+      >
+        <CoverageExplorer
+          cities={cities}
+          supportEmail={SUPPORT_EMAIL}
+          labels={{
+            mapTitle: t("mapTitle"),
+            mapAria: t("mapAria"),
+            legendCityPage: t("legendCityPage"),
+            legendSelected: t("legendSelected"),
+            mapCaption: t("mapCaption"),
+            searchLabel: t("searchLabel"),
+            searchPlaceholder: t("searchPlaceholder"),
+            cityPageNote: t("cityPageNote"),
+            openCityPage: t("openCityPage"),
+            noMatches: t("noMatches"),
+            notListed: t("notListed"),
+            notListedAfter: t("notListedAfter"),
+          }}
+        />
+        <CoverageCityPages
+          title={tSitePage("cityPagesTitle")}
+          intro={tSitePage("cityPagesIntro")}
+          tiles={tiles}
+        />
+        <CoverageRouteKinds
+          cards={[
+            { title: t("withinTitle"), text: t("withinText") },
+            { title: t("betweenTitle"), text: t("betweenText") },
+          ]}
+        />
       </SitePageShell>
     </>
   );

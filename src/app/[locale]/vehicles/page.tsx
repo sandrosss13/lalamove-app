@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
 import { SitePageShell } from "@/components/site-pages/site-page-shell";
-import { VehiclesCatalogue } from "@/components/vehicles-page/vehicles-page";
+import {
+  VehiclesFitProvider,
+  WhichVehicleHelper,
+} from "@/components/vehicles-page/vehicles-fit";
+import {
+  VehiclesCatalogue,
+  vehiclesFitList,
+} from "@/components/vehicles-page/vehicles-page";
 import { JsonLd } from "@/lib/seo/json-ld";
 import { resolveRouteLocale, type LocaleRouteParams } from "@/i18n/server";
 import { loadSitePageContext } from "@/lib/admin/home-page-data";
@@ -44,18 +52,34 @@ export default async function VehiclesRoute({
     loadSitePageCopy("vehicles", locale),
     loadSitePageContext(locale),
   ]);
-  const jsonLd = await sitePageJsonLd("vehicles", locale, copy.heading);
+  const [jsonLd, t, fitList] = await Promise.all([
+    sitePageJsonLd("vehicles", locale, copy.heading),
+    getTranslations({ locale, namespace: "vehiclesCatalogue" }),
+    vehiclesFitList(locale, vehicleTypes),
+  ]);
 
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell pageKey="vehicles" nav={context.nav} footer={context.footer} copy={copy}>
-        <VehiclesCatalogue
-          locale={locale}
-          vehicleTypes={vehicleTypes}
-          content={context.shared.vehicle_types}
-        />
-      </SitePageShell>
+      <VehiclesFitProvider vehicles={fitList}>
+        <SitePageShell
+          pageKey="vehicles"
+          nav={context.nav}
+          footer={context.footer}
+          copy={copy}
+          heroAside={<WhichVehicleHelper />}
+          ctaBand={{
+            title: t("ctaBand.title"),
+            text: t("ctaBand.text"),
+          }}
+        >
+          <VehiclesCatalogue
+            locale={locale}
+            vehicleTypes={vehicleTypes}
+            content={context.shared.vehicle_types}
+          />
+        </SitePageShell>
+      </VehiclesFitProvider>
     </>
   );
 }

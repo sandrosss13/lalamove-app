@@ -1,1 +1,21 @@
-{}
+{
+  "helper": {
+    "title": "Which vehicle do I need?",
+    "question": "How heavy is your load?",
+    "upTo": "Up to {kg} kg",
+    "prompt": "Pick a weight and we'll point out the vehicle rated for it.",
+    "suggest": "We suggest:"
+  },
+  "fitsBadge": "Fits your load",
+  "allClasses": "All vehicles",
+  "compare": {
+    "title": "Side by side",
+    "vehicle": "Vehicle",
+    "class": "Class",
+    "cargoSpace": "Cargo space"
+  },
+  "ctaBand": {
+    "title": "Not sure which one fits?",
+    "text": "Tell us what you're moving and we'll only show vehicles rated for it."
+  }
+}

@@ -68,3 +68,16 @@ export const SITE_DOT = "size-2 shrink-0 rounded-full bg-home-accent";
 /** Responsive auto-fit card grid. */
 export const SITE_GRID =
   "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))]";
+
+/** Subtler text on a night panel (breadcrumb, captions). */
+export const SITE_ON_DARK_SUBTLE = "text-[#a9aaa5]";
+
+/** Large night pill button, for use on the orange band. */
+export const SITE_BUTTON_NIGHT =
+  "inline-flex min-h-14 items-center justify-center rounded-full bg-home-night px-8 py-4 text-[17px] font-semibold text-home-on-night transition-opacity hover:opacity-90";
+
+/**
+ * Pulls a page's first section up over the hero; pair it with the shell's
+ * `overlapNext` (which adds the same 48px to the hero's bottom padding).
+ */
+export const SITE_OVERLAP_HERO = "-mt-12";

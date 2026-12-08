@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
-import { LandingFaqAccordion } from "@/components/landing/landing-faq-accordion";
+import { FaqBrowser } from "@/components/site-pages/faq/faq-browser";
+import { FaqClosingCards } from "@/components/site-pages/faq/faq-closing-cards";
+import { loadFaqEntries } from "@/components/site-pages/faq/faq-entries";
 import { SitePageShell } from "@/components/site-pages/site-page-shell";
 import { resolveRouteLocale, type LocaleRouteParams } from "@/i18n/server";
-import { homepageAnchorHref } from "@/lib/admin/home-page-content";
 import { loadSitePageContext } from "@/lib/admin/home-page-data";
 import { JsonLd } from "@/lib/seo/json-ld";
 import {
@@ -24,9 +25,11 @@ export async function generateMetadata({
 }
 
 /**
- * `/{locale}/faq` — every question and answer. The Q&As are the homepage FAQ
- * section's content (add, remove and reorder them under Home page or Site
- * pages); `FAQPage` structured data is built from exactly the items rendered.
+ * `/{locale}/faq` — every question and answer, searchable and grouped by
+ * category. "General" is the homepage FAQ section's content (add, remove and
+ * reorder them under Home page or Site pages); the other categories are this
+ * page's catalog (`faqPage.questions`). `FAQPage` structured data is built
+ * from exactly the entries rendered.
  */
 export default async function FaqRoute({
   params,
@@ -38,21 +41,29 @@ export default async function FaqRoute({
     loadSitePageCopy("faq", locale),
     loadSitePageContext(locale),
   ]);
-  const faq = context.shared.faq;
-  const jsonLd = await sitePageJsonLd("faq", locale, copy.heading, faq.items);
+  const { entries, categories } = await loadFaqEntries(
+    locale,
+    context.shared.faq.items,
+  );
+  const jsonLd = await sitePageJsonLd(
+    "faq",
+    locale,
+    copy.heading,
+    entries.map(({ question, answer }) => ({ question, answer })),
+  );
 
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell pageKey="faq" nav={context.nav} footer={context.footer} copy={copy}>
-        <LandingFaqAccordion
-          content={{
-            ...faq,
-            supportLinkHref: faq.supportLinkHref
-              ? homepageAnchorHref(faq.supportLinkHref)
-              : faq.supportLinkHref,
-          }}
-        />
+      <SitePageShell
+        pageKey="faq"
+        heroAlign="center"
+        nav={context.nav}
+        footer={context.footer}
+        copy={copy}
+      >
+        <FaqBrowser entries={entries} categories={categories} />
+        <FaqClosingCards locale={locale} />
       </SitePageShell>
     </>
   );

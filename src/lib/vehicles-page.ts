@@ -125,6 +125,59 @@ export function cargoVolumeM3(row: {
 }
 
 // ---------------------------------------------------------------------------
+// "Which vehicle do I need?" helper
+// ---------------------------------------------------------------------------
+
+/** Most weight choices the helper offers, so the row stays one glance wide. */
+export const MAX_LOAD_BUCKETS = 4;
+
+/**
+ * The helper's weight choices ("Up to N kg"), taken from the real payloads of
+ * the types on the page — never typed in — so each choice lands exactly on a
+ * vehicle's rating. Distinct positive payloads, ascending; past `max` of them,
+ * an evenly spread subset that always keeps the lightest and the heaviest.
+ */
+export function loadBucketLimits(
+  payloadsKg: readonly number[],
+  max: number = MAX_LOAD_BUCKETS,
+): number[] {
+  const distinct = [
+    ...new Set(
+      payloadsKg.filter((value) => Number.isFinite(value) && value > 0),
+    ),
+  ].sort((a, b) => a - b);
+
+  if (distinct.length <= max) {
+    return distinct;
+  }
+  if (max <= 1) {
+    return max === 1 ? distinct.slice(-1) : [];
+  }
+
+  const step = (distinct.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, index) => Math.round(index * step))
+    .map((position) => distinct[position])
+    .filter((value): value is number => value !== undefined);
+}
+
+/**
+ * The types the helper suggests for a load of `loadKg`: every type sharing the
+ * smallest payload that still carries it (a dry and a refrigerated van of the
+ * same rating are both right). Empty when nothing on the page is rated for it.
+ */
+export function vehiclesFittingLoad<Row extends { maxPayloadKg: number }>(
+  rows: readonly Row[],
+  loadKg: number,
+): Row[] {
+  const capable = rows.filter((row) => row.maxPayloadKg >= loadKg);
+  if (capable.length === 0) {
+    return [];
+  }
+  const smallest = Math.min(...capable.map((row) => row.maxPayloadKg));
+  return capable.filter((row) => row.maxPayloadKg === smallest);
+}
+
+// ---------------------------------------------------------------------------
 // Admin validation
 // ---------------------------------------------------------------------------
 
