@@ -85,7 +85,12 @@ test.describe("the sheet's verification case", () => {
         passengerElevator: false,
       },
     },
-    { rates: MINIVAN, routes: ROUTES },
+    // The v1.0 sheet priced helpers at 17 GEL per floor (v1.3 default: 10).
+    {
+      rates: MINIVAN,
+      routes: ROUTES,
+      config: { ...DEFAULT_PRICING_CONFIG, helperRatePerFloor: 17 },
+    },
   );
 
   test("prices transport at 400.21 with the return leg itemised", () => {
@@ -344,18 +349,20 @@ test.describe("helpers", () => {
     passengerElevator: elevator === "passenger" || elevator === "both",
   });
 
-  test("the default rate is 17 GEL per floor, per helper", () => {
-    expect(DEFAULT_PRICING_CONFIG.helperRatePerFloor).toBe(17);
+  test("the default rate is 10 GEL per floor, per helper (sheet v1.3)", () => {
+    expect(DEFAULT_PRICING_CONFIG.helperRatePerFloor).toBe(10);
   });
 
   test("standard fee is helpers x floor x rate per floor", () => {
-    // The owner's examples.
-    expect(helperStandardFee(at(2, 3))).toBe(102);
-    expect(helperStandardFee(at(4, 9))).toBe(612);
-    expect(helperStandardFee(at(1, 1))).toBe(17);
-    expect(helperStandardFee(at(3, 8))).toBe(408);
+    expect(helperStandardFee(at(2, 3))).toBe(60);
+    expect(helperStandardFee(at(4, 9))).toBe(360);
+    expect(helperStandardFee(at(1, 1))).toBe(10);
+    expect(helperStandardFee(at(3, 8))).toBe(240);
     expect(helperStandardFee(NO_HELP)).toBe(0);
     expect(helperStandardFee(at(0, 12, "cargo"))).toBe(0);
+    // The owner's v1.0 examples at the old 17 GEL rate.
+    expect(helperStandardFee(at(2, 3), 17)).toBe(102);
+    expect(helperStandardFee(at(4, 9), 17)).toBe(612);
   });
 
   test("the ground floor is free, with or without an elevator", () => {
@@ -369,15 +376,15 @@ test.describe("helpers", () => {
   });
 
   test("a cargo elevator takes 30% off", () => {
-    // 2 * 3 * 17 * 0.7 = 71.4
-    expect(helperStandardFee(at(2, 3, "cargo"))).toBe(71.4);
-    // 1 * 1 * 17 * 0.7 = 11.9
-    expect(helperStandardFee(at(1, 1, "cargo"))).toBe(11.9);
+    // 2 * 3 * 10 * 0.7 = 42
+    expect(helperStandardFee(at(2, 3, "cargo"))).toBe(42);
+    // 1 * 1 * 10 * 0.7 = 7
+    expect(helperStandardFee(at(1, 1, "cargo"))).toBe(7);
   });
 
   test("a passenger elevator earns the same discount; both do not stack", () => {
-    expect(helperStandardFee(at(2, 3, "passenger"))).toBe(71.4);
-    expect(helperStandardFee(at(2, 3, "both"))).toBe(71.4);
+    expect(helperStandardFee(at(2, 3, "passenger"))).toBe(42);
+    expect(helperStandardFee(at(2, 3, "both"))).toBe(42);
     // No helpers: the ticks are information only.
     expect(helperStandardFee(at(0, 10, "passenger"))).toBe(0);
   });
@@ -493,9 +500,10 @@ test.describe("service level on transport only", () => {
 });
 
 test.describe("manual quote, usable rates and validity", () => {
-  test("only a route strictly over 600 km needs a manual quote", () => {
-    expect(isManualQuoteRequired(600)).toBe(false);
-    expect(isManualQuoteRequired(600.01)).toBe(true);
+  test("only a route strictly over 1200 km needs a manual quote", () => {
+    expect(isManualQuoteRequired(1200)).toBe(false);
+    expect(isManualQuoteRequired(1200.01)).toBe(true);
+    expect(isManualQuoteRequired(600.01, 600)).toBe(true);
     expect(isManualQuoteRequired(450, 400)).toBe(true);
   });
 
