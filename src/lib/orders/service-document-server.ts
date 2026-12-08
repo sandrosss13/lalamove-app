@@ -465,6 +465,8 @@ export async function buildServiceDocumentView(
 
       price: true,
       serviceLevelAdjustment: true,
+      vatAmount: true,
+      vatRate: true,
       overtimeFee: true,
       // Pricing model v1: helper overtime is billed exactly like `overtimeFee`.
       helperOvertimeFee: true,
@@ -700,6 +702,8 @@ export async function buildServiceDocumentView(
     finance: computeDocumentFinance({
       price: order.price,
       serviceLevelAdjustment: order.serviceLevelAdjustment,
+      vatAmount: order.vatAmount,
+      vatRate: order.vatRate,
       overtimeFee: order.overtimeFee,
       helperOvertimeFee: order.helperOvertimeFee,
       helperFee: order.helperFee,

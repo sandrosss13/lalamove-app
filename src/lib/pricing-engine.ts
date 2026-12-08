@@ -26,20 +26,24 @@
  *               (no time charge, no minimum)
  * return        RouteAllowance for the unordered city pair, else the config
  *               default (0.35); 0 for a CITY trip.
- * helpers       per location: helpers * max(0, floor) * helperRatePerFloor
- *               (17) * (1 - elevatorDiscount if a cargo or passenger elevator
- *               is available); ground floor = 0; helperFee = pickup + dropoff
+ * helpers       per location: helpers * floor * helperRatePerFloor
+ *               (10) * (1 - elevatorDiscount if a cargo or passenger elevator
+ *               is available); no floor (0) = helpers * rate, no discount;
+ *               helperFee = pickup + dropoff
  * assembly      per furniture line: unit price (disassembly, assembly, or
  *               both at (dis + asm) * (1 - reassemblyDiscount)) * quantity;
  *               assemblyFee = sum (src/lib/orders/assembly.ts)
  * price         transport + helperFee + assemblyFee  (quoted total BEFORE the tier)
  * tier          serviceLevelAdjustment = tier% * transport (helpers and
  *               assembly excluded)
+ * subtotal      price + serviceLevelAdjustment  (what the client pays BEFORE VAT)
+ * VAT           vatAmount = round(subtotal * vatRate (0.18)); added ON TOP —
+ *               the client is charged subtotal + vatAmount. VAT is ZOMO's
+ *               (remitted to the state), never commissioned, never paid out.
  * commission    round(transport + adj) * commissionRate(vehicle, tripType)
+ *               (before VAT — VAT does not move commission or payout)
  * driverPayout  (transport + adj - commission) + helperFee + assemblyFee
- * helper OT     per location, at completion: helpers * ceil(max(0, actualMin -
- *               60) / 30) * 10, never elevator-discounted, 100% to the driver
- * manual quote  distanceKm > manualQuoteThresholdKm (600) -> no automatic price;
+ * manual quote  distanceKm > manualQuoteThresholdKm (1200) -> no automatic price;
  *               a straight-line fallback distance is first scaled by
  *               ROAD_DETOUR_FACTOR (1.3) for this check
  * ```
@@ -73,8 +77,13 @@ export type PricingConfigValues = {
   tariffVersion: number;
   maxHelpers: number;
   elevatorDiscount: number;
-  /** GEL per floor, per helper, at each location (ground floor = 0). */
+  /** GEL per floor, per helper, at each location (no floor / ground floor = one floor's rate). */
   helperRatePerFloor: number;
+  /**
+   * VAT charged on top of everything the client pays (0..1; 0.18 = 18%).
+   * Stamped on each order with the resulting `vatAmount`.
+   */
+  vatRate: number;
 } & AssemblyConfig;
 
 /**
@@ -84,13 +93,14 @@ export type PricingConfigValues = {
 export const DEFAULT_PRICING_CONFIG: Readonly<PricingConfigValues> =
   Object.freeze({
     intercityThresholdKm: 40,
-    manualQuoteThresholdKm: 600,
+    manualQuoteThresholdKm: 1200,
     defaultReturnAllowance: 0.35,
     quoteValidityMinutes: 20,
     tariffVersion: 1,
     maxHelpers: 4,
     elevatorDiscount: 0.3,
-    helperRatePerFloor: 17,
+    helperRatePerFloor: 10,
+    vatRate: 0.18,
     ...DEFAULT_ASSEMBLY_CONFIG,
   });
 
@@ -344,18 +354,22 @@ export function commissionRateFor(
 
 /**
  * The helper charge at one location: helpers * floor * ratePerFloor *
- * (1 - elevatorDiscount when a cargo or a passenger elevator is available). The ground floor (0) costs
- * nothing; a negative floor is treated as the ground floor.
+ * (1 - elevatorDiscount when a cargo or a passenger elevator is available).
+ * With no floor given (ground floor, 0, or a negative value) each helper
+ * costs one floor's rate (helpers * ratePerFloor), with no elevator discount.
  */
 export function helperStandardFee(
   location: LocationHelp,
   ratePerFloor: number = DEFAULT_PRICING_CONFIG.helperRatePerFloor,
   elevatorDiscount: number = DEFAULT_PRICING_CONFIG.elevatorDiscount,
 ): number {
-  const floor = Math.max(0, location.floor);
-  if (location.helpers <= 0 || floor === 0) {
+  if (location.helpers <= 0) {
     return 0;
   }
+  if (location.floor <= 0) {
+    return roundCurrency(location.helpers * ratePerFloor);
+  }
+  const floor = location.floor;
   const discount =
     location.cargoElevator || location.passengerElevator ? elevatorDiscount : 0;
   return roundCurrency(
@@ -409,9 +423,10 @@ export function serviceLevelAdjustment(
 }
 
 /**
- * What the client pays at `level` for a quote: transport + its tier
- * adjustment + helpers + furniture assembly. The figure
- * `POST /api/orders/[id]/pay` bills (`price + serviceLevelAdjustment`).
+ * The client's SUBTOTAL at `level` for a quote — BEFORE VAT: transport + its
+ * tier adjustment + helpers + furniture assembly (= the order's
+ * `price + serviceLevelAdjustment`). Add VAT with `clientChargeForServiceLevel`
+ * (or `withVat`) for what the client is actually charged.
  */
 export function clientTotalForServiceLevel(
   level: ServiceLevel,
@@ -427,6 +442,85 @@ export function clientTotalForServiceLevel(
       helperFee +
       assemblyFee,
   );
+}
+
+/* ------------------------------------------------------------------------- */
+/* VAT                                                                       */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * The VAT on a client subtotal, rounded to tetri. VAT is added ON TOP of
+ * everything the client pays (transport incl. the tier, helpers, assembly) and
+ * belongs to ZOMO: it is never commissioned and never part of a driver payout.
+ * A non-positive or non-finite rate is no VAT.
+ */
+export function vatAmountFor(subtotal: number, vatRate: number): number {
+  if (!Number.isFinite(vatRate) || vatRate <= 0) {
+    return 0;
+  }
+  return roundCurrency(subtotal * vatRate);
+}
+
+/** A VAT rate as the percent a "VAT 18%" line prints (0.18 -> 18). */
+export function vatPercent(vatRate: number): number {
+  return Math.round(vatRate * 1000) / 10;
+}
+
+/** What a client is charged, split into the pre-VAT subtotal and the VAT. */
+export type ClientCharge = {
+  /** Everything before VAT: `price + serviceLevelAdjustment`. */
+  subtotal: number;
+  vatRate: number;
+  /** `round(subtotal * vatRate)`. */
+  vatAmount: number;
+  /** `subtotal + vatAmount` — the figure checkout bills. */
+  total: number;
+};
+
+/** A pre-VAT subtotal with VAT added on top. */
+export function withVat(subtotal: number, vatRate: number): ClientCharge {
+  const cleanSubtotal = roundCurrency(subtotal);
+  const vatAmount = vatAmountFor(cleanSubtotal, vatRate);
+  return {
+    subtotal: cleanSubtotal,
+    vatRate: vatAmount > 0 ? vatRate : 0,
+    vatAmount,
+    total: roundCurrency(cleanSubtotal + vatAmount),
+  };
+}
+
+/** What the client is charged at `level`: the tier subtotal plus VAT. */
+export function clientChargeForServiceLevel(
+  level: ServiceLevel,
+  figures: { transportFare: number; helperFee: number; assemblyFee?: number },
+  vatRate: number,
+): ClientCharge {
+  return withVat(clientTotalForServiceLevel(level, figures), vatRate);
+}
+
+/**
+ * The client's pre-VAT subtotal for a stored order:
+ * `price + serviceLevelAdjustment`.
+ */
+export function orderSubtotal(order: {
+  price: number;
+  serviceLevelAdjustment: number;
+}): number {
+  return roundCurrency(order.price + order.serviceLevelAdjustment);
+}
+
+/**
+ * THE figure a stored order charges its client: the pre-VAT subtotal plus the
+ * VAT stamped at booking (`Order.vatAmount`; 0 on orders booked before VAT,
+ * so those total exactly as before). `POST /api/orders/[id]/pay` bills this;
+ * every client-facing "total" reads it.
+ */
+export function orderChargeTotal(order: {
+  price: number;
+  serviceLevelAdjustment: number;
+  vatAmount?: number | null;
+}): number {
+  return roundCurrency(orderSubtotal(order) + (order.vatAmount ?? 0));
 }
 
 /* ------------------------------------------------------------------------- */

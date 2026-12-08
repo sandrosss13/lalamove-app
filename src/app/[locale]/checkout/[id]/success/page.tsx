@@ -7,6 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
+import { orderChargeTotal } from "@/lib/pricing-engine";
 import { maskedCardNumber } from "@/components/home/payment-methods";
 import { formatGel } from "@/components/orders-format";
 import {
@@ -47,6 +48,7 @@ const SUCCESS_ORDER_SELECT = {
   dropoffAddress: true,
   price: true,
   serviceLevelAdjustment: true,
+  vatAmount: true,
   paymentMethodType: true,
   savedCard: { select: { brand: true, last4: true } },
   // `cardBrand`/`cardLast4` are a guest's one-off card: there is no saved card
@@ -133,7 +135,8 @@ export default async function CheckoutSuccessPage({
     redirect(await localeHref(`/checkout/${order.id}`));
   }
 
-  const total = order.price + order.serviceLevelAdjustment;
+  // What the client was charged — VAT included (0 on a pre-VAT order).
+  const total = orderChargeTotal(order);
   const tShared = await getTranslations("common.shared");
   const tRoot = await getTranslations();
   const tGuest = await getTranslations("checkout.guestCheckoutSuccess");
@@ -207,7 +210,9 @@ export default async function CheckoutSuccessPage({
               value={order.reference}
             />
             <ConfirmationRow
-              label={tShared("total")}
+              label={
+                order.vatAmount > 0 ? tShared("totalInclVat") : tShared("total")
+              }
               value={formatGel(total)}
               emphasised
             />

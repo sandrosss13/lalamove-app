@@ -387,6 +387,42 @@ test.describe("English copy", () => {
   });
 });
 
+test.describe("VAT", () => {
+  test("a VAT order shows the VAT line and a total incl. VAT (en + ka)", () => {
+    const en = render({
+      ...confirmed("en"),
+      vatGel: 28.22,
+      vatRate: 0.18,
+      totalGel: 185,
+    });
+    expect(en.text).toContain("VAT 18%");
+    expect(en.text).toContain("₾28.22");
+    expect(en.text).toContain("Total incl. VAT");
+
+    const ka = render({
+      ...confirmed("ka"),
+      vatGel: 28.22,
+      vatRate: 0.18,
+      totalGel: 185,
+    });
+    expect(ka.text).toContain("დღგ 18%");
+    expect(ka.text).toContain("დღგ-ს ჩათვლით");
+
+    const delivered18 = render({
+      ...delivered("en"),
+      vatGel: 10,
+      vatRate: 0.18,
+    });
+    expect(delivered18.text).toContain("VAT 18%");
+  });
+
+  test("a pre-VAT order has no VAT line", () => {
+    const email = render(confirmed("en"));
+    expect(email.text).not.toContain("VAT");
+    expect(email.text).not.toContain("incl.");
+  });
+});
+
 test.describe("Georgian copy", () => {
   test("dates, floors and money", () => {
     const email = render(confirmed("ka"));

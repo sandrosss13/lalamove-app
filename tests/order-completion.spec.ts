@@ -110,6 +110,7 @@ test.describe("the client's total", () => {
       adminOrderTotalGel({
         price: 480.21,
         serviceLevelAdjustment: 0,
+        vatAmount: 0,
         overtimeFee: 5,
         helperOvertimeFee: 40,
       }),
@@ -119,6 +120,7 @@ test.describe("the client's total", () => {
       adminOrderTotalGel({
         price: 100,
         serviceLevelAdjustment: 25,
+        vatAmount: 0,
         overtimeFee: 0,
       }),
     ).toBe(125);

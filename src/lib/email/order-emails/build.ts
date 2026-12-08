@@ -22,6 +22,7 @@ import type {
 import type { EmailMessage } from "@/lib/email/sender";
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
 import { isAssemblyServiceKind } from "@/lib/orders/assembly";
+import { orderChargeTotal } from "@/lib/pricing-engine";
 import { isPhonePlaceholderEmail } from "@/lib/phone-placeholder-email";
 
 /**
@@ -69,6 +70,9 @@ export type OrderEmailSource = {
 
   price: number;
   serviceLevelAdjustment: number;
+  /** VAT stamped at booking; 0 on a pre-VAT order. */
+  vatRate: number;
+  vatAmount: number;
   overtimeFee: number;
   helperOvertimeFee: number;
   /** Furniture disassembly / assembly, part of `price`; absent = 0. */
@@ -220,14 +224,18 @@ function roundGel(value: number): number {
 }
 
 /**
- * What the client was charged at checkout: `price + serviceLevelAdjustment`,
- * rounded to cents — the same sum `POST /api/orders/[id]/pay` writes into
- * `Payment.amount`. Overtime is not in it; it is settled at completion.
+ * What the client was charged at checkout: `price + serviceLevelAdjustment +
+ * vatAmount` (`orderChargeTotal`), rounded to cents — the same sum
+ * `POST /api/orders/[id]/pay` writes into `Payment.amount`. Overtime is not in
+ * it; it is settled at completion.
  */
 export function confirmedTotalGel(
-  source: Pick<OrderEmailSource, "price" | "serviceLevelAdjustment">,
+  source: Pick<
+    OrderEmailSource,
+    "price" | "serviceLevelAdjustment" | "vatAmount"
+  >,
 ): number {
-  return roundGel(source.price + source.serviceLevelAdjustment);
+  return orderChargeTotal(source);
 }
 
 /** The overtime part of the final total: transport plus helper overtime. */
@@ -312,6 +320,8 @@ export function buildOrderEmailData(
         assemblyFeeGel: roundGel(source.assemblyFee ?? 0),
         paymentMethod: source.paymentMethodType,
         paid: source.payment?.status === "PAID",
+        vatGel: roundGel(source.vatAmount),
+        vatRate: source.vatRate,
         totalGel: confirmedTotalGel(source),
       };
     case "DRIVER_ASSIGNED":
@@ -338,6 +348,8 @@ export function buildOrderEmailData(
         receivedBy: nonEmpty(source.receivedBy),
         totalGel: adminOrderTotalGel(source),
         overtimeGel: overtimeGel(source),
+        vatGel: roundGel(source.vatAmount),
+        vatRate: source.vatRate,
       };
     case "ORDER_CANCELLED":
       return {

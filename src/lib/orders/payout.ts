@@ -39,6 +39,11 @@
  * float sum carrying binary dust lands a tetri away from the same share of the
  * clean figure on a measurable fraction of amounts.
  *
+ * **VAT is not in any of this.** The client is charged
+ * `price + serviceLevelAdjustment + vatAmount` (`orderChargeTotal` in
+ * `src/lib/pricing-engine.ts`), but VAT belongs to ZOMO: the commission basis
+ * and every payout figure here are computed BEFORE VAT and never move with it.
+ *
  * `commissionRate` is per vehicle and trip type (`PricingRule.cityCommissionRate`
  * / `intercityCommissionRate`, resolved by `commissionRateFor`). Pre-v1 orders
  * were commissioned at a flat 15% of `price + serviceLevelAdjustment`, helpers

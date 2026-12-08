@@ -56,7 +56,12 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export {
+  clientChargeForServiceLevel,
   clientTotalForServiceLevel,
+  orderChargeTotal,
+  vatAmountFor,
+  withVat,
+  type ClientCharge,
   POOLING_DISCOUNT,
   PRIORITY_UPLIFT,
   serviceLevelAdjustment,
@@ -162,6 +167,11 @@ export type DeliveryEstimate = {
    * in a client or driver response; order creation stamps it on the order.
    */
   commissionRate: number;
+  /**
+   * `PricingConfig.vatRate` — VAT added on top of the tier subtotal
+   * (`clientChargeForServiceLevel`). Order creation stamps it on the order.
+   */
+  vatRate: number;
   /** `PricingConfig.tariffVersion` the quote was computed at. */
   tariffVersion: number;
   quotedAt: Date;
@@ -226,6 +236,7 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     maxHelpers: row.maxHelpers,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
+    vatRate: row.vatRate,
     reassemblyDiscount: row.reassemblyDiscount,
     customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
     customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
@@ -557,7 +568,7 @@ function parseLocation(value: unknown): LatLng | null {
  * route where possible, degrading to `haversineDistanceKm` at
  * `AVERAGE_SPEED_KMH` when routing is unavailable.
  *
- * A route longer than `PricingConfig.manualQuoteThresholdKm` (600 km) is not
+ * A route longer than `PricingConfig.manualQuoteThresholdKm` (1200 km) is not
  * priced: it fails with `manual_quote_required`.
  *
  * The trip's cities are resolved from the address strings with
@@ -702,6 +713,7 @@ export async function estimateDelivery(
       dropoffCity,
       breakdown,
       commissionRate: commissionRateFor(rule, tripType),
+      vatRate: config.vatRate,
       tariffVersion: config.tariffVersion,
       quotedAt: now,
       quoteExpiresAt: quoteExpiresAt(now, config.quoteValidityMinutes),

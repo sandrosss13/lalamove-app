@@ -15,8 +15,7 @@
     "signInToReviewAndPay": "Sign in to review and pay for this delivery.",
     "yourDelivery": "Your delivery",
     "helpersAtPickup": "Helpers at pickup",
-    "helpersAtDropoff": "Helpers at drop-off",
-    "helperServices": "Helper services"
+    "helpersAtDropoff": "Helpers at drop-off"
   },
   "checkoutPaymentPanel": {
     "cardAriaLabel": "{brand} card ending {last4} — expires {expiry}",

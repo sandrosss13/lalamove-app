@@ -55,7 +55,9 @@
       "DISASSEMBLY": "disassembly",
       "ASSEMBLY": "assembly",
       "DISASSEMBLY_REASSEMBLY": "disassembly & reassembly"
-    }
+    },
+    "vat": "VAT {rate}%",
+    "totalInclVat": "Total incl. VAT"
   },
   "confirmed": {
     "heading": "Your order is booked",

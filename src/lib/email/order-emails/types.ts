@@ -80,7 +80,10 @@ export type OrderConfirmedData = OrderEmailBase & {
   assemblyFeeGel?: number;
   paymentMethod: "CARD" | "CASH" | "BANK_TRANSFER" | null;
   paid: boolean;
-  /** Amount charged at checkout, GEL. */
+  /** VAT in the total, GEL, and its rate (0.18); 0/absent = no VAT line. */
+  vatGel?: number;
+  vatRate?: number;
+  /** Amount charged at checkout, GEL (VAT included). */
   totalGel: number;
 };
 
@@ -98,10 +101,13 @@ export type OrderDeliveredData = OrderEmailBase & {
   completedAt: Date;
   /** Who signed for it (Order.receivedBy), or null. */
   receivedBy: string | null;
-  /** Final total incl. overtime, GEL. */
+  /** Final total incl. overtime and VAT, GEL. */
   totalGel: number;
   /** Overtime part of the total, GEL; 0 when none (the line is then omitted). */
   overtimeGel: number;
+  /** VAT in the total, GEL, and its rate; 0/absent = no VAT line. */
+  vatGel?: number;
+  vatRate?: number;
 };
 
 export type OrderCancelledData = OrderEmailBase & {

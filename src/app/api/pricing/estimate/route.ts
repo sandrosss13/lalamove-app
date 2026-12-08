@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getRequestTranslations } from "@/i18n/request-locale";
 import { quoteAssemblyFee } from "@/lib/orders/assembly-server";
 import {
-  clientTotalForServiceLevel,
+  clientChargeForServiceLevel,
   estimateDelivery,
   parseQuoteFields,
   quoteFailureMessage,
@@ -158,12 +158,20 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   // The booking form shows all three service-level totals side by side, so
   // they are derived here rather than over three more round trips. Pricing
-  // model v1: the tier applies to the transport charge only, and helpers are
-  // added on top — each figure is exactly what checkout will bill.
+  // model v1: the tier applies to the transport charge only, helpers and
+  // assembly are added on top, and VAT on top of that. `serviceLevels` is the
+  // VAT-INCLUSIVE total — exactly what checkout will bill — and
+  // `serviceLevelCharges` itemises each one (pre-VAT subtotal, VAT, total).
+  const { vatRate } = result.estimate;
+  const serviceLevelCharges = {
+    PRIORITY: clientChargeForServiceLevel("PRIORITY", breakdown, vatRate),
+    REGULAR: clientChargeForServiceLevel("REGULAR", breakdown, vatRate),
+    POOLING: clientChargeForServiceLevel("POOLING", breakdown, vatRate),
+  };
   const serviceLevels = {
-    PRIORITY: clientTotalForServiceLevel("PRIORITY", breakdown),
-    REGULAR: clientTotalForServiceLevel("REGULAR", breakdown),
-    POOLING: clientTotalForServiceLevel("POOLING", breakdown),
+    PRIORITY: serviceLevelCharges.PRIORITY.total,
+    REGULAR: serviceLevelCharges.REGULAR.total,
+    POOLING: serviceLevelCharges.POOLING.total,
   };
 
   // `commissionRate` is deliberately NOT returned: it is internal. Everything
@@ -177,6 +185,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       routePath,
       ...breakdown,
       serviceLevels,
+      serviceLevelCharges,
+      vatRate,
       pickupCity,
       dropoffCity,
       // Send `tariffVersion` back with the booking; a stale one is refused so

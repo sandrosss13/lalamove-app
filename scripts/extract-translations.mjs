@@ -48,6 +48,8 @@ const NS_RULES = [
   [/^src\/app\/\[locale\]\/admin\//, "admin"],
   [/^src\/app\/\[locale\]\/\(admin-sign-in\)\//, "admin"],
   [/^src\/lib\/admin\//, "admin"],
+  [/^src\/components\/support-chat\//, "supportChat"],
+  [/^src\/app\/\[locale\]\/support\//, "supportChat"],
   [/^src\/components\/landing\//, "landing"],
   [/^src\/components\/home\//, "home"],
   [/^src\/lib\/home\//, "home"],

@@ -115,6 +115,10 @@ export const ORDER_PARTY_SELECT = {
   dropoffHelperFee: true,
   // Furniture disassembly / assembly — client money, like `helperFee`.
   assemblyFee: true,
+  // VAT on top of the client's subtotal — client money; never in a carrier
+  // select.
+  vatRate: true,
+  vatAmount: true,
   helperOvertimeFee: true,
   pickupHelpers: true,
   pickupFloor: true,

@@ -102,7 +102,7 @@ model User {
   // two gates in `src/lib/auth.ts` that enforce `isSuspended` refuse it, and
   // unlike a suspension nothing un-sets it — the unsuspend route does not
   // touch this column.
-  deactivatedAt   DateTime?
+  deactivatedAt DateTime?
 
   // Delivery-domain relations. Named relations are required because `User`
   // participates in the `Order` model twice (as client and as driver).
@@ -131,6 +131,13 @@ model User {
   // review verdict or a resolved support message.
   vehicleDocumentsReviewed VehicleDocument[] @relation("VehicleDocumentReviewer")
   supportMessagesResolved  SupportMessage[]  @relation("SupportMessageResolver")
+
+  // Website support chat (AI assistant): conversations this account started,
+  // the ones a staff member marked reviewed, and knowledge-base articles last
+  // edited by a staff member. All `SetNull` on the other end.
+  supportChatConversations SupportChatConversation[] @relation("SupportChatOwner")
+  supportChatsReviewed     SupportChatConversation[] @relation("SupportChatReviewer")
+  supportArticlesEdited    SupportArticle[]          @relation("SupportArticleEditor")
 
   /// Devices this account receives push notifications on — see `DeviceToken`.
   deviceTokens DeviceToken[]
@@ -812,7 +819,7 @@ model PricingConfig {
   /// Fallback when a city cannot be resolved: below this many km is CITY.
   intercityThresholdKm           Float    @default(40)
   /// Above this many km no automatic quote is given (`manual_quote_required`).
-  manualQuoteThresholdKm         Float    @default(600)
+  manualQuoteThresholdKm         Float    @default(1200)
   /// Return allowance for an intercity pair with no `RouteAllowance` row.
   defaultReturnAllowance         Float    @default(0.35)
   /// How long a quote is honoured — the estimate's `quoteExpiresAt`.
@@ -832,7 +839,10 @@ model PricingConfig {
   elevatorDiscount               Float    @default(0.3)
   /// GEL per floor, per helper, at each location: a stop's helper fee is
   /// helpers x floor x this (less the elevator discount). Ground floor = 0.
-  helperRatePerFloor             Float    @default(17)
+  helperRatePerFloor             Float    @default(10)
+  /// VAT added on top of everything the client pays (0..1; 0.18 = 18%). It
+  /// belongs to ZOMO: commission and driver payout are computed before it.
+  vatRate                        Float    @default(0.18)
   /// Fraction off (disassembly + assembly) when both are booked on one item.
   reassemblyDiscount             Float    @default(0.1)
   /// Per-unit assembly prices for a custom "Other item" the client placed in
@@ -1730,6 +1740,7 @@ model Order {
   //   assemblyFee   furniture disassembly/assembly charge (pass-through)
   //   price         transportFare + helperFee + assemblyFee  (quoted total BEFORE the tier)
   //   serviceLevelAdjustment  tier % of transportFare ONLY
+  //   vatAmount     round((price + adj) * vatRate) — added on top; client pays price + adj + vatAmount
   //   commissionRate  per vehicle & trip type (PricingRule.city/intercityCommissionRate)
   //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout + assemblyPayout
   //   overtimeDriverPayout  HISTORIC ONLY (overtime removed): was the
@@ -1793,6 +1804,15 @@ model Order {
   /// uncommissioned and already INCLUDED in `driverPayout` (so the transport
   /// part is `driverPayout - helperPayout - assemblyPayout`).
   assemblyPayout Float @default(0)
+
+  /// VAT added on top of the client's pre-VAT subtotal
+  /// (`price + serviceLevelAdjustment`), stamped at booking from
+  /// `PricingConfig.vatRate`: `vatAmount = round(subtotal * vatRate)`. The
+  /// client is charged `price + serviceLevelAdjustment + vatAmount`. VAT is
+  /// ZOMO's — never commissioned, never in `driverPayout`. Both 0 on orders
+  /// booked before VAT, which total exactly as they always did.
+  vatRate   Float @default(0)
+  vatAmount Float @default(0)
 
   /// `PricingConfig.tariffVersion` the order was priced at, and when the quote
   /// was computed. Null on pre-v1 orders.
@@ -3218,4 +3238,112 @@ model CrmSurveyResponse {
   createdAt DateTime  @default(now())
 
   @@index([surveyId])
+}
+
+/// Where a website support-chat conversation stands for staff.
+///
+/// `OPEN` — the assistant is handling it (nothing for staff to do).
+/// `NEEDS_REVIEW` — the assistant could not answer something and said so; the
+/// conversation shows in admin → Support → Chats so staff can read it and add
+/// a knowledge-base article that fills the gap.
+/// `REVIEWED` — a staff member has looked at it.
+enum SupportChatStatus {
+  OPEN
+  NEEDS_REVIEW
+  REVIEWED
+}
+
+/// Who wrote a support-chat turn.
+enum SupportChatRole {
+  USER
+  ASSISTANT
+}
+
+/// One conversation in the website support chat (the AI assistant on zomo.ge).
+///
+/// Anyone may chat: `visitorId` is a random id kept in a cookie, and `userId` is
+/// set when the visitor is signed in (it lets the assistant look up that
+/// account's own orders, and nobody else's).
+model SupportChatConversation {
+  id String @id @default(cuid())
+
+  /// Random id from the `zomo_chat_vid` cookie; ties anonymous turns together.
+  visitorId String
+  userId    String?
+  user      User?   @relation("SupportChatOwner", fields: [userId], references: [id], onDelete: SetNull)
+
+  locale ContentLocale
+
+  status         SupportChatStatus @default(OPEN)
+  /// The assistant's own one-line summary of what it could not answer.
+  escalationNote String?
+  escalatedAt    DateTime?
+
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   User?     @relation("SupportChatReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  messageCount  Int      @default(0)
+  lastMessageAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages SupportChatMessage[]
+
+  @@index([status, lastMessageAt])
+  @@index([visitorId])
+  @@index([userId])
+}
+
+/// One visible turn of a support chat.
+///
+/// `content` is the text shown in the chat. `apiMessages` is what this turn
+/// appended to the Claude API conversation, verbatim (a USER turn: the one user
+/// message; an ASSISTANT turn: every assistant/tool-result message of the tool
+/// loop, thinking blocks included). Replaying the turns' `apiMessages` in order
+/// rebuilds the exact, append-only history the API expects.
+model SupportChatMessage {
+  id             String                  @id @default(cuid())
+  conversationId String
+  conversation   SupportChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role        SupportChatRole
+  content     String
+  apiMessages Json
+
+  inputTokens  Int?
+  outputTokens Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+/// A knowledge-base article the support-chat assistant answers from, edited in
+/// admin → Support → Knowledge base. Every published article is given to the
+/// assistant in both languages; it answers only from these (plus the visitor's
+/// own orders), never from guesses.
+model SupportArticle {
+  id String @id @default(cuid())
+
+  /// Short grouping label shown in admin, e.g. "Pricing", "Payments".
+  category String @default("General")
+
+  titleKa String
+  titleEn String
+  /// Plain text / light Markdown.
+  bodyKa  String
+  bodyEn  String
+
+  published Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  updatedById String?
+  updatedBy   User?   @relation("SupportArticleEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, sortOrder])
 }

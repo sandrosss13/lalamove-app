@@ -428,7 +428,7 @@
     "today": "დღეს",
     "tooManyRequestsPleaseWaitA": "ძალიან ბევრი მოთხოვნაა. გთხოვთ, დაელოდოთ ცოტა ხანს და სცადოთ თავიდან.",
     "total": "სულ",
-    "transportationCost": "ტრანსპორტირების ღირებულება",
+    "transportation": "ტრანსპორტირება",
     "tryAgain": "სცადეთ თავიდან",
     "type": "ტიპი",
     "unassigned": "მიუმაგრებელი",
@@ -472,7 +472,11 @@
       "DISASSEMBLY": "დაშლა",
       "ASSEMBLY": "აწყობა",
       "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
-    }
+    },
+    "vatLine": "დღგ {rate}%",
+    "subtotalExclVat": "ჯამი დღგ-ს გარეშე",
+    "totalInclVat": "ჯამი დღგ-ს ჩათვლით",
+    "inclVat": "დღგ-ს ჩათვლით"
   },
   "stopInfo": {
     "building": "შენობა",

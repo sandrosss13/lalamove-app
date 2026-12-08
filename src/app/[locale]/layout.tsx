@@ -14,6 +14,7 @@ import {
 import "../globals.css";
 import { AuthStatus, HeaderBrandLink } from "@/components/auth-status";
 import { LanguageToggle } from "@/components/language-toggle";
+import { SupportChatLauncher } from "@/components/support-chat/support-chat-launcher";
 import { ThemeRestore } from "@/components/theme-restore";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DEFAULT_LOCALE, LOCALES, routing } from "@/i18n/routing";
@@ -294,6 +295,13 @@ export default async function RootLayout({
             </div>
           </header>
           {children}
+          {/*
+            The customer support chat's floating button. A small client island:
+            it decides per route/host whether to show (hidden in the back
+            office, the driver hub and on `/support`) and only loads the chat
+            itself when first opened. See `src/components/support-chat`.
+          */}
+          <SupportChatLauncher />
         </NextIntlClientProvider>
       </body>
     </html>

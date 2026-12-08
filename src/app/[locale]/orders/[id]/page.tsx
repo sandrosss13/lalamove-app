@@ -15,6 +15,8 @@ import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { useCargoCategoryLabel } from "@/lib/cargo";
 import { assemblyLineTexts } from "@/lib/orders/assembly-format";
+import { clientPriceBreakdown } from "@/lib/client-price-breakdown";
+import { orderChargeTotal, orderSubtotal } from "@/lib/pricing-engine";
 import { prisma } from "@/lib/prisma";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import {
@@ -34,7 +36,6 @@ import {
 import {
   formatBookedDistanceKm,
   formatScheduledAt,
-  helperFeeSplit,
   useCheckoutLabels,
 } from "../../checkout/checkout-format";
 import { CancelOrderButton } from "./cancel-order-button";
@@ -114,6 +115,9 @@ const ORDER_DETAIL_SELECT = {
   price: true,
   serviceLevel: true,
   serviceLevelAdjustment: true,
+  // VAT stamped at booking; both 0 on an order booked before VAT.
+  vatRate: true,
+  vatAmount: true,
   vehicleTypeSpec: { select: { code: true, label: true } },
   // Only set once a driver has accepted with one of their vehicles, and nulled
   // again if that vehicle is later removed.
@@ -134,7 +138,8 @@ const ORDER_DETAIL_SELECT = {
  * rule; the endpoints behind the buttons enforce it again.
  *
  * Figures are read off the persisted row, as checkout reads them: the total is
- * `price + serviceLevelAdjustment`, the same sum the order list prints.
+ * `orderChargeTotal` (`price + serviceLevelAdjustment + vatAmount`), the same
+ * sum the order list prints.
  *
  * Gates mirror `/checkout/[id]` exactly — signed out gets a sign-in prompt,
  * a provider is sent to `/dashboard`, and someone else's order reads as no
@@ -298,6 +303,8 @@ type OrderDetail = {
   price: number;
   serviceLevel: ServiceLevel;
   serviceLevelAdjustment: number;
+  vatRate: number;
+  vatAmount: number;
   vehicleTypeSpec: { code: string; label: string };
   vehicle: { plateNumber: string; make: string; model: string } | null;
 };
@@ -400,11 +407,15 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
   const serviceLevelLabel = useServiceLevelLabel();
   const labels = useCheckoutLabels();
   const helperLocations = labels.helperLocations(order);
-  // Each end's quoted helper charge beside its crew, so the client reads what
-  // the pickup and the drop-off helpers cost separately (v1 orders only).
-  const helperSplit = helperFeeSplit(order);
-  const withFee = (label: string, fee: number | undefined): string =>
-    fee !== undefined && fee > 0 ? `${label} · ${formatGel(fee)}` : label;
+  // The short price breakdown the checkout shows: Transportation (tier folded
+  // in), one Helpers figure and the assembly fee, VAT-inclusive when the order
+  // carries VAT, summing to the total in the status panel exactly.
+  const priceLines = clientPriceBreakdown({
+    subtotal: orderSubtotal(order),
+    helperFee: order.helperFee,
+    assemblyFee: order.assemblyFee,
+    total: orderChargeTotal(order),
+  });
 
   return (
     <section
@@ -450,11 +461,11 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
           <>
             <DetailRow
               label={tCheckout("helpersAtPickup")}
-              value={withFee(helperLocations.pickup, helperSplit?.pickup)}
+              value={helperLocations.pickup}
             />
             <DetailRow
               label={tCheckout("helpersAtDropoff")}
-              value={withFee(helperLocations.dropoff, helperSplit?.dropoff)}
+              value={helperLocations.dropoff}
             />
           </>
         ) : (
@@ -473,7 +484,9 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
               ...assemblyLineTexts(order.items, (kind) =>
                 tShared(`assemblyKind.${kind}`),
               ),
-              ...(order.assemblyFee > 0 ? [formatGel(order.assemblyFee)] : []),
+              ...(priceLines.assembly > 0
+                ? [formatGel(priceLines.assembly)]
+                : []),
             ].join("\n")}
             className="whitespace-pre-line sm:col-span-2"
           />
@@ -482,6 +495,18 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
           label={tShared("serviceLevel")}
           value={serviceLevelLabel(order.serviceLevel)}
         />
+        <DetailRow
+          label={tShared("transportation")}
+          value={formatGel(priceLines.transportation)}
+          numeric
+        />
+        {priceLines.helpers > 0 ? (
+          <DetailRow
+            label={tShared("helpers")}
+            value={formatGel(priceLines.helpers)}
+            numeric
+          />
+        ) : null}
         <DetailRow
           label={tShared("distance")}
           value={formatBookedDistanceKm(order.distanceKm)}
@@ -541,7 +566,7 @@ function ActionsPanel({ order }: { order: OrderDetail }) {
         </span>
         <div className="flex flex-col items-end gap-0.5">
           <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
-            {tShared("total")}
+            {order.vatAmount > 0 ? tShared("totalInclVat") : tShared("total")}
           </span>
           {/* The sum, never `price` alone — see `OrderCard`. Struck through on
               a cancelled order, which is owed by nobody. */}
@@ -550,7 +575,7 @@ function ActionsPanel({ order }: { order: OrderDetail }) {
               cancelled ? "text-muted line-through" : "text-paper"
             }`}
           >
-            {formatGel(order.price + order.serviceLevelAdjustment)}
+            {formatGel(orderChargeTotal(order))}
           </span>
           <span className="text-[13px] text-muted">
             {serviceLevelLabel(order.serviceLevel)}

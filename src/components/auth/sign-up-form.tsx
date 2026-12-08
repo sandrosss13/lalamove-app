@@ -4,6 +4,10 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
+import {
+  takeLocaleCarryover,
+  useLocaleSwitchCarryover,
+} from "@/lib/locale-switch-carryover";
 import { AccountTypeStep } from "@/components/auth/account-type-step";
 import {
   AuthHeading,
@@ -446,6 +450,9 @@ export type SignUpFormProps = {
   goods: GoodsShortcutCode | null;
 };
 
+/** This form's `sessionStorage` slot for a language switch. */
+const SIGN_UP_CARRYOVER_KEY = "signUp";
+
 export function SignUpForm({
   audience,
   role,
@@ -526,6 +533,50 @@ export function SignUpForm({
     accountType: AccountType;
     destination: string;
   } | null>(null);
+
+  /*
+   * A language switch remounts this form blank; carry the details typed so far
+   * across it (`src/lib/locale-switch-carryover.ts`). The role and account
+   * type are in the URL already. Never the password or a one-time code, and
+   * not the terms / marketing ticks — consent is given again in the language
+   * now being read. Nothing is saved once the account exists or a request is
+   * in flight.
+   */
+  useLocaleSwitchCarryover(SIGN_UP_CARRYOVER_KEY, () =>
+    created !== null || loading
+      ? null
+      : {
+          method,
+          firstName,
+          lastName,
+          companyName,
+          vatId,
+          legalAddress,
+          phone,
+          email,
+          city,
+        },
+  );
+  React.useEffect(() => {
+    const saved = takeLocaleCarryover(SIGN_UP_CARRYOVER_KEY);
+    if (typeof saved !== "object" || saved === null) {
+      return;
+    }
+    const record = saved as Record<string, unknown>;
+    const text = (value: unknown) =>
+      typeof value === "string" ? value.slice(0, 500) : "";
+    if (record.method === "phone" || record.method === "email") {
+      setMethod(record.method);
+    }
+    setFirstName(text(record.firstName));
+    setLastName(text(record.lastName));
+    setCompanyName(text(record.companyName));
+    setVatId(text(record.vatId));
+    setLegalAddress(text(record.legalAddress));
+    setPhone(text(record.phone));
+    setEmail(text(record.email));
+    setCity(text(record.city));
+  }, []);
 
   /** Clears one field's error as soon as the user acts on that field. */
   function clearFieldError(key: SignUpFieldKey) {

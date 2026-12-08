@@ -5,8 +5,10 @@ import { useTranslations } from "next-intl";
 
 import type { AdminPricingResponse } from "@/app/api/admin/pricing/route";
 import {
+  fractionToPercent,
   numberFromInput,
   parseGeneralConfigBody,
+  percentToFraction,
   translatePricingError,
 } from "@/lib/admin/pricing-validation";
 import { PricingPageFrame } from "@/components/admin/pricing/pricing-page-frame";
@@ -20,9 +22,14 @@ const FIELDS = [
   { field: "intercityThresholdKm", step: "1" },
   { field: "manualQuoteThresholdKm", step: "1" },
   { field: "quoteValidityMinutes", step: "1" },
+  // Shown and typed as a percentage (18), stored as a fraction (0.18).
+  { field: "vatRate", step: "0.01" },
 ] as const;
 
 type Field = (typeof FIELDS)[number]["field"];
+
+/** Fields typed as a percentage and stored as a 0..1 fraction. */
+const PERCENT_FIELDS: ReadonlySet<Field> = new Set<Field>(["vatRate"]);
 
 function GeneralConfigForm({
   snapshot,
@@ -38,6 +45,7 @@ function GeneralConfigForm({
     intercityThresholdKm: String(config.intercityThresholdKm),
     manualQuoteThresholdKm: String(config.manualQuoteThresholdKm),
     quoteValidityMinutes: String(config.quoteValidityMinutes),
+    vatRate: fractionToPercent(config.vatRate),
   }));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +54,12 @@ function GeneralConfigForm({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = Object.fromEntries(
-      FIELDS.map(({ field }) => [field, numberFromInput(draft[field])]),
+      FIELDS.map(({ field }) => [
+        field,
+        PERCENT_FIELDS.has(field)
+          ? percentToFraction(draft[field])
+          : numberFromInput(draft[field]),
+      ]),
     );
     // Same parser as the route — this copy is for faster feedback only.
     const parsed = parseGeneralConfigBody(body, config);
@@ -118,7 +131,8 @@ function GeneralConfigForm({
 /**
  * `/admin/pricing/general` — the platform-wide thresholds on `PricingConfig`:
  * below how many km an unresolved trip counts as CITY, above how many km no
- * automatic quote is given, and how long a quote is honoured. (The default
+ * automatic quote is given, how long a quote is honoured, and the VAT rate
+ * added on top of every client total. (The default
  * return allowance sits with the route allowances it is the fallback for.)
  *
  * Saved through `PATCH /api/admin/pricing/config`, which bumps the tariff

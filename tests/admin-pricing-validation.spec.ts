@@ -21,6 +21,7 @@ import { expect, test } from "@playwright/test";
 import { DEFAULT_PRICING_CONFIG } from "@/lib/pricing-engine";
 import {
   fractionToPercent,
+  GENERAL_CONFIG_FIELDS,
   numberFromInput,
   parseGeneralConfigBody,
   parseHelperRules,
@@ -61,6 +62,7 @@ const CURRENT_CONFIG = {
   manualQuoteThresholdKm: 600,
   quoteValidityMinutes: 20,
   defaultReturnAllowance: 0.35,
+  vatRate: 0.18,
 };
 
 function errorKey(result: { error: { key: string } } | { data: unknown }) {
@@ -427,12 +429,31 @@ test.describe("parseGeneralConfigBody", () => {
     ).toBeNull();
   });
 
+  test("the VAT rate is a fraction 0..1", () => {
+    expect(parseGeneralConfigBody({ vatRate: 0.18 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 0.18 },
+    });
+    expect(parseGeneralConfigBody({ vatRate: 0 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 0 },
+    });
+    expect(parseGeneralConfigBody({ vatRate: 1 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 1 },
+    });
+    for (const bad of [-0.01, 1.01, 18, Number.NaN, "0.18", null]) {
+      expect(
+        errorKey(parseGeneralConfigBody({ vatRate: bad }, CURRENT_CONFIG)),
+      ).toBe(`${K}.rateOutOfRange`);
+    }
+    expect(GENERAL_CONFIG_FIELDS).toContain("vatRate");
+  });
+
   test("the engine's defaults are themselves valid", () => {
     const {
       intercityThresholdKm,
       manualQuoteThresholdKm,
       quoteValidityMinutes,
       defaultReturnAllowance,
+      vatRate,
     } = DEFAULT_PRICING_CONFIG;
     expect(
       errorKey(
@@ -442,6 +463,7 @@ test.describe("parseGeneralConfigBody", () => {
             manualQuoteThresholdKm,
             quoteValidityMinutes,
             defaultReturnAllowance,
+            vatRate,
           },
           CURRENT_CONFIG,
         ),

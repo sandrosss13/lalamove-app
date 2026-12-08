@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { LOCALE_LABELS, LOCALES, type AppLocale } from "@/i18n/routing";
+import { announceLocaleSwitch } from "@/lib/locale-switch-carryover";
 import { cn } from "@/lib/utils";
 
 /**
@@ -82,6 +83,10 @@ function currentQueryParams(): Record<string, string | string[]> | undefined {
  * `next-intl`'s middleware writes the `NEXT_LOCALE` cookie on the navigation
  * this triggers, so the choice survives to the next visit and to any bare URL
  * the visitor arrives on later. Nothing here has to persist anything itself.
+ *
+ * 4. **Half-filled forms.** The remount would wipe them, so the click first
+ *    announces the switch (`announceLocaleSwitch`) and every form listening
+ *    stores a snapshot it restores in the new language.
  */
 export function LanguageToggle({ className }: { className?: string }) {
   const t = useTranslations("common.languageToggle");
@@ -97,6 +102,10 @@ export function LanguageToggle({ className }: { className?: string }) {
   const target = nextLocale(locale);
 
   function handleClick() {
+    // The navigation remounts every form on the page blank; this lets each
+    // one that opted in save what has been typed so far, synchronously, before
+    // it goes (`src/lib/locale-switch-carryover.ts`).
+    announceLocaleSwitch();
     startTransition(() => {
       router.replace(
         { pathname, query: currentQueryParams() },

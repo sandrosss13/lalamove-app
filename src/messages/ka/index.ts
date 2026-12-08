@@ -35,6 +35,7 @@ import driversPage from "./driversPage.json";
 import vehiclesCatalogue from "./vehiclesCatalogue.json";
 import howItWorksPage from "./howItWorksPage.json";
 import sitePageShell from "./sitePageShell.json";
+import supportChat from "./supportChat.json";
 import wallet from "./wallet.json";
 
 const messages = {
@@ -66,6 +67,7 @@ const messages = {
   vehiclesCatalogue,
   howItWorksPage,
   sitePageShell,
+  supportChat,
   wallet,
 };
 

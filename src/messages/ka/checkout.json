@@ -15,8 +15,7 @@
     "signInToReviewAndPay": "შედით სისტემაში, რომ გადახედოთ ამ მიწოდებას და გადაიხადოთ.",
     "yourDelivery": "თქვენი მიწოდება",
     "helpersAtPickup": "დამხმარეები აყვანისას",
-    "helpersAtDropoff": "დამხმარეები ჩაბარებისას",
-    "helperServices": "დამხმარეების მომსახურება"
+    "helpersAtDropoff": "დამხმარეები ჩაბარებისას"
   },
   "checkoutPaymentPanel": {
     "cardAriaLabel": "{brand} ბარათი, ბოლო ციფრები {last4} — მოქმედების ვადა {expiry}",

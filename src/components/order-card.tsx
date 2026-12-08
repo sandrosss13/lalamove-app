@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { cargoCategoryLabel } from "@/lib/cargo";
+import { orderChargeTotal } from "@/lib/pricing-engine";
 import {
   ORDER_STATUS_PILL,
   ORDER_STATUS_PILL_BASE,
@@ -33,6 +34,8 @@ type OrderCardOrder = {
    * a figure the client was never quoted and never agreed to.
    */
   serviceLevelAdjustment: number;
+  /** VAT on top of the two above; 0 on an order booked before VAT. */
+  vatAmount?: number | null;
   /** The tier the client booked, which is what explains the adjustment. */
   serviceLevel: ServiceLevel;
   pickupAddress: string;
@@ -117,7 +120,7 @@ export function OrderCard({
               cancelled ? "text-muted line-through" : "text-paper"
             }`}
           >
-            {formatGel(order.price + order.serviceLevelAdjustment)}
+            {formatGel(orderChargeTotal(order))}
           </span>
           <OrderServiceLevel order={order} />
         </div>

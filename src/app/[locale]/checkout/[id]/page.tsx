@@ -17,6 +17,8 @@ import { useCargoCategoryLabel } from "@/lib/cargo";
 import { loadBookingPaymentOptions } from "@/lib/home/booking-payment-options";
 import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
+import { clientPriceBreakdown } from "@/lib/client-price-breakdown";
+import { orderChargeTotal, orderSubtotal } from "@/lib/pricing-engine";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import { BreakdownRow } from "@/components/home/booking-form-primitives";
 import { minimumFareApplied } from "@/components/home/booking-pricing";
@@ -24,13 +26,7 @@ import { formatGel, useServiceLevelLabel } from "@/components/orders-format";
 import { StopContactLines } from "@/components/orders/stop-contact-lines";
 import { stopInfoOf, type StopInfo } from "@/lib/orders/stop-info";
 import { CheckoutPaymentPanel } from "../checkout-payment-panel";
-import {
-  formatBookedDistanceKm,
-  formatScheduledAt,
-  helperFeeSplit,
-  transportationCost,
-  useCheckoutLabels,
-} from "../checkout-format";
+import { formatScheduledAt, useCheckoutLabels } from "../checkout-format";
 import {
   CheckoutHeader,
   CheckoutOrderNotFoundNotice,
@@ -100,6 +96,9 @@ const CHECKOUT_ORDER_SELECT = {
   price: true,
   serviceLevel: true,
   serviceLevelAdjustment: true,
+  // VAT stamped at booking; both 0 on an order booked before VAT.
+  vatRate: true,
+  vatAmount: true,
   // Pricing model v1: the transport charge and its trip type (intercity
   // carries the return-trip allowance), the fare components the minimum-fare
   // note is judged from, and the helpers/floor/elevator at each end. All the
@@ -188,11 +187,12 @@ export default async function CheckoutPage({
     redirect(await localeHref(`/checkout/${order.id}/success`));
   }
 
-  // What the client owes: the quoted fare plus whatever the tier did to it.
+  // What the client owes: the quoted fare plus whatever the tier did to it,
+  // plus VAT — the same `orderChargeTotal` the pay endpoint bills.
   // There is no after-the-fact time charge: helper and waiting overtime were
   // removed, so this is the whole bill. (`overtimeFee` is only ever non-zero on
   // historic orders, which never reach checkout again.)
-  const total = order.price + order.serviceLevelAdjustment;
+  const total = orderChargeTotal(order);
 
   // Which methods admin has switched on, the client's saved cards and their
   // account type — all three resolved server-side, because none is a decision
@@ -291,6 +291,8 @@ type CheckoutOrder = {
   price: number;
   serviceLevel: ServiceLevel;
   serviceLevelAdjustment: number;
+  vatRate: number;
+  vatAmount: number;
   vehicleTypeSpec: { code: string; label: string };
   baseFare: number;
   distanceFare: number;
@@ -431,8 +433,9 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
 /**
  * What it costs, itemised from the stored row.
  *
- * The lines reconcile exactly: transportation cost plus helper fee is the quoted
- * fare, and the tier's adjustment on top of that is the total.
+ * Kept short on purpose — Transportation (tier adjustment folded in), Helpers,
+ * Furniture assembly when booked, and the total. The lines reconcile exactly:
+ * see `clientPriceBreakdown`.
  */
 function PriceBreakdownPanel({
   order,
@@ -441,8 +444,12 @@ function PriceBreakdownPanel({
   order: CheckoutOrder;
   total: number;
 }) {
-  const helperSplit = helperFeeSplit(order);
-  const t = useTranslations("checkout.checkout");
+  const lines = clientPriceBreakdown({
+    subtotal: orderSubtotal(order),
+    helperFee: order.helperFee,
+    assemblyFee: order.assemblyFee,
+    total,
+  });
   const tShared = useTranslations("common.shared");
   const tBooking = useTranslations("home.bookingForm");
 
@@ -458,88 +465,31 @@ function PriceBreakdownPanel({
         {tShared("price")}
       </h2>
 
+      {/* Transportation (the tier folded in), one Helpers line, Furniture
+          assembly when booked, then the total — each line VAT-inclusive when
+          the order carries VAT, summing to the total exactly. */}
       <dl className="mt-4 flex flex-col gap-1.5">
         <BreakdownRow
-          label={tShared("distance")}
-          value={formatBookedDistanceKm(order.distanceKm)}
+          label={tShared("transportation")}
+          value={formatGel(lines.transportation)}
         />
-        {/* A v1 order names it "Transport" (base, distance, time and, for an
-            intercity trip, the return allowance); a pre-v1 one keeps the
-            wording it was booked under. */}
-        <BreakdownRow
-          label={
-            order.tariffVersion === null
-              ? tShared("transportationCost")
-              : tBooking("transport")
-          }
-          value={formatGel(transportationCost(order))}
-        />
-        {/* Only worth a line when at least one helper was actually requested.
-            A v1 order itemises the charge per end ("Helpers at pickup" /
-            "Helpers at drop-off", each only when it costs something); a
-            pre-v1 order stored one total and keeps one line. */}
-        {helperSplit ? (
-          <>
-            {helperSplit.pickup > 0 ? (
-              <BreakdownRow
-                label={t("helpersAtPickup")}
-                value={formatGel(helperSplit.pickup)}
-              />
-            ) : null}
-            {helperSplit.dropoff > 0 ? (
-              <BreakdownRow
-                label={t("helpersAtDropoff")}
-                value={formatGel(helperSplit.dropoff)}
-              />
-            ) : null}
-          </>
-        ) : order.helperFee > 0 ? (
+        {lines.helpers > 0 ? (
           <BreakdownRow
-            label={
-              order.tariffVersion === null
-                ? tShared("helperFee")
-                : t("helperServices")
-            }
-            value={formatGel(order.helperFee)}
+            label={tShared("helpers")}
+            value={formatGel(lines.helpers)}
           />
         ) : null}
-        {order.assemblyFee > 0 ? (
+        {lines.assembly > 0 ? (
           <BreakdownRow
             label={tShared("assemblyFee")}
-            value={formatGel(order.assemblyFee)}
+            value={formatGel(lines.assembly)}
           />
         ) : null}
-        {/* Exactly one of these, or neither: Regular is the tier the quote is
-            already priced at, so it books at a zero adjustment and there is
-            nothing to itemise. */}
-        {order.serviceLevelAdjustment !== 0 ? (
-          <BreakdownRow
-            label={
-              order.serviceLevel === "PRIORITY"
-                ? tBooking("priorityFee")
-                : tBooking("poolingDiscount")
-            }
-            value={
-              order.serviceLevelAdjustment > 0
-                ? `+${formatGel(order.serviceLevelAdjustment)}`
-                : // A real minus sign, not a hyphen, so a Pooling discount sits
-                  // where a Priority order's "+" of the same weight sits — the
-                  // same character the booking form's breakdown uses.
-                  `−${formatGel(Math.abs(order.serviceLevelAdjustment))}`
-            }
-          />
-        ) : null}
-
-        {/* Not a `BreakdownRow`: that primitive gives every line the same
-            weight, and this is the figure the button beside it commits to. */}
-        <div className="mt-1.5 flex items-baseline justify-between gap-4 border-t border-line pt-3">
-          <dt className="text-sm font-semibold text-paper">
-            {tShared("total")}
-          </dt>
-          <dd className="font-price text-lg font-semibold text-paper tabular-nums">
-            {formatGel(total)}
-          </dd>
-        </div>
+        <BreakdownRow
+          emphasized
+          label={lines.vatIncluded ? tShared("totalInclVat") : tShared("total")}
+          value={formatGel(lines.total)}
+        />
       </dl>
 
       {order.tripType === "INTERCITY" ? (

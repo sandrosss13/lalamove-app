@@ -1,9 +1,15 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type * as React from "react";
 import { Banknote, Check } from "lucide-react";
 import { useTranslations } from "next-intl";
+
+import {
+  clearLocaleCarryover,
+  takeLocaleCarryover,
+  useLocaleSwitchCarryover,
+} from "@/lib/locale-switch-carryover";
 
 import {
   AddCardDialog,
@@ -94,7 +100,7 @@ export type CheckoutPaymentPanelProps = BookingPaymentOptions & {
    */
   guest?: boolean;
   /**
-   * What the client owes, in GEL — `price + serviceLevelAdjustment`, computed by
+   * What the client owes, in GEL — `orderChargeTotal` (VAT included), computed by
    * the page from the persisted order row. Named on the Pay button so the figure
    * on the control matches the total in the breakdown beside it. The server
    * recomputes it from the same columns when it writes the `Payment` row; this
@@ -122,6 +128,9 @@ const GUEST_CONTACT_FIELDS: GuestContactField[] = [
   "phone",
   "email",
 ];
+
+/** This panel's `sessionStorage` slot for a language switch. */
+const CHECKOUT_CARRYOVER_KEY = "checkoutPayment";
 
 const EMPTY_GUEST_CONTACT: GuestContactDraft = {
   firstName: "",
@@ -331,6 +340,35 @@ export function CheckoutPaymentPanel({
   const [serverFieldErrors, setServerFieldErrors] =
     useState<GuestContactVisibleErrors>({});
 
+  // A language switch remounts this panel blank; carry what was typed across
+  // it (`src/lib/locale-switch-carryover.ts`). Only the guest's contact details
+  // and the business PO reference — never anything about a card, which stays
+  // the add-card dialog's alone. Nothing is saved while a payment is in flight.
+  useLocaleSwitchCarryover(CHECKOUT_CARRYOVER_KEY, () =>
+    paying ? null : { guestContact, purchaseOrderRef },
+  );
+  useEffect(() => {
+    const saved = takeLocaleCarryover(CHECKOUT_CARRYOVER_KEY);
+    if (typeof saved !== "object" || saved === null) {
+      return;
+    }
+    const record = saved as Record<string, unknown>;
+    const text = (value: unknown, max: number) =>
+      typeof value === "string" ? value.slice(0, max) : "";
+    if (typeof record.guestContact === "object" && record.guestContact) {
+      const contact = record.guestContact as Record<string, unknown>;
+      setGuestContact({
+        firstName: text(contact.firstName, 200),
+        lastName: text(contact.lastName, 200),
+        phone: text(contact.phone, 50),
+        email: text(contact.email, 320),
+      });
+    }
+    setPurchaseOrderRef(
+      text(record.purchaseOrderRef, PURCHASE_ORDER_REF_MAX_LENGTH),
+    );
+  }, []);
+
   // The same parser the pay endpoint runs, so "valid here" and "accepted
   // there" cannot disagree.
   const guestContactResult = guest ? parseGuestContact(guestContact) : null;
@@ -470,6 +508,7 @@ export function CheckoutPaymentPanel({
         return;
       }
 
+      clearLocaleCarryover(CHECKOUT_CARRYOVER_KEY);
       router.push(`/checkout/${orderId}/success`);
     } catch {
       // A thrown fetch is the network being unavailable, not the server saying
@@ -524,6 +563,7 @@ export function CheckoutPaymentPanel({
         return;
       }
 
+      clearLocaleCarryover(CHECKOUT_CARRYOVER_KEY);
       router.push(`/checkout/${orderId}/success`);
     } catch {
       setError(t("couldNotCompletePayment"));

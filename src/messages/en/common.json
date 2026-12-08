@@ -428,7 +428,7 @@
     "today": "Today",
     "tooManyRequestsPleaseWaitA": "Too many requests. Please wait a moment and try again.",
     "total": "Total",
-    "transportationCost": "Transportation cost",
+    "transportation": "Transportation",
     "tryAgain": "Try again",
     "type": "Type",
     "unassigned": "Unassigned",
@@ -472,7 +472,11 @@
       "DISASSEMBLY": "Disassembly",
       "ASSEMBLY": "Assembly",
       "DISASSEMBLY_REASSEMBLY": "Disassembly & reassembly"
-    }
+    },
+    "vatLine": "VAT {rate}%",
+    "subtotalExclVat": "Subtotal (excl. VAT)",
+    "totalInclVat": "Total incl. VAT",
+    "inclVat": "incl. VAT"
   },
   "stopInfo": {
     "building": "Building",
