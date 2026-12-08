@@ -460,7 +460,7 @@
     "entrance": "სადარბაზო",
     "floor": "სართული",
     "floorValue": "სართული {floor}",
-    "groundFloor": "მიწის დონე",
+    "groundFloor": "სართული 0",
     "passengerElevator": "სამგზავრო"
   },
   "themeToggle": {
