@@ -52,6 +52,13 @@
     "metaTitle": "Support chat",
     "description": "Ask zomo's AI assistant about prices, vehicles, bookings and your orders, or write to support@zomo.ge.",
     "heading": "How can we help?",
-    "intro": "Our AI assistant answers questions about prices, vehicles, bookings and your orders. For anything else, write to support@zomo.ge."
+    "intro": "Our AI assistant answers questions about prices, vehicles, bookings and your orders. For anything else, write to support@zomo.ge.",
+    "contactDescription": "Write to zomo's team on Messenger or Instagram.",
+    "contactIntro": "Write your question and send it to us on Messenger or Instagram. We answer there. You can also email support@zomo.ge."
+  },
+  "contact": {
+    "channelLabel": "Where would you like our answer?",
+    "hint": "Write your question, then pick Messenger or Instagram. We copy your question; paste it in the chat and send it.",
+    "copyFailed": "Your question couldn't be copied. Please copy it yourself and paste it in the chat."
   }
 }

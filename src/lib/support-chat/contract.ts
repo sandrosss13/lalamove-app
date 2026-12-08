@@ -49,7 +49,8 @@ export type ChatSendRequest = {
 };
 
 /** What the assistant is doing while it uses a tool — the widget shows a hint. */
-export type ChatActivity = "looking_up_orders" | "estimating_price" | "searching_help";
+export type ChatActivity =
+  "looking_up_orders" | "estimating_price" | "searching_help";
 
 export type ChatStreamEvent =
   /** First frame: the conversation this turn belongs to (new or existing). */
@@ -118,7 +119,12 @@ export type AdminSupportChatRow = {
   messageCount: number;
   lastMessageAt: string;
   /** Signed-in owner, when there was one. */
-  user: { id: string; name: string; email: string | null; phone: string | null } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+  } | null;
 };
 
 export type AdminSupportChatListResponse = {
@@ -131,9 +137,21 @@ export type AdminSupportChatListResponse = {
   needsReviewCount: number;
 };
 
-export type AdminSupportChatDetail = Omit<AdminSupportChatRow, "firstMessagePreview"> & {
+export type AdminSupportChatDetail = Omit<
+  AdminSupportChatRow,
+  "firstMessagePreview"
+> & {
   createdAt: string;
   reviewedAt: string | null;
   reviewedByName: string | null;
   messages: ChatMessageView[];
 };
+
+/**
+ * Whether the floating widget and `/support` show the AI assistant. Off by
+ * default: they show the Messenger / Instagram contact form instead
+ * (`contact-form.tsx`). Set `NEXT_PUBLIC_SUPPORT_CHAT_AI=true` (with
+ * `ANTHROPIC_API_KEY`) and redeploy to switch the assistant on.
+ */
+export const SUPPORT_CHAT_AI_ENABLED =
+  process.env.NEXT_PUBLIC_SUPPORT_CHAT_AI === "true";

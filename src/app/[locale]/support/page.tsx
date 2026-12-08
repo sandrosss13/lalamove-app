@@ -3,7 +3,9 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveRouteLocale, type LocaleRouteParams } from "@/i18n/server";
 import { MessageContent } from "@/components/support-chat/message-content";
+import { SupportContactForm } from "@/components/support-chat/contact-form";
 import { SupportChat } from "@/components/support-chat/support-chat";
+import { SUPPORT_CHAT_AI_ENABLED } from "@/lib/support-chat/contract";
 
 export async function generateMetadata({
   params,
@@ -15,7 +17,9 @@ export async function generateMetadata({
 
   return {
     title: t("metaTitle"),
-    description: t("description"),
+    description: t(
+      SUPPORT_CHAT_AI_ENABLED ? "description" : "contactDescription",
+    ),
     // A conversation, not content: nothing here for a search result to show.
     // The middleware's `X-Robots-Tag` says the same.
     robots: { index: false, follow: true },
@@ -54,13 +58,22 @@ export default async function SupportPage({
             {t("heading")}
           </h1>
           <div className="max-w-xl text-[15px] leading-relaxed text-subtle">
-            <MessageContent content={t("intro")} />
+            <MessageContent
+              content={t(SUPPORT_CHAT_AI_ENABLED ? "intro" : "contactIntro")}
+            />
           </div>
         </div>
-        <SupportChat
-          variant="embedded"
-          className="h-[calc(100dvh-20rem)] max-h-[720px] min-h-[440px] overflow-hidden rounded-2xl border border-line-strong shadow-[0_24px_60px_-24px_rgba(0,0,0,0.25)]"
-        />
+        {SUPPORT_CHAT_AI_ENABLED ? (
+          <SupportChat
+            variant="embedded"
+            className="h-[calc(100dvh-20rem)] max-h-[720px] min-h-[440px] overflow-hidden rounded-2xl border border-line-strong shadow-[0_24px_60px_-24px_rgba(0,0,0,0.25)]"
+          />
+        ) : (
+          <SupportContactForm
+            variant="embedded"
+            className="overflow-hidden rounded-2xl border border-line-strong shadow-[0_24px_60px_-24px_rgba(0,0,0,0.25)]"
+          />
+        )}
       </div>
     </main>
   );
