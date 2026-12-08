@@ -5,6 +5,7 @@ import { HOME_CONTAINER } from "@/components/landing/landing-home-styles";
 import { LandingLink, hasLink } from "@/components/landing/landing-link";
 import {
   migrateLegacyBrandCopy,
+  migrateLegacyNavHref,
   type FooterContent,
 } from "@/lib/admin/home-page-content";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,10 @@ export function LandingSiteFooter({ content }: { content: FooterContent }) {
               <ul className="m-0 flex list-none flex-col gap-[11px] p-0 text-[14px]">
                 {column.links.map((link) => (
                   <li key={`${link.label}-${link.href}`}>
-                    <LandingLink href={link.href} className={FOOTER_LINK}>
+                    <LandingLink
+                      href={migrateLegacyNavHref(link.href)}
+                      className={FOOTER_LINK}
+                    >
                       {link.label}
                     </LandingLink>
                   </li>

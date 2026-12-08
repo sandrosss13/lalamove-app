@@ -27,6 +27,7 @@ import {
   isServiceLandingPath,
   serviceLandingPath,
 } from "@/lib/seo/services";
+import { VEHICLES_PAGE_PATH } from "@/lib/vehicles-page";
 
 /**
  * The hostname a request was made to. `x-forwarded-host` is what a proxy
@@ -86,6 +87,13 @@ export function isIndexableDeployment(
 /** The client host's static content pages: Terms, Privacy, About… */
 const STATIC_PAGES_PREFIX = "/pages/";
 
+/**
+ * Client-host pages that are indexable only once the pre-launch gate is off
+ * (while it is on they render the "coming soon" page). The sitemap lists them
+ * then, alongside the published static pages.
+ */
+export const CLIENT_UNGATED_PATHS: readonly string[] = [VEHICLES_PAGE_PATH];
+
 /** The one merchant-host page worth finding: driver recruitment. */
 const MERCHANT_INDEXABLE_PATHS = ["/sign-up"];
 
@@ -101,8 +109,8 @@ const MERCHANT_INDEXABLE_PATHS = ["/sign-up"];
  *   soon" page — so the brand and its keywords are findable before launch,
  *   and the city and service landing pages, which the gate exempts. Every
  *   other gated URL renders the "coming soon" page and would be a duplicate.
- *   Ungated, the landing page, the city and service pages and the published
- *   static pages. Account,
+ *   Ungated, the landing page, the city and service pages, the vehicles page
+ *   and the published static pages. Account,
  *   checkout, orders and the rest sit behind sign-in and are never indexed.
  * - Merchant host: only driver sign-up. The dashboard is signed-in only.
  * - Admin host: nothing, ever.
@@ -124,10 +132,15 @@ export function isIndexablePath(
       ) {
         return true;
       }
+      if (gated) {
+        return false;
+      }
+      // The vehicles catalogue page is gated like the landing page proper, so
+      // it is indexable only once the gate is off.
       return (
-        !gated &&
-        pathname.startsWith(STATIC_PAGES_PREFIX) &&
-        pathname.length > STATIC_PAGES_PREFIX.length
+        CLIENT_UNGATED_PATHS.includes(pathname) ||
+        (pathname.startsWith(STATIC_PAGES_PREFIX) &&
+          pathname.length > STATIC_PAGES_PREFIX.length)
       );
     case "MERCHANT":
       return MERCHANT_INDEXABLE_PATHS.includes(pathname);

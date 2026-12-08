@@ -67,13 +67,22 @@
     "valuekaIsRequiredAndMustBe": "valueKa სავალდებულოა და არ უნდა იყოს ცარიელი ტექსტი."
   },
   "adminContentVehiclePhotos": {
+    "bodyTypesInvalid": "bodyTypes უნდა იყოს არაცარიელი სია განსხვავებული მნიშვნელობებით შემდეგიდან: {options}.",
     "categoryInvalid": "category უნდა იყოს MEDIUM_DUTY ან HEAVY_DUTY.",
+    "descriptionInvalid": "{field} უნდა იყოს მაქსიმუმ {max} სიმბოლოიანი ტექსტი, ან null მის გასასუფთავებლად.",
+    "fieldMustBeBoolean": "{field} უნდა იყოს true ან false.",
+    "heightInvalid": "cargoHeightM უნდა იყოს 0 (ღია ძარა, სიმაღლის შეზღუდვის გარეშე) ან 0-ზე მეტი და მაქსიმუმ {max} რიცხვი.",
     "idsMustBeDistinctIds": "ids უნდა იყოს ტრანსპორტის ტიპების განსხვავებული id-ების არაცარიელი მასივი.",
     "idsMustBelongToCategory": "ყველა id უნდა იყოს ამ კლასის ტრანსპორტის ტიპი. განაახლეთ სია და სცადეთ თავიდან.",
     "imageUrlNonEmptyOrNull": "imageUrl უნდა იყოს არაცარიელი სტრიქონი, ან null მის გასასუფთავებლად.",
-    "nothingToUpdate": "გამოგზავნეთ imageUrl და/ან showOnHomepage.",
+    "loadingAccessInvalid": "loadingAccessType უნდა იყოს ერთ-ერთი: {options}.",
+    "nothingToUpdate": "გამოგზავნეთ განსაახლებელი ერთი ველი მაინც.",
     "showOnHomepageMustBeBoolean": "showOnHomepage უნდა იყოს true ან false.",
-    "unexpectedFields": "ეს endpoint მხოლოდ imageUrl-ს და showOnHomepage-ს ცვლის. მოულოდნელი ველ(ებ)ი: {fields}. ავტომობილის მახასიათებლები და ფასები იცვლება seed-ის მეშვეობით და არა ბექ-ოფისიდან.",
+    "specEditForbidden": "ტრანსპორტის ტიპის ტვირთამწეობის, ზომების, ჩატვირთვის წესის ან ძარის ტიპების შეცვლა მხოლოდ სუპერადმინს შეუძლია.",
+    "specNumberInvalid": "{field} უნდა იყოს 0-ზე მეტი და მაქსიმუმ {max} რიცხვი.",
+    "temperatureInvalid": "{field} უნდა იყოს რიცხვი {min}-დან {max} °C-მდე, ან null მის გასასუფთავებლად.",
+    "temperatureOrder": "მინიმალური ტემპერატურა არ შეიძლება იყოს მაქსიმალურზე მაღალი.",
+    "unexpectedFields": "ეს endpoint არ ცვლის: {fields}. ფასები, დასახელება, კლასი და კოდი აქ არ რედაქტირდება.",
     "vehicleTypeNotFound": "ტრანსპორტის ტიპი ვერ მოიძებნა."
   },
   "adminDriverApplicationsApprove": {

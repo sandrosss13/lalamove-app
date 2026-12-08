@@ -12,6 +12,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { Link } from "@/i18n/navigation";
 import {
   migrateLegacyBrandCopy,
+  migrateLegacyNavHref,
   type NavContent,
 } from "@/lib/admin/home-page-content";
 import { useSession } from "@/lib/auth-client";
@@ -206,7 +207,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
             {content.links.map((link) => (
               <LandingLink
                 key={`${link.label}-${link.href}`}
-                href={link.href}
+                href={migrateLegacyNavHref(link.href)}
                 className={NAV_LINK}
               >
                 {link.label}
@@ -253,7 +254,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
               {content.links.map((link) => (
                 <LandingLink
                   key={`${link.label}-${link.href}`}
-                  href={link.href}
+                  href={migrateLegacyNavHref(link.href)}
                   onClick={closeMenu}
                   className={cn(NAV_LINK, "flex min-h-11 items-center")}
                 >

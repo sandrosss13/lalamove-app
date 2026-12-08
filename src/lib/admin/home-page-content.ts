@@ -822,7 +822,9 @@ export const DEFAULT_HOME_PAGE_CONTENT: HomePageSectionContentByType = {
     links: [
       { label: "How it works", href: "#how" },
       { label: "For drivers", href: "@driver-sign-up" },
-      { label: "Vehicles", href: "#vehicles" },
+      // The dedicated vehicles page; rows stored with the old `#vehicles`
+      // anchor are mapped by `migrateLegacyNavHref` on render.
+      { label: "Vehicles", href: "/vehicles" },
       { label: "Coverage", href: "#coverage" },
       { label: "Help", href: "#faq" },
     ],
@@ -841,7 +843,7 @@ export const DEFAULT_HOME_PAGE_CONTENT: HomePageSectionContentByType = {
         title: "Product",
         links: [
           { label: "How it works", href: "#how" },
-          { label: "Vehicles", href: "#vehicles" },
+          { label: "Vehicles", href: "/vehicles" },
           { label: "Price a load", href: "#price-a-load" },
           { label: "Coverage", href: "#coverage" },
         ],
@@ -1121,6 +1123,27 @@ const LEGACY_BRAND_COPY: ReadonlyMap<string, string> = new Map([
 /** The current-brand equivalent of a legacy placeholder value, else `value`. */
 export function migrateLegacyBrandCopy(value: string): string {
   return LEGACY_BRAND_COPY.get(value) ?? value;
+}
+
+/**
+ * Nav and footer hrefs that used to scroll the homepage and now have a page of
+ * their own. "Vehicles" pointed at the homepage `#vehicles` section until the
+ * dedicated `/vehicles` page existed; stored `nav` / `footer` rows still hold
+ * the anchor, so the header and footer pass each link through
+ * `migrateLegacyNavHref` on render — the same approach as
+ * `migrateLegacyBrandCopy`, so the live rows work without an admin edit while
+ * anything an editor deliberately changed is followed as written.
+ *
+ * Applied to the site header and footer only. The homepage section keeps its
+ * `id="vehicles"`, and in-page links elsewhere may still target it.
+ */
+const LEGACY_NAV_HREFS: ReadonlyMap<string, string> = new Map([
+  ["#vehicles", "/vehicles"],
+]);
+
+/** The current target of a legacy nav/footer href, else `href` unchanged. */
+export function migrateLegacyNavHref(href: string): string {
+  return LEGACY_NAV_HREFS.get(href.trim()) ?? href;
 }
 
 /**

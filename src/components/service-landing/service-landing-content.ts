@@ -26,6 +26,7 @@ import {
   serviceLandingPath,
   type ServiceLandingSlug,
 } from "@/lib/seo/services";
+import { VEHICLES_PAGE_PATH } from "@/lib/vehicles-page";
 
 /**
  * Everything one service landing page renders, resolved on the server.
@@ -120,13 +121,18 @@ export async function loadServiceLandingContent({
     ? { label: tShared("cta.becomeDriver"), href: driverSignUpHref }
     : { label: tShared("cta.book"), href: CLIENT_SIGN_UP_HREF };
   const howCta = { label: tShared("cta.howItWorks"), href: ANCHOR.how };
+  // "Vehicles" opens the dedicated `/vehicles` page, like the homepage
+  // header. Before launch that page is behind the under-construction gate
+  // (this page is exempt, it is not), so the link stays on this page's own
+  // fleet section instead of leading to "coming soon".
+  const vehiclesHref = isGated ? ANCHOR.vehicles : VEHICLES_PAGE_PATH;
 
   const nav: NavContent = {
     wordmark: defaults.nav.wordmark,
     links: [
       { label: t("shared.nav.covers"), href: ANCHOR.covers },
       { label: tShared("nav.how"), href: ANCHOR.how },
-      { label: tShared("nav.vehicles"), href: ANCHOR.vehicles },
+      { label: tShared("nav.vehicles"), href: vehiclesHref },
       { label: tShared("nav.faq"), href: ANCHOR.faq },
       { label: t("shared.nav.services"), href: ANCHOR.services },
     ],
@@ -266,7 +272,7 @@ export async function loadServiceLandingContent({
         title: productColumn.title,
         links: [
           { label: tShared("nav.how"), href: ANCHOR.how },
-          { label: tShared("nav.vehicles"), href: ANCHOR.vehicles },
+          { label: tShared("nav.vehicles"), href: vehiclesHref },
           { label: t("shared.nav.covers"), href: ANCHOR.covers },
           { label: tShared("nav.faq"), href: ANCHOR.faq },
         ],

@@ -16,6 +16,7 @@ import {
 } from "@/lib/admin/home-page-content";
 import { revalidateHomePage } from "@/lib/admin/home-page-data";
 import { prisma } from "@/lib/prisma";
+import { VEHICLES_PAGE_SECTION_TYPE } from "@/lib/vehicles-page";
 
 /**
  * Staff who may compose the public landing page. Stated per route rather than
@@ -207,7 +208,12 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const sections = await prisma.homePageSection.findMany({
-    where: rawLocale === null ? {} : { locale: rawLocale as ContentLocale },
+    // The `/vehicles` page's copy shares the table but is edited under
+    // Content → Vehicles, never in the home-page list.
+    where: {
+      type: { not: VEHICLES_PAGE_SECTION_TYPE },
+      ...(rawLocale === null ? {} : { locale: rawLocale as ContentLocale }),
+    },
     // `createdAt` breaks ties so two sections sharing a `sortOrder` keep a
     // stable order here and on the public page alike.
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],

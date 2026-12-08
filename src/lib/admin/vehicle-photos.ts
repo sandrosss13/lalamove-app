@@ -3,7 +3,17 @@ import "server-only";
 // Type-only import, erased at compile time: the row shape is owned by the list
 // endpoint that ships it, and this module only produces it.
 import type { AdminVehiclePhotoRow } from "@/app/api/admin/content/vehicle-photos/route";
+import type { AdminRole } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
+
+/**
+ * Staff who may also change a type's physical specification (payload, cargo
+ * dimensions, loading access, bodies). Narrower than `ALLOWED_ROLES` because
+ * those values drive cargo-fit, dispatch matching and the load board, not just
+ * marketing. Shared by the list (which reports it) and the `PATCH` (which enforces it).
+ */
+export const SPEC_EDIT_ROLES: readonly AdminRole[] = ["SUPER_ADMIN"];
 
 /**
  * The columns every vehicle-photos endpoint returns, matching
@@ -18,6 +28,20 @@ export const ADMIN_VEHICLE_PHOTO_SELECT = {
   imageUrl: true,
   showOnHomepage: true,
   homepageSortOrder: true,
+  // `/vehicles` page fields (marketing only).
+  showOnVehiclesPage: true,
+  descriptionEn: true,
+  descriptionKa: true,
+  minTempC: true,
+  maxTempC: true,
+  // The physical specification. Shown and (for a super admin) edited here;
+  // these drive cargo-fit, dispatch matching and the load board.
+  maxPayloadKg: true,
+  cargoLengthM: true,
+  cargoWidthM: true,
+  cargoHeightM: true,
+  loadingAccessType: true,
+  bodyTypes: true,
 } as const;
 
 /**

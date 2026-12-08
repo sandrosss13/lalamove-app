@@ -114,6 +114,10 @@ export async function GET(): Promise<NextResponse> {
         // never removes it from the bookable list.
         showOnHomepage: true,
         homepageSortOrder: true,
+        // Cooling range in °C of a refrigerated body (Admin → Content →
+        // Vehicles); either bound may be null. Display-only.
+        minTempC: true,
+        maxTempC: true,
         // Pricing model v1: the CITY rates are read from the v1 columns and
         // returned under the response's existing keys (`baseFare`,
         // `pricePerKm`, `pricePerMinute`, `minimumFare` — see the mapping

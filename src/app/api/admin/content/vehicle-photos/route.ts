@@ -1,29 +1,31 @@
 import { NextResponse } from "next/server";
 
-import type { AdminRole, VehicleCategory } from "@prisma/client";
+import type {
+  AdminRole,
+  ChassisType,
+  LoadingAccessType,
+  VehicleCategory,
+} from "@prisma/client";
 
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
-import { listAdminVehiclePhotoRows } from "@/lib/admin/vehicle-photos";
+import {
+  SPEC_EDIT_ROLES,
+  listAdminVehiclePhotoRows,
+} from "@/lib/admin/vehicle-photos";
 
 /**
- * Staff who may read and change the marketing photo on a vehicle type. Stated
+ * Staff who may read this list and change a vehicle type's presentation. Stated
  * per route rather than imported from one shared constant so the gate on each
  * endpoint can be read — and audited — without following an import.
  */
 const ALLOWED_ROLES: readonly AdminRole[] = ["SUPER_ADMIN", "CONTENT_MANAGER"];
 
 /**
- * One vehicle type as the photo manager renders it.
+ * One vehicle type as Admin → Content → Vehicles renders it: the homepage
+ * presentation (photo, visibility, order), the `/vehicles` page fields
+ * (visibility, blurbs, cooling range) and the physical specification.
  *
- * Carries the photo and the two homepage display settings — the only things a
- * content manager may change on a vehicle type.
- *
- * Deliberately narrow: `maxPayloadKg`, the three cargo dimensions,
- * `loadingAccessType` and the 1-1 `PricingRule` are all absent, because this
- * surface neither shows nor edits them. Shipping them to the browser would
- * invite the next change to make them editable here, which is exactly what this
- * endpoint pair exists not to do — see the guardrail note on the `PATCH`
- * beside it.
+ * Pricing (`PricingRule`) is deliberately absent; it is edited under Pricing.
  */
 export type AdminVehiclePhotoRow = {
   id: string;
@@ -32,15 +34,31 @@ export type AdminVehiclePhotoRow = {
   category: VehicleCategory;
   /** Public `site-media` URL, or null while the type has no photography. */
   imageUrl: string | null;
-  /** Whether the public marketing surfaces show this type. */
+  /** Whether the homepage marketing surfaces show this type. */
   showOnHomepage: boolean;
   /** Position within its category on the homepage, ascending. */
   homepageSortOrder: number;
+  /** Whether the public `/vehicles` page lists this type. */
+  showOnVehiclesPage: boolean;
+  descriptionEn: string | null;
+  descriptionKa: string | null;
+  /** Cooling range in °C; either bound may be null. */
+  minTempC: number | null;
+  maxTempC: number | null;
+  maxPayloadKg: number;
+  cargoLengthM: number;
+  cargoWidthM: number;
+  /** `0` means an open body with no height limit. */
+  cargoHeightM: number;
+  loadingAccessType: LoadingAccessType;
+  bodyTypes: ChassisType[];
 };
 
 /** Body of `GET /api/admin/content/vehicle-photos`. */
 export type AdminVehiclePhotoListResponse = {
   items: AdminVehiclePhotoRow[];
+  /** Whether the caller may edit the physical specification. */
+  canEditSpecs: boolean;
 };
 
 /**
@@ -61,7 +79,12 @@ export async function GET(): Promise<NextResponse> {
 
   const vehicleTypes = await listAdminVehiclePhotoRows();
 
-  const body: AdminVehiclePhotoListResponse = { items: vehicleTypes };
+  const body: AdminVehiclePhotoListResponse = {
+    items: vehicleTypes,
+    canEditSpecs: SPEC_EDIT_ROLES.includes(
+      authorized.context.systemUserProfile.adminRole,
+    ),
+  };
 
   return NextResponse.json(body, { status: 200 });
 }

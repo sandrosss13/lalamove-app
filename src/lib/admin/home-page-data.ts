@@ -27,9 +27,12 @@ import {
   localizeDefaultHomePageContent,
   parseHomePageSection,
   withDefaultSections,
+  type FooterContent,
   type HomePageSectionContentByType,
+  type NavContent,
 } from "@/lib/admin/home-page-content";
 import { prisma } from "@/lib/prisma";
+import { VEHICLES_PAGE_SECTION_TYPE } from "@/lib/vehicles-page";
 
 /** Every landing placement, so all three banner lists come out of one query. */
 const HOME_BANNER_PLACEMENTS = [
@@ -120,7 +123,9 @@ async function loadAuthoredHomePageSections(
   locale: ContentLocale,
 ): Promise<AuthoredHomePageSections> {
   const rows = await prisma.homePageSection.findMany({
-    where: { locale },
+    // The `/vehicles` page's copy shares this table but is not a home-page
+    // section (see `VEHICLES_PAGE_SECTION_TYPE`).
+    where: { locale, type: { not: VEHICLES_PAGE_SECTION_TYPE } },
     // `createdAt` breaks ties so two sections sharing a `sortOrder` keep a
     // stable order between renders instead of swapping around.
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -248,6 +253,30 @@ export async function loadHomePageContent(
 }
 
 /**
+ * The landing page's chrome — the authored nav and footer for `locale`, each
+ * falling back to its localized default — for a page outside the landing
+ * composition (the `/vehicles` page) that wears the same header and footer.
+ * Same rule as `LandingPage`: an inactive or invalid row falls back too, since
+ * a page cannot go without its chrome.
+ */
+export async function loadSiteChromeContent(
+  locale: AppLocale,
+): Promise<{ nav: NavContent; footer: FooterContent }> {
+  const [{ sections }, defaults] = await Promise.all([
+    loadAuthoredHomePageSections(toContentLocale(locale)),
+    getDefaultHomePageContent(locale),
+  ]);
+
+  const nav = sections.find((section) => section.type === "nav");
+  const footer = sections.find((section) => section.type === "footer");
+
+  return {
+    nav: nav?.type === "nav" ? nav.content : defaults.nav,
+    footer: footer?.type === "footer" ? footer.content : defaults.footer,
+  };
+}
+
+/**
  * Drops the cached landing page so a back-office edit shows on the next visit
  * instead of after the 60-second ISR window.
  *
@@ -265,4 +294,7 @@ export async function loadHomePageContent(
 export function revalidateHomePage(): void {
   revalidatePath("/[locale]", "page");
   revalidatePath("/[locale]/home", "page");
+  // The vehicles page wears the same nav and footer, and lists the same
+  // vehicle types, so every edit that can change either refreshes it too.
+  revalidatePath("/[locale]/vehicles", "page");
 }

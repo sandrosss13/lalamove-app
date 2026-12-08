@@ -67,13 +67,22 @@
     "valuekaIsRequiredAndMustBe": "valueKa is required and must be a non-empty string."
   },
   "adminContentVehiclePhotos": {
+    "bodyTypesInvalid": "bodyTypes must be a non-empty list of distinct values from: {options}.",
     "categoryInvalid": "category must be MEDIUM_DUTY or HEAVY_DUTY.",
+    "descriptionInvalid": "{field} must be text of at most {max} characters, or null to clear it.",
+    "fieldMustBeBoolean": "{field} must be true or false.",
+    "heightInvalid": "cargoHeightM must be 0 (open body, no height limit) or a number greater than 0 and at most {max}.",
     "idsMustBeDistinctIds": "ids must be a non-empty array of distinct vehicle type ids.",
     "idsMustBelongToCategory": "Every id must be a vehicle type in this duty class. Reload the list and try again.",
     "imageUrlNonEmptyOrNull": "imageUrl must be a non-empty string, or null to clear it.",
-    "nothingToUpdate": "Send imageUrl and/or showOnHomepage.",
+    "loadingAccessInvalid": "loadingAccessType must be one of: {options}.",
+    "nothingToUpdate": "Send at least one field to update.",
     "showOnHomepageMustBeBoolean": "showOnHomepage must be true or false.",
-    "unexpectedFields": "This endpoint only sets imageUrl and showOnHomepage. Unexpected field(s): {fields}. Vehicle specifications and pricing are changed through the seed, not the back office.",
+    "specEditForbidden": "Only a super admin can change a vehicle type's payload, dimensions, loading access or body types.",
+    "specNumberInvalid": "{field} must be a number greater than 0 and at most {max}.",
+    "temperatureInvalid": "{field} must be a number between {min} and {max} °C, or null to clear it.",
+    "temperatureOrder": "The minimum temperature cannot be higher than the maximum.",
+    "unexpectedFields": "This endpoint does not set: {fields}. Pricing, label, category and code are not editable here.",
     "vehicleTypeNotFound": "Vehicle type not found."
   },
   "adminDriverApplicationsApprove": {
