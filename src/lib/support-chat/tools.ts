@@ -4,12 +4,13 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-import { NO_HELP, type LocationHelp } from "@/lib/pricing-engine";
 import {
-  clientTotalForServiceLevel,
-  estimateDelivery,
-  MAX_FLOOR,
-} from "@/lib/pricing";
+  clientChargeForServiceLevel,
+  NO_HELP,
+  orderChargeTotal,
+  type LocationHelp,
+} from "@/lib/pricing-engine";
+import { estimateDelivery, MAX_FLOOR } from "@/lib/pricing";
 import { prisma } from "@/lib/prisma";
 import type { ChatActivity, ChatLocale } from "@/lib/support-chat/contract";
 import { flagConversation } from "@/lib/support-chat/persistence";
@@ -67,12 +68,17 @@ const locationSchema = {
   properties: {
     helpers: {
       type: "integer",
-      description: "Helpers (movers) at this address, beyond the driver. 0 = the driver works alone.",
+      description:
+        "Helpers (movers) at this address, beyond the driver. 0 = the driver works alone.",
     },
-    floor: { type: "integer", description: "Floor the load is on. 0 = ground floor." },
+    floor: {
+      type: "integer",
+      description: "Floor the load is on. 0 = ground floor.",
+    },
     elevator: {
       type: "boolean",
-      description: "Whether a cargo or passenger elevator can be used at this address.",
+      description:
+        "Whether a cargo or passenger elevator can be used at this address.",
     },
   },
   additionalProperties: false,
@@ -87,14 +93,25 @@ export const SUPPORT_CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: {
       type: "object",
       properties: {
-        pickup: { type: "string", description: "Pickup city or address, e.g. \"Tbilisi\" or \"Rustaveli Ave 12, Tbilisi\"." },
+        pickup: {
+          type: "string",
+          description:
+            'Pickup city or address, e.g. "Tbilisi" or "Rustaveli Ave 12, Tbilisi".',
+        },
         dropoff: { type: "string", description: "Drop-off city or address." },
         vehicle_type: {
           type: "string",
-          description: "Vehicle type code from the list this tool returns, e.g. CARGO_VAN. Omit to get the list.",
+          description:
+            "Vehicle type code from the list this tool returns, e.g. CARGO_VAN. Omit to get the list.",
         },
-        pickup_help: { ...locationSchema, description: "Helpers needed at the pickup (optional)." },
-        dropoff_help: { ...locationSchema, description: "Helpers needed at the drop-off (optional)." },
+        pickup_help: {
+          ...locationSchema,
+          description: "Helpers needed at the pickup (optional).",
+        },
+        dropoff_help: {
+          ...locationSchema,
+          description: "Helpers needed at the drop-off (optional).",
+        },
       },
       required: ["pickup", "dropoff"],
       additionalProperties: false,
@@ -110,7 +127,8 @@ export const SUPPORT_CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
       properties: {
         summary: {
           type: "string",
-          description: "One or two sentences in English: what the visitor needed that you could not answer.",
+          description:
+            "One or two sentences in English: what the visitor needed that you could not answer.",
         },
       },
       required: ["summary"],
@@ -125,7 +143,10 @@ export const SUPPORT_CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: {
       type: "object",
       properties: {
-        order: { type: "string", description: "The order reference (GE-…) or order id." },
+        order: {
+          type: "string",
+          description: "The order reference (GE-…) or order id.",
+        },
       },
       required: ["order"],
       additionalProperties: false,
@@ -136,7 +157,11 @@ export const SUPPORT_CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
     description:
       "The signed-in visitor's 10 most recent orders: reference, status, dates, route, vehicle, total price and the assigned driver's first name.",
     eager_input_streaming: true,
-    input_schema: { type: "object", properties: {}, additionalProperties: false },
+    input_schema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
   },
 ];
 
@@ -194,7 +219,8 @@ export async function runTool(
   } catch (error) {
     console.error(`[support-chat] tool ${name} failed`, error);
     return {
-      content: "The tool failed unexpectedly. Apologise, do not guess the answer, and suggest the visitor try again later or email support@zomo.ge.",
+      content:
+        "The tool failed unexpectedly. Apologise, do not guess the answer, and suggest the visitor try again later or email support@zomo.ge.",
       isError: true,
     };
   }
@@ -220,7 +246,9 @@ function signInRequired(ctx: ToolContext): ToolOutcome {
   };
 }
 
-const KA_VEHICLE_LABEL_KEYS: Readonly<Record<string, keyof typeof kaCommon.vehicleTypeSpecs>> = {
+const KA_VEHICLE_LABEL_KEYS: Readonly<
+  Record<string, keyof typeof kaCommon.vehicleTypeSpecs>
+> = {
   MINIVAN: "minivan",
   MPV: "mpv",
   CARGO_VAN: "cargoVan",
@@ -269,6 +297,7 @@ const ORDER_SUMMARY_SELECT = {
   dropoffCity: true,
   price: true,
   serviceLevelAdjustment: true,
+  vatAmount: true,
   overtimeFee: true,
   helperOvertimeFee: true,
   serviceLevel: true,
@@ -276,7 +305,9 @@ const ORDER_SUMMARY_SELECT = {
   driver: { select: { name: true } },
 } satisfies Prisma.OrderSelect;
 
-type OrderSummaryRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SUMMARY_SELECT }>;
+type OrderSummaryRow = Prisma.OrderGetPayload<{
+  select: typeof ORDER_SUMMARY_SELECT;
+}>;
 
 function summariseOrder(order: OrderSummaryRow, locale: ChatLocale) {
   const extras = money(order.overtimeFee + order.helperOvertimeFee);
@@ -286,11 +317,20 @@ function summariseOrder(order: OrderSummaryRow, locale: ChatLocale) {
     status: order.status,
     createdAt: isoDate(order.createdAt),
     scheduledAt: isoDate(order.scheduledAt),
-    pickup: { city: order.pickupCity, address: shortAddress(order.pickupAddress) },
-    dropoff: { city: order.dropoffCity, address: shortAddress(order.dropoffAddress) },
-    vehicle: vehicleNames(order.vehicleTypeSpec.code, order.vehicleTypeSpec.label),
+    pickup: {
+      city: order.pickupCity,
+      address: shortAddress(order.pickupAddress),
+    },
+    dropoff: {
+      city: order.dropoffCity,
+      address: shortAddress(order.dropoffAddress),
+    },
+    vehicle: vehicleNames(
+      order.vehicleTypeSpec.code,
+      order.vehicleTypeSpec.label,
+    ),
     serviceLevel: order.serviceLevel,
-    total: money(order.price + order.serviceLevelAdjustment),
+    total: money(orderChargeTotal(order)),
     ...(extras > 0 ? { extraTimeChargedAfterCompletion: extras } : {}),
     currency: "GEL",
     driverFirstName: firstName(order.driver?.name),
@@ -357,7 +397,8 @@ async function getOrderDetails(
     return {
       content: json({
         found: false,
-        message: "No order with that reference belongs to the signed-in visitor. Say it was not found; do not speculate about whether it exists.",
+        message:
+          "No order with that reference belongs to the signed-in visitor. Say it was not found; do not speculate about whether it exists.",
       }),
     };
   }
@@ -370,7 +411,8 @@ async function getOrderDetails(
   push("paid", order.payment?.paidAt ?? null);
   push("in_transit", order.inTransitAt);
   push("completed", order.completedAt);
-  if (order.status === "CANCELLED") push("cancelled (last update)", order.updatedAt);
+  if (order.status === "CANCELLED")
+    push("cancelled (last update)", order.updatedAt);
 
   return {
     content: json({
@@ -379,11 +421,18 @@ async function getOrderDetails(
         ...summariseOrder(order, ctx.locale),
         pickupWindow:
           order.pickupWindowStart && order.pickupWindowEnd
-            ? { from: isoDate(order.pickupWindowStart), to: isoDate(order.pickupWindowEnd) }
+            ? {
+                from: isoDate(order.pickupWindowStart),
+                to: isoDate(order.pickupWindowEnd),
+              }
             : null,
         deliveryDeadline: isoDate(order.deliveryDeadline),
         distanceKm: Math.round(order.distanceKm),
-        helpers: { pickup: order.pickupHelpers, dropoff: order.dropoffHelpers, fee: money(order.helperFee) },
+        helpers: {
+          pickup: order.pickupHelpers,
+          dropoff: order.dropoffHelpers,
+          fee: money(order.helperFee),
+        },
         paymentMethod: order.paymentMethodType,
         paymentStatus: order.payment?.status ?? null,
         timeline,
@@ -399,11 +448,14 @@ async function getOrderDetails(
 
 /** Plain facts from the `OrderStatus` lifecycle (prisma/schema.prisma). */
 const STATUS_MEANING: Record<string, string> = {
-  INITIATED: "Booked but not paid yet, so no driver can see it. It can still be changed or cancelled from the order page, or paid there.",
+  INITIATED:
+    "Booked but not paid yet, so no driver can see it. It can still be changed or cancelled from the order page, or paid there.",
   PENDING: "Paid and waiting for a driver to accept it.",
-  CLAIMED: "Taken by a logistics company, which is assigning one of its drivers.",
+  CLAIMED:
+    "Taken by a logistics company, which is assigning one of its drivers.",
   ACCEPTED: "A driver has accepted the job.",
-  IN_TRANSIT: "The driver is on the way with the cargo; it can be followed live on the tracking page.",
+  IN_TRANSIT:
+    "The driver is on the way with the cargo; it can be followed live on the tracking page.",
   COMPLETED: "Delivered.",
   CANCELLED: "Cancelled.",
 };
@@ -422,7 +474,9 @@ function toLocationHelp(input: EstimateArgs["pickup_help"]): LocationHelp {
 
 async function availableVehicleTypes() {
   const specs = await prisma.vehicleTypeSpec.findMany({
-    where: { AND: [visibleVehicleTypeWhere(), { pricingRule: { isNot: null } }] },
+    where: {
+      AND: [visibleVehicleTypeWhere(), { pricingRule: { isNot: null } }],
+    },
     orderBy: [{ category: "asc" }, { maxPayloadKg: "asc" }],
     select: {
       code: true,
@@ -438,7 +492,11 @@ async function availableVehicleTypes() {
     code: spec.code,
     name: vehicleNames(spec.code, spec.label),
     maxPayloadKg: spec.maxPayloadKg,
-    loadSpaceM: { length: spec.cargoLengthM, width: spec.cargoWidthM, height: spec.cargoHeightM },
+    loadSpaceM: {
+      length: spec.cargoLengthM,
+      width: spec.cargoWidthM,
+      height: spec.cargoHeightM,
+    },
     bodyTypes: spec.bodyTypes,
   }));
 }
@@ -500,21 +558,30 @@ async function estimatePrice(
         return {
           content: json({
             ok: false,
-            message: "This route is too long to price online and needs a personal quote from the support team. Suggest emailing support@zomo.ge.",
+            message:
+              "This route is too long to price online and needs a personal quote from the support team. Suggest emailing support@zomo.ge.",
           }),
         };
       case "helpers_out_of_range":
         return {
-          content: json({ ok: false, message: `At most ${result.maxHelpers} helpers per address.` }),
+          content: json({
+            ok: false,
+            message: `At most ${result.maxHelpers} helpers per address.`,
+          }),
         };
       default:
         return {
-          content: json({ ok: false, message: `This vehicle type cannot be priced right now. Point the visitor to /${ctx.locale}/book.` }),
+          content: json({
+            ok: false,
+            message: `This vehicle type cannot be priced right now. Point the visitor to /${ctx.locale}/book.`,
+          }),
         };
     }
   }
 
-  const { breakdown, distanceKm, helperRules } = result.estimate;
+  const { breakdown, distanceKm, vatRate } = result.estimate;
+  const total = (level: "REGULAR" | "PRIORITY" | "POOLING") =>
+    clientChargeForServiceLevel(level, breakdown, vatRate).total;
   return {
     content: json({
       ok: true,
@@ -524,12 +591,12 @@ async function estimatePrice(
       distanceKm: Math.round(distanceKm),
       tripType: breakdown.tripType,
       totalsByServiceLevel: {
-        REGULAR: clientTotalForServiceLevel("REGULAR", breakdown),
-        PRIORITY: clientTotalForServiceLevel("PRIORITY", breakdown),
-        POOLING: clientTotalForServiceLevel("POOLING", breakdown),
+        REGULAR: total("REGULAR"),
+        PRIORITY: total("PRIORITY"),
+        POOLING: total("POOLING"),
       },
       helperFeeIncluded: breakdown.helperFee,
-      helperTime: `Up to ${helperRules.includedMinutes} minutes of helper time per address is included; longer is charged after the job: ${helperRules.overtimeFeePerIncrement} GEL per helper for every ${helperRules.overtimeIncrementMinutes} minutes started.`,
+      vatIncluded: `Totals include VAT (${Math.round(vatRate * 100)}%).`,
       caveats: `Estimate only, from the addresses as typed. The exact price depends on the exact addresses and items and is shown on /${ctx.locale}/book before the visitor confirms.`,
     }),
   };

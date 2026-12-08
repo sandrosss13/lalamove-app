@@ -137,7 +137,7 @@ You can have helpers only at the drop-off (set 0 at the pickup if you load yours
 
 You see the full price, with a breakdown, on the booking page before you confirm. The quote is kept for a limited time; if the tariff changes before you book, the form shows the new total and asks you to review it.
 
-Extra helper time beyond what is included is charged after the job.
+VAT (18%) is added on top and is included in the total you see.
 
 zomo doesn't publish fixed price lists here: for an exact price, enter your route on /en/book. The support assistant can give a rough estimate, but the booking page is what counts.`,
     titleKa: "როგორ ითვლება ფასი",
@@ -149,7 +149,7 @@ zomo doesn't publish fixed price lists here: for an exact price, enter your rout
 
 სრულ ფასს დეტალური გაშიფვრით დაჯავშნის გვერდზე დადასტურებამდე ხედავთ. წინასწარი ფასი შეზღუდული დროით მოქმედებს; თუ ტარიფი დაჯავშნამდე შეიცვალა, ფორმა ახალ ჯამს გაჩვენებთ და გადამოწმებას გთხოვთ.
 
-მტვირთავების დამატებითი დრო, რომელიც ფასში არ შედის, სამუშაოს დასრულების შემდეგ ემატება.
+ფასს ემატება დღგ (18%), რომელიც უკვე შედის თქვენ მიერ ნანახ ჯამში.
 
 ზუსტი ფასისთვის მარშრუტი /ka/book გვერდზე შეიყვანეთ. ასისტენტს შეუძლია მიახლოებითი ფასის თქმა, მაგრამ საბოლოოა ის, რასაც დაჯავშნის გვერდი გაჩვენებთ.`,
   },
