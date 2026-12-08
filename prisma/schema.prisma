@@ -477,6 +477,16 @@ enum OrderItemKind {
   PALLET
 }
 
+/// A furniture service booked on an order line (see `src/lib/orders/assembly.ts`).
+enum AssemblyServiceKind {
+  /// Take the item apart at the pickup.
+  DISASSEMBLY
+  /// Put the item together at the drop-off.
+  ASSEMBLY
+  /// Both, at (disassembly + assembly) x (1 - PricingConfig.reassemblyDiscount).
+  DISASSEMBLY_REASSEMBLY
+}
+
 /// Cities a driver or logistics company can be based in.
 enum GeorgianCity {
   TBILISI
@@ -658,6 +668,13 @@ model ItemCatalogEntry {
   /// Inactive entries are hidden from the booking form. Deactivate, never
   /// delete.
   active         Boolean            @default(true)
+  /// Furniture disassembly / assembly offered on this item (furniture groups
+  /// only: LIVING_ROOM, BEDROOM, KITCHEN_APPLIANCES, OFFICE). Prices are GEL
+  /// per unit; "disassembly & reassembly" costs both less
+  /// `PricingConfig.reassemblyDiscount`. See `src/lib/orders/assembly.ts`.
+  assemblyService  Boolean        @default(false)
+  disassemblyPrice Float          @default(0)
+  assemblyPrice    Float          @default(0)
   orderItems     OrderItem[]
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
@@ -698,6 +715,14 @@ model OrderItem {
   /// `EUR` or `INDUSTRIAL` for PALLET lines; null for every other kind. Plain
   /// text rather than an enum so a new pallet size needs no migration.
   palletType     String?
+  /// Furniture service booked on this line, or null for none. The price is
+  /// locked at booking in `assemblyUnitPrice` (GEL per unit; the line's charge
+  /// is unit price x quantity, summed into `Order.assemblyFee`).
+  assemblyService   AssemblyServiceKind?
+  assemblyUnitPrice Float?
+  /// CUSTOM lines only: the room the client said the "Other item" belongs to
+  /// (LIVING_ROOM or BEDROOM), which decides its assembly prices. Null otherwise.
+  customGroup       ItemGroup?
 
   @@index([orderId])
   // Indexed because of `onDelete: SetNull`, for the same reason as
@@ -724,9 +749,11 @@ model OrderItem {
 /// - `cityCommissionRate` / `intercityCommissionRate` are the platform's cut of
 ///   the TRANSPORT charge (+ tier adjustment) for that trip type. Helpers are
 ///   passed through to the driver uncommissioned.
-/// - `freeLoadingMinutes` / `overtimeRatePerMinute` are the vehicle waiting
-///   overtime, shared by both code paths with unchanged meaning and values:
-///   settled at completion into `Order.overtimeFee`.
+/// - `freeLoadingMinutes` / `overtimeRatePerMinute`: DEPRECATED — the vehicle
+///   waiting overtime was removed (no loading/waiting time limit). This code
+///   never reads them and only writes 0 when creating a new rule (they are
+///   NOT NULL); kept because the production database is shared with older
+///   code. Drop in a later migration.
 ///
 /// The v1 engine refuses a rule whose `intercityPricePerKm` or
 /// `cityMinimumFare` is not positive (`invalid_vehicle_type`), so an unfilled
@@ -770,7 +797,7 @@ enum TripType {
 /// still quotes.
 ///
 /// `tariffVersion` is bumped on EVERY admin edit of any tariff (this row,
-/// `PricingRule`, `HelperFloorBand`, `RouteAllowance`). A quote carries the
+/// `PricingRule`, `RouteAllowance`). A quote carries the
 /// version it was computed at, and order creation refuses a booking whose
 /// quoted version is stale so the client re-quotes instead of being silently
 /// charged a different price.
@@ -779,7 +806,7 @@ model PricingConfig {
   /// Fallback when a city cannot be resolved: below this many km is CITY.
   intercityThresholdKm           Float    @default(40)
   /// Above this many km no automatic quote is given (`manual_quote_required`).
-  manualQuoteThresholdKm         Float    @default(600)
+  manualQuoteThresholdKm         Float    @default(1200)
   /// Return allowance for an intercity pair with no `RouteAllowance` row.
   defaultReturnAllowance         Float    @default(0.35)
   /// How long a quote is honoured — the estimate's `quoteExpiresAt`.
@@ -787,19 +814,40 @@ model PricingConfig {
   tariffVersion                  Int      @default(1)
   /// Most helpers bookable at ONE location (pickup or dropoff).
   maxHelpers                     Int      @default(4)
-  /// Helper minutes per location included in the quoted helper fee.
+  /// DEPRECATED (helper overtime was removed): never read or written by this
+  /// code; kept because the production database is shared with older code.
   helperIncludedMinutes          Int      @default(60)
-  /// Helper overtime is charged per started increment of this many minutes...
+  /// DEPRECATED — see `helperIncludedMinutes`.
   helperOvertimeIncrementMinutes Int      @default(30)
-  /// ...at this many GEL per helper per increment. Never elevator-discounted.
+  /// DEPRECATED — see `helperIncludedMinutes`.
   helperOvertimeFeePerIncrement  Float    @default(10)
-  /// Fraction off the helper floor rate when a cargo elevator is available.
+  /// Fraction off the helper fee when a cargo or passenger elevator is
+  /// available.
   elevatorDiscount               Float    @default(0.3)
+  /// GEL per floor, per helper, at each location: a stop's helper fee is
+  /// helpers x floor x this (less the elevator discount). Ground floor = 0.
+  helperRatePerFloor             Float    @default(10)
+  /// VAT added on top of everything the client pays (0..1; 0.18 = 18%). It
+  /// belongs to ZOMO: commission and driver payout are computed before it.
+  vatRate                        Float    @default(0.18)
+  /// Fraction off (disassembly + assembly) when both are booked on one item.
+  reassemblyDiscount             Float    @default(0.1)
+  /// Per-unit assembly prices for a custom "Other item" the client placed in
+  /// the living room or the bedroom (catalogue items carry their own prices).
+  customLivingRoomDisassemblyPrice Float  @default(50)
+  customLivingRoomAssemblyPrice    Float  @default(60)
+  customBedroomDisassemblyPrice    Float  @default(70)
+  customBedroomAssemblyPrice       Float  @default(90)
   createdAt                      DateTime @default(now())
   updatedAt                      DateTime @updatedAt
 }
 
-/// The per-helper, per-location rate by floor. A band covers floors from its
+/// DEPRECATED — UNUSED by this code. Helper pricing is now
+/// `PricingConfig.helperRatePerFloor` (helpers x floor x rate). The table is
+/// kept only because the code on main still reads it until the per-floor rate
+/// ships there; drop it in a later migration.
+///
+/// Was: the per-helper, per-location rate by floor. A band covers floors from its
 /// `minFloor` up to the next band's `minFloor - 1`; the highest band is open
 /// ended. Seeded 0 -> 15, 4 -> 25, 7 -> 35, 10 -> 50 GEL. There must always be
 /// a band at floor 0 (the engine falls back to the defaults when the table is
@@ -1589,7 +1637,9 @@ model Order {
   // Itemised quote, kept alongside the total so a completed order still shows how
   // its price was reached even after the underlying PricingRule is retuned.
   // `price` is the up-front quoted total (base + distance + time + helper, floored
-  // at the rule's `minimumFare`); `overtimeFee` is settled on top at completion.
+  // at the rule's `minimumFare`). `overtimeFee` is historic only: the vehicle
+  // waiting overtime once settled on top at completion was removed, so it stays
+  // 0 on new orders (kept for history; displays show it only when > 0).
   distanceKm   Float
   baseFare     Float
   distanceFare Float
@@ -1649,6 +1699,10 @@ model Order {
   commissionRate Float @default(0.15)
   driverPayout   Float @default(0)
 
+  /// Historic only: overtime was removed, so completion no longer writes this
+  /// and it stays 0 on new orders. Displays still add it (and show an overtime
+  /// line only when > 0) so orders completed before the removal read correctly.
+  ///
   /// The driver's share of `overtimeFee`, resolved when the order completes and
   /// the overtime is known. Kept in its own column rather than folded into
   /// `driverPayout` so that `driverPayout` keeps ONE stable meaning: what the
@@ -1670,14 +1724,15 @@ model Order {
   // v1 meaning of the existing columns:
   //   baseFare/distanceFare/timeFare  transport components (timeFare 0 intercity)
   //   helperFee     pickup + dropoff helper standard charge (pass-through)
-  //   price         transportFare + helperFee  (quoted total BEFORE the tier)
+  //   assemblyFee   furniture disassembly/assembly charge (pass-through)
+  //   price         transportFare + helperFee + assemblyFee  (quoted total BEFORE the tier)
   //   serviceLevelAdjustment  tier % of transportFare ONLY
+  //   vatAmount     round((price + adj) * vatRate) — added on top; client pays price + adj + vatAmount
   //   commissionRate  per vehicle & trip type (PricingRule.city/intercityCommissionRate)
-  //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout
-  //   overtimeDriverPayout  vehicle-waiting overtime share (commissioned) PLUS
-  //                 100% of `helperOvertimeFee` — helper overtime is folded in
-  //                 here (not a separate column) so every earnings surface and
-  //                 the wallet's JOB_OVERTIME posting pick it up unchanged.
+  //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout + assemblyPayout
+  //   overtimeDriverPayout  HISTORIC ONLY (overtime removed): was the
+  //                 vehicle-waiting overtime share (commissioned) PLUS 100% of
+  //                 `helperOvertimeFee`. 0 on new orders.
   // ---------------------------------------------------------------------------
 
   /// CITY or INTERCITY, decided at quote time. Null on pre-v1 orders.
@@ -1706,12 +1761,13 @@ model Order {
   dropoffCargoElevator     Boolean @default(false)
   dropoffPassengerElevator Boolean @default(false)
 
-  /// Actual helper minutes worked at each end, reported at completion. Null
-  /// until then (and on every pre-v1 order).
+  /// DEPRECATED, historic only: actual helper minutes once reported at
+  /// completion for the (removed) helper overtime. No longer collected or
+  /// written — null on new orders.
   pickupHelperMinutes  Int?
   dropoffHelperMinutes Int?
 
-  /// The quoted helper charge at each end (helpers x floor-band rate, less the
+  /// The quoted helper charge at each end (helpers x floor x rate per floor, less the
   /// elevator discount), itemised so the client sees the two separately.
   /// `helperFee` = `pickupHelperFee + dropoffHelperFee`. 0 on pre-v1 orders,
   /// whose single `helperFee` is shown as one line.
@@ -1722,10 +1778,28 @@ model Order {
   /// uncommissioned. Already INCLUDED in `driverPayout`; stored so a driver
   /// surface can show the split (transport = driverPayout - helperPayout).
   helperPayout      Float @default(0)
-  /// Helper overtime charged to the client at completion (see
-  /// `helperOvertimeFeeFor`). Its driver share (100%) is folded into
-  /// `overtimeDriverPayout`.
+  /// DEPRECATED, historic only: helper overtime once charged at completion.
+  /// Helper overtime was removed, so this stays 0 on new orders; kept so
+  /// orders completed before the removal still show (and total) correctly.
   helperOvertimeFee Float @default(0)
+
+  /// Furniture disassembly / assembly booked on the order's lines: the sum of
+  /// `OrderItem.assemblyUnitPrice x quantity`. Part of `price`, but — exactly
+  /// like `helperFee` — never tiered and never commissioned.
+  assemblyFee    Float @default(0)
+  /// The driver's assembly money: equal to `assemblyFee`, passed through
+  /// uncommissioned and already INCLUDED in `driverPayout` (so the transport
+  /// part is `driverPayout - helperPayout - assemblyPayout`).
+  assemblyPayout Float @default(0)
+
+  /// VAT added on top of the client's pre-VAT subtotal
+  /// (`price + serviceLevelAdjustment`), stamped at booking from
+  /// `PricingConfig.vatRate`: `vatAmount = round(subtotal * vatRate)`. The
+  /// client is charged `price + serviceLevelAdjustment + vatAmount`. VAT is
+  /// ZOMO's — never commissioned, never in `driverPayout`. Both 0 on orders
+  /// booked before VAT, which total exactly as they always did.
+  vatRate   Float @default(0)
+  vatAmount Float @default(0)
 
   /// `PricingConfig.tariffVersion` the order was priced at, and when the quote
   /// was computed. Null on pre-v1 orders.
@@ -1860,12 +1934,13 @@ model Order {
 
   inTransitAt    DateTime?
   completedAt    DateTime?
-  // Total loading/unloading minutes reported at completion; only the part beyond
-  // the rule's `freeLoadingMinutes` is charged as `overtimeFee`.
+  /// DEPRECATED, historic only: loading/unloading minutes once reported at
+  /// completion for the (removed) waiting overtime. No longer collected or
+  /// written — null on new orders. Still returned to API clients that read it.
   waitingMinutes Int?
 
   /// Who the driver handed the load to, captured as free text in the job
-  /// sheet's delivery-confirmation dialog alongside `waitingMinutes`.
+  /// sheet's delivery-confirmation dialog.
   ///
   /// Nullable and staying nullable. It is optional in the dialog, so a delivery
   /// confirmed without a name is not a broken row, and every order completed

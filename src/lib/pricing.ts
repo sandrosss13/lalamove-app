@@ -8,8 +8,8 @@
  * Pricing model v1: the formulas are pure functions in
  * `src/lib/pricing-engine.ts` (re-exported below where callers already
  * imported them from here). This module is the Prisma-reading half: it loads
- * the vehicle's `PricingRule`, the `PricingConfig` singleton, the
- * `HelperFloorBand` rows and the `RouteAllowance` for the trip's city pair,
+ * the vehicle's `PricingRule`, the `PricingConfig` singleton and the
+ * `RouteAllowance` for the trip's city pair,
  * places both endpoints (the client's own coordinates where it sent them,
  * geocoding otherwise) and routes, then hands everything to `computeQuote`.
  *
@@ -40,7 +40,6 @@ import {
   commissionRateFor,
   computeQuote,
   crewHelperCount,
-  DEFAULT_HELPER_FLOOR_BANDS,
   DEFAULT_PRICING_CONFIG,
   hasUsableRates,
   isManualQuoteRequired,
@@ -49,7 +48,6 @@ import {
   quoteExpiresAt,
   roundCurrency,
   serviceLevelAdjustment,
-  type HelperFloorBandValues,
   type LocationHelp,
   type PriceBreakdown,
   type PricingConfigValues,
@@ -58,7 +56,12 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export {
+  clientChargeForServiceLevel,
   clientTotalForServiceLevel,
+  orderChargeTotal,
+  vatAmountFor,
+  withVat,
+  type ClientCharge,
   POOLING_DISCOUNT,
   PRIORITY_UPLIFT,
   serviceLevelAdjustment,
@@ -116,6 +119,12 @@ export type QuoteInput = {
   pickupLocation?: LatLng | null;
   /** The dropoff's counterpart of `pickupLocation`. */
   dropoffLocation?: LatLng | null;
+  /**
+   * Furniture assembly charge, priced on the SERVER from catalogue / config
+   * prices (`priceAssemblyLines`) — never parsed from a request body.
+   * Omitted = 0. Added to `price` like the helper fee.
+   */
+  assemblyFee?: number;
 };
 
 /** Re-exported tier type: an alias of the generated `ServiceLevel` enum. */
@@ -158,39 +167,17 @@ export type DeliveryEstimate = {
    * in a client or driver response; order creation stamps it on the order.
    */
   commissionRate: number;
+  /**
+   * `PricingConfig.vatRate` — VAT added on top of the tier subtotal
+   * (`clientChargeForServiceLevel`). Order creation stamps it on the order.
+   */
+  vatRate: number;
   /** `PricingConfig.tariffVersion` the quote was computed at. */
   tariffVersion: number;
   quotedAt: Date;
   /** `quotedAt + quoteValidityMinutes`. */
   quoteExpiresAt: Date;
-  /**
-   * The live helper-time rules (`PricingConfig`), so the booking form's
-   * "extra helper time" note quotes what completion will actually bill.
-   * Client-facing: they are published rates, not internal figures.
-   */
-  helperRules: HelperTimeRules;
 };
-
-/** The helper overtime rules a client is told about, from `PricingConfig`. */
-export type HelperTimeRules = {
-  /** Helper minutes per location included in the quoted helper fee. */
-  includedMinutes: number;
-  /** Overtime is charged per started increment of this many minutes... */
-  overtimeIncrementMinutes: number;
-  /** ...at this many GEL per helper per increment. */
-  overtimeFeePerIncrement: number;
-};
-
-/** `HelperTimeRules` off a config row (or the engine defaults). */
-export function helperTimeRulesOf(
-  config: PricingConfigValues,
-): HelperTimeRules {
-  return {
-    includedMinutes: config.helperIncludedMinutes,
-    overtimeIncrementMinutes: config.helperOvertimeIncrementMinutes,
-    overtimeFeePerIncrement: config.helperOvertimeFeePerIncrement,
-  };
-}
 
 /**
  * Either a resolved estimate, or why one could not be produced — so every caller
@@ -231,12 +218,6 @@ export function quoteFailureStatus(
 /* Tariff data                                                               */
 /* ------------------------------------------------------------------------- */
 
-/** The platform-wide tariff: config singleton plus helper floor bands. */
-export type PricingTariff = {
-  config: PricingConfigValues;
-  bands: HelperFloorBandValues[];
-};
-
 /**
  * Read the `PricingConfig` singleton, falling back to `DEFAULT_PRICING_CONFIG`
  * when the row is missing (so an unseeded database still quotes).
@@ -253,25 +234,14 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     quoteValidityMinutes: row.quoteValidityMinutes,
     tariffVersion: row.tariffVersion,
     maxHelpers: row.maxHelpers,
-    helperIncludedMinutes: row.helperIncludedMinutes,
-    helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
-    helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
-  };
-}
-
-/** Config plus floor bands (defaults when the band table is empty). */
-export async function loadPricingTariff(): Promise<PricingTariff> {
-  const [config, bandRows] = await Promise.all([
-    loadPricingConfig(),
-    prisma.helperFloorBand.findMany({
-      select: { minFloor: true, ratePerHelper: true },
-      orderBy: { minFloor: "asc" },
-    }),
-  ]);
-  return {
-    config,
-    bands: bandRows.length > 0 ? bandRows : [...DEFAULT_HELPER_FLOOR_BANDS],
+    helperRatePerFloor: row.helperRatePerFloor,
+    vatRate: row.vatRate,
+    reassemblyDiscount: row.reassemblyDiscount,
+    customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
+    customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
+    customBedroomDisassemblyPrice: row.customBedroomDisassemblyPrice,
+    customBedroomAssemblyPrice: row.customBedroomAssemblyPrice,
   };
 }
 
@@ -598,7 +568,7 @@ function parseLocation(value: unknown): LatLng | null {
  * route where possible, degrading to `haversineDistanceKm` at
  * `AVERAGE_SPEED_KMH` when routing is unavailable.
  *
- * A route longer than `PricingConfig.manualQuoteThresholdKm` (600 km) is not
+ * A route longer than `PricingConfig.manualQuoteThresholdKm` (1200 km) is not
  * priced: it fails with `manual_quote_required`.
  *
  * The trip's cities are resolved from the address strings with
@@ -617,15 +587,16 @@ export async function estimateDelivery(
     dropoffHelp,
     pickupLocation,
     dropoffLocation,
+    assemblyFee = 0,
   }: QuoteInput,
   now: Date = new Date(),
 ): Promise<DeliveryEstimateResult> {
-  const [spec, tariff] = await Promise.all([
+  const [spec, config] = await Promise.all([
     prisma.vehicleTypeSpec.findUnique({
       where: { code: vehicleTypeCode },
       include: { pricingRule: true },
     }),
-    loadPricingTariff(),
+    loadPricingConfig(),
   ]);
 
   // A type with no pricing rule cannot be quoted at all. The seed always creates
@@ -648,7 +619,6 @@ export async function estimateDelivery(
     };
   }
 
-  const { config, bands } = tariff;
   if (
     pickupHelp.helpers > config.maxHelpers ||
     dropoffHelp.helpers > config.maxHelpers
@@ -724,8 +694,9 @@ export async function estimateDelivery(
       dropoffCity,
       pickupHelp,
       dropoffHelp,
+      assemblyFee,
     },
-    { rates: rule, config, bands, routes },
+    { rates: rule, config, routes },
   );
   const tripType: TripType = breakdown.tripType;
 
@@ -742,10 +713,10 @@ export async function estimateDelivery(
       dropoffCity,
       breakdown,
       commissionRate: commissionRateFor(rule, tripType),
+      vatRate: config.vatRate,
       tariffVersion: config.tariffVersion,
       quotedAt: now,
       quoteExpiresAt: quoteExpiresAt(now, config.quoteValidityMinutes),
-      helperRules: helperTimeRulesOf(config),
     },
   };
 }

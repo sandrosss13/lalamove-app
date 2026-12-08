@@ -12,15 +12,25 @@ import {
 } from "@/components/address-autocomplete";
 import { takeBookingDraft } from "@/components/home/booking-draft";
 import {
+  BOOKING_FORM_CARRYOVER_KEY,
+  dateFromDayKey,
+  localDayKey,
+  readBookingFormSnapshot,
+} from "@/components/home/booking-locale-snapshot";
+import {
+  clearLocaleCarryover,
+  takeLocaleCarryover,
+  useLocaleSwitchCarryover,
+} from "@/lib/locale-switch-carryover";
+import { clientPriceBreakdown } from "@/lib/client-price-breakdown";
+import {
   bookButtonLabelKey,
   uploadCargoPhotoBlobs,
   type SubmitPhase,
 } from "@/components/home/booking-submit";
-import { formatDistanceKm, formatGel } from "@/components/home/booking-format";
+import { formatGel } from "@/components/home/booking-format";
 import {
-  HELPER_TIME_NOTE_VALUES,
   NO_LOCATION_HELP,
-  helperTimeNoteValues,
   isQuoteExpired,
   locationHelpBody,
   locationHelpFromOrder,
@@ -28,8 +38,6 @@ import {
   normaliseLocationHelp,
   pricingRefusalOf,
   quotedTotalChanged,
-  transportCharge,
-  type HelperTimeNoteValues,
   type LocationHelp,
 } from "@/components/home/booking-pricing";
 import {
@@ -46,6 +54,7 @@ import {
   TruckGlyph,
   VanGlyph,
 } from "@/components/home/booking-form-primitives";
+import { AssemblyField } from "@/components/home/assembly-field";
 import {
   CargoPhotosField,
   MAX_CARGO_PHOTOS,
@@ -54,11 +63,16 @@ import {
 import {
   addPalletLine,
   activeLines,
+  assemblyEligibleLines,
   effectiveMode,
   inferPalletContents,
   linesFromOrderItems,
+  setLineAssembly,
+  toAssemblyPayload,
   toItemsPayload,
   toLoadLines,
+  withEligibleAssemblyOnly,
+  type AssemblyPreviewConfig,
   type PickerLine,
   type PickerMode,
   type StoredOrderItem,
@@ -124,6 +138,7 @@ import {
   type LoadPlan,
 } from "@/lib/orders/load-plan";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
+import { type ClientCharge } from "@/lib/pricing-engine";
 import {
   GOODS_SHORTCUTS,
   isGoodsShortcutCode,
@@ -193,6 +208,11 @@ type Quote = {
   pickupHelperFee?: number;
   dropoffHelperFee?: number;
   helperFee: number;
+  /**
+   * Furniture disassembly / assembly on the listed items, priced by the
+   * server. Absent on an older response (read as 0).
+   */
+  assemblyFee?: number;
   price: number;
   /**
    * The tariff version this quote was computed at — sent back with the
@@ -201,15 +221,6 @@ type Quote = {
    */
   tariffVersion?: number;
   quoteExpiresAt?: string;
-  /**
-   * The live helper-time rules (`PricingConfig`) the "extra helper time" note
-   * quotes — see `helperTimeNoteValues`. Absent on an older response.
-   */
-  helperRules?: {
-    includedMinutes: number;
-    overtimeIncrementMinutes: number;
-    overtimeFeePerIncrement: number;
-  };
 };
 
 /**
@@ -231,7 +242,16 @@ type ServiceLevelPrices = Record<ServiceLevel, number>;
  * persisted row records the tier the order was booked at and what that tier
  * adjusted the fare by, not the three prices that were on offer at the time.
  */
-type Estimate = Quote & { serviceLevels: ServiceLevelPrices };
+type Estimate = Quote & {
+  serviceLevels: ServiceLevelPrices;
+  /**
+   * Each tier's figure itemised: pre-VAT subtotal, VAT and the VAT-inclusive
+   * total (= `serviceLevels`). Absent on an older response (read as no VAT).
+   */
+  serviceLevelCharges?: Record<ServiceLevel, ClientCharge>;
+  /** `PricingConfig.vatRate` the quote was computed at. */
+  vatRate?: number;
+};
 
 /**
  * The one field of the created order this form reads back: its id.
@@ -1462,15 +1482,6 @@ export function BookingForm({
   );
 
   const [estimate, setEstimate] = useState<Estimate | null>(null);
-  /**
-   * The helper-time note's figures: the engine defaults until a quote lands,
-   * then the live rules that quote carried. Kept apart from `estimate` (which
-   * any input change clears) so the note under the helper inputs does not
-   * flicker back to the defaults while the next quote is on its way.
-   */
-  const [helperNote, setHelperNote] = useState<HelperTimeNoteValues>(
-    HELPER_TIME_NOTE_VALUES,
-  );
   const [estimating, setEstimating] = useState(false);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   /**
@@ -1572,6 +1583,82 @@ export function BookingForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * A language switch remounts this form blank (the locale is the URL's first
+   * segment), so the switch asks it to save what has been filled in, and the
+   * remounted form restores it here — see `locale-switch-carryover.ts` and
+   * `booking-locale-snapshot.ts` for what does and does not travel. The price
+   * estimate does not: it is re-quoted from the restored inputs. Nothing is
+   * saved once a booking is in flight (or placed), so a switch at that moment
+   * can never bring back a form for an order that already exists.
+   */
+  useLocaleSwitchCarryover(BOOKING_FORM_CARRYOVER_KEY, () =>
+    submitting
+      ? null
+      : {
+          pickupAddress,
+          pickupLocation,
+          dropoffAddress,
+          dropoffLocation,
+          pickupContact: contacts.pickup,
+          dropoffContact: contacts.dropoff,
+          pickupHelp,
+          dropoffHelp,
+          goodsShortcut,
+          loadMode,
+          itemLines,
+          pickerGroup,
+          chosenBodyType,
+          vehicleTypeCode,
+          vehicleChosenByClient,
+          serviceLevel,
+          scheduledDate: scheduledDate ? localDayKey(scheduledDate) : null,
+          scheduledTime,
+          description,
+        },
+  );
+
+  useEffect(() => {
+    const snapshot = readBookingFormSnapshot(
+      takeLocaleCarryover(BOOKING_FORM_CARRYOVER_KEY),
+    );
+    if (!snapshot) {
+      return;
+    }
+    setPickupAddress(snapshot.pickupAddress);
+    setPickupLocation(snapshot.pickupLocation);
+    setDropoffAddress(snapshot.dropoffAddress);
+    setDropoffLocation(snapshot.dropoffLocation);
+    setContacts({
+      pickup: snapshot.pickupContact,
+      dropoff: snapshot.dropoffContact,
+    });
+    setPickupHelp(snapshot.pickupHelp ?? NO_LOCATION_HELP);
+    setDropoffHelp(snapshot.dropoffHelp ?? NO_LOCATION_HELP);
+    setGoodsShortcut(snapshot.goodsShortcut);
+    setLoadMode(snapshot.loadMode);
+    setItemLines(snapshot.itemLines);
+    setPickerGroup(snapshot.pickerGroup);
+    setChosenBodyType(snapshot.chosenBodyType);
+    setVehicleTypeCode(snapshot.vehicleTypeCode);
+    setVehicleChosenByClient(snapshot.vehicleChosenByClient);
+    if (snapshot.serviceLevel) {
+      setServiceLevel(snapshot.serviceLevel);
+    }
+    // A day already in the past is dropped (the calendar would not offer
+    // it); a slot gone by today is dropped by the slot effect below.
+    const day = dateFromDayKey(snapshot.scheduledDate);
+    if (day && day.getTime() >= startOfDay(new Date()).getTime()) {
+      setScheduledDate(day);
+      setScheduledTime(snapshot.scheduledTime);
+    } else {
+      setScheduledDate(null);
+      setScheduledTime("");
+    }
+    setDescription(snapshot.description);
+    // Mount only, after the homepage draft above.
+  }, []);
+
   // The map is a companion to the form on desktop and an opt-in panel on
   // mobile. This only drives a `hidden`/`block` swap — the map is never
   // conditionally unmounted, or it would re-mount (and re-bill) the Google Maps
@@ -1604,6 +1691,73 @@ export function BookingForm({
     }
     return null;
   }, [plan, catalogue, itemLines, activeMode]);
+
+  /**
+   * The furniture assembly knobs (reassembly discount, custom-room prices)
+   * the step-7 block previews option prices with. The engine defaults until
+   * `/api/pricing/assembly` answers; the quote is always the server's figure.
+   */
+  const [assemblyConfig, setAssemblyConfig] =
+    useState<AssemblyPreviewConfig | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/pricing/assembly")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => {
+        if (!active || typeof payload !== "object" || payload === null) {
+          return;
+        }
+        const { reassemblyDiscount, custom } = payload as {
+          reassemblyDiscount?: unknown;
+          custom?: Record<
+            string,
+            { disassemblyPrice?: unknown; assemblyPrice?: unknown }
+          >;
+        };
+        const num = (value: unknown, fallback: number) =>
+          typeof value === "number" && Number.isFinite(value)
+            ? value
+            : fallback;
+        setAssemblyConfig({
+          reassemblyDiscount: num(reassemblyDiscount, 0.1),
+          customLivingRoomDisassemblyPrice: num(
+            custom?.LIVING_ROOM?.disassemblyPrice,
+            50,
+          ),
+          customLivingRoomAssemblyPrice: num(
+            custom?.LIVING_ROOM?.assemblyPrice,
+            60,
+          ),
+          customBedroomDisassemblyPrice: num(
+            custom?.BEDROOM?.disassemblyPrice,
+            70,
+          ),
+          customBedroomAssemblyPrice: num(custom?.BEDROOM?.assemblyPrice, 90),
+        });
+      })
+      .catch(() => {
+        // The defaults stand; the server prices the booking either way.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** The listed lines offering furniture disassembly / assembly (step 7). */
+  const assemblyLines = useMemo(
+    () =>
+      assemblyEligibleLines(
+        itemLines,
+        activeMode,
+        catalogue,
+        assemblyConfig ?? undefined,
+      ),
+    [itemLines, activeMode, catalogue, assemblyConfig],
+  );
+  const assemblyLineIds = useMemo(
+    () => new Set(assemblyLines.map((line) => line.id)),
+    [assemblyLines],
+  );
 
   const {
     vehicleTypes,
@@ -2122,6 +2276,9 @@ export function BookingForm({
           vehicleTypeCode: pricedVehicleTypeCode,
           cargoCategory,
           ...locationHelpBody(pickupHelp, dropoffHelp),
+          // Furniture assembly picked in step 7: the serviced lines only,
+          // without prices — the server prices them from the catalogue.
+          assembly: toAssemblyPayload(itemLines, activeMode, assemblyLineIds),
           // The exact points the user picked, so the route and the price are
           // computed between the pins they see rather than wherever the
           // server's geocoder would put the address text. `null` (no pick
@@ -2162,7 +2319,6 @@ export function BookingForm({
 
       const quoted = payload as Estimate;
       setEstimate(quoted);
-      setHelperNote(helperTimeNoteValues(quoted.helperRules));
       return quoted;
     } catch {
       if (!controller.signal.aborted) {
@@ -2374,7 +2530,12 @@ export function BookingForm({
             // resolves them against the catalogue, re-runs `planLoad` and
             // writes the derived weight, envelope, volume, category and body
             // itself — which is why no cargo figure is sent.
-            items: toItemsPayload(itemLines, activeMode),
+            // A service left on a line that is no longer eligible (its room
+            // cleared) is dropped, exactly as the quote above dropped it.
+            items: toItemsPayload(
+              withEligibleAssemblyOnly(itemLines, assemblyLineIds),
+              activeMode,
+            ),
             // Still required by the shared `parseQuoteFields` the route parses
             // with, so still sent — as the plan's derivation, which the route
             // overwrites with its own from the same function.
@@ -2463,6 +2624,8 @@ export function BookingForm({
       // `submitting` is deliberately left set — `router.push` resolves long
       // before the new route paints, and clearing it here would flick "Book
       // delivery" back to enabled over an order that has already been placed.
+      // The order exists: nothing typed here may come back after it.
+      clearLocaleCarryover(BOOKING_FORM_CARRYOVER_KEY);
       router.push(`/checkout/${order.id}`);
     } catch {
       setError(tShared("networkErrorPleaseCheckYourConnection"));
@@ -2517,16 +2680,35 @@ export function BookingForm({
     : null;
 
   /**
-   * What the tier does to the quoted fare, as a signed amount — the breakdown's
-   * Priority fee or Pooling discount line.
+   * What the tier does to the quoted fare, as a signed amount. No longer a
+   * line of its own (the breakdown folds it into Transportation); it decides
+   * whether the "tier applies to transport" note is shown.
    *
    * Derived by subtracting the quoted fare from the tier's own price rather
-   * than by applying a percentage here: both figures are the server's, so the
-   * line can never disagree with the total printed under it.
+   * than by applying a percentage here: both figures are the server's.
    */
+  const serviceLevelCharge = estimate?.serviceLevelCharges?.[serviceLevel];
   const serviceLevelDelta = estimate
-    ? estimate.serviceLevels[serviceLevel] - estimate.price
+    ? (serviceLevelCharge?.subtotal ?? estimate.serviceLevels[serviceLevel]) -
+      estimate.price
     : 0;
+  /** The VAT on the selected tier; 0 (no VAT lines) on an older response. */
+  const serviceLevelVat = serviceLevelCharge?.vatAmount ?? 0;
+
+  /**
+   * The breakdown panel's lines for the selected tier: Transportation (tier
+   * folded in), Helpers, Furniture assembly and the total, VAT-inclusive when
+   * the quote carries VAT. `null` until there is an estimate.
+   */
+  const breakdownLines = estimate
+    ? clientPriceBreakdown({
+        subtotal:
+          serviceLevelCharge?.subtotal ?? estimate.serviceLevels[serviceLevel],
+        helperFee: estimate.helperFee,
+        assemblyFee: estimate.assemblyFee,
+        total: estimate.serviceLevels[serviceLevel],
+      })
+    : null;
 
   /**
    * The line under the bottom bar's total, naming what that figure is for.
@@ -2534,6 +2716,8 @@ export function BookingForm({
    * is only settled once the taxonomy has loaded and filtered.
    */
   const totalCaption = [
+    // The bar's figure is VAT-inclusive; say so where it is printed.
+    serviceLevelVat > 0 ? tShared("inclVat") : undefined,
     selectedServiceLevelOption
       ? t(selectedServiceLevelOption.titleKey)
       : undefined,
@@ -3463,11 +3647,20 @@ export function BookingForm({
                   // a business keeps typing it here.
                   floorInContactInfo={!isBusiness}
                   onEditContactInfo={(end) => setContactModalFor(end)}
-                  timeNote={helperNote}
                   suggestion={
                     twoPersonItemLabel !== null
                       ? t("twoPeopleRecommended", { item: twoPersonItemLabel })
                       : null
+                  }
+                />
+
+                <AssemblyField
+                  lines={assemblyLines}
+                  disabled={submitting}
+                  onChange={(lineId, service) =>
+                    setItemLines((current) =>
+                      setLineAssembly(current, lineId, service),
+                    )
                   }
                 />
 
@@ -3618,89 +3811,38 @@ export function BookingForm({
                 </p>
               ) : null}
 
-              {estimate ? (
+              {estimate && breakdownLines ? (
                 <>
+                  {/* The short breakdown: Transportation (the tier folded
+                      in — it applies to transport only), one Helpers line,
+                      Furniture assembly when booked, and the total. With VAT
+                      each line is VAT-inclusive and they sum to the total
+                      exactly — see `clientPriceBreakdown`. */}
                   <dl className="mt-3 flex flex-col gap-1.5">
                     <BreakdownRow
-                      label={tShared("distance")}
-                      value={formatDistanceKm(estimate.distanceKm)}
+                      label={tShared("transportation")}
+                      value={formatGel(breakdownLines.transportation)}
                     />
-                    {/* Transport — base, distance, time and (intercity) the
-                        return-trip allowance as the one figure the server
-                        calls `transportFare`. The tier below applies to this
-                        line only. */}
-                    <BreakdownRow
-                      label={t("transport")}
-                      value={formatGel(transportCharge(estimate))}
-                    />
-                    {/* Helpers, split by the end they work at, each only
-                        when booked there. A response without the split (an
-                        older server) falls back to the one combined line. */}
-                    {estimate.pickupHelperFee === undefined ||
-                    estimate.dropoffHelperFee === undefined ? (
-                      estimate.helperFee > 0 ? (
-                        <BreakdownRow
-                          label={tShared("helperFee")}
-                          value={formatGel(estimate.helperFee)}
-                        />
-                      ) : null
-                    ) : (
-                      <>
-                        {estimate.pickupHelperFee > 0 ? (
-                          <BreakdownRow
-                            label={t("helpersAtPickupFee", {
-                              count: pickupHelp.helpers,
-                            })}
-                            value={formatGel(estimate.pickupHelperFee)}
-                          />
-                        ) : null}
-                        {estimate.dropoffHelperFee > 0 ? (
-                          <BreakdownRow
-                            label={t("helpersAtDropoffFee", {
-                              count: dropoffHelp.helpers,
-                            })}
-                            value={formatGel(estimate.dropoffHelperFee)}
-                          />
-                        ) : null}
-                      </>
-                    )}
-                    {/* What those lines add up to, and then what the chosen
-                        tier does to it. The quoted fare has to be named before
-                        an uplift or a discount can be shown against it, and the
-                        total has to follow, or the panel would print a fee with
-                        nothing for it to reconcile to — the reason this panel
-                        used to end at the helper fee and defer its total to the
-                        bar at the foot of the viewport.
-
-                        Only when the tier actually moves the fare, though: on
-                        Regular the quoted fare *is* the total, and `BreakdownRow`
-                        gives every line the same weight, so the row would print
-                        one figure twice with nothing to tell the two apart.
-                        Priority and Pooling keep all three lines. */}
-                    {serviceLevelDelta !== 0 ? (
+                    {breakdownLines.helpers > 0 ? (
                       <BreakdownRow
-                        label={t("regularFare")}
-                        value={formatGel(estimate.price)}
+                        label={tShared("helpers")}
+                        value={formatGel(breakdownLines.helpers)}
                       />
                     ) : null}
-                    {/* Exactly one of these, or neither: Regular is the tier
-                        the quote is already priced at, so it moves nothing. */}
-                    {serviceLevel === "PRIORITY" ? (
+                    {breakdownLines.assembly > 0 ? (
                       <BreakdownRow
-                        label={t("priorityFee")}
-                        value={`+${formatGel(serviceLevelDelta)}`}
-                      />
-                    ) : serviceLevel === "POOLING" ? (
-                      <BreakdownRow
-                        label={t("poolingDiscount")}
-                        // A real minus sign, not a hyphen: this sits beside a
-                        // "+" of the same weight in the tier above it.
-                        value={`−${formatGel(Math.abs(serviceLevelDelta))}`}
+                        label={tShared("assemblyFee")}
+                        value={formatGel(breakdownLines.assembly)}
                       />
                     ) : null}
                     <BreakdownRow
-                      label={tShared("total")}
-                      value={formatGel(estimate.serviceLevels[serviceLevel])}
+                      emphasized
+                      label={
+                        breakdownLines.vatIncluded
+                          ? tShared("totalInclVat")
+                          : tShared("total")
+                      }
+                      value={formatGel(breakdownLines.total)}
                     />
                   </dl>
 
@@ -3716,15 +3858,6 @@ export function BookingForm({
                   {serviceLevelDelta !== 0 ? (
                     <p className="mt-1.5 text-xs text-muted">
                       {t("tierAppliesToTransport")}
-                    </p>
-                  ) : null}
-                  {estimate.helperFee > 0 ? (
-                    <p className="mt-1.5 text-xs text-muted">
-                      {t("helperOvertimeNote", {
-                        minutes: helperNote.includedMinutes,
-                        fee: helperNote.fee,
-                        increment: helperNote.incrementMinutes,
-                      })}
                     </p>
                   ) : null}
                 </>

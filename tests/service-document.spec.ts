@@ -85,6 +85,8 @@ test.describe("helpers", () => {
 const V1_ORDER: DocumentFinanceInput = {
   price: 150,
   serviceLevelAdjustment: 0,
+  vatAmount: 0,
+  vatRate: 0,
   overtimeFee: 0,
   helperOvertimeFee: 0,
   helperFee: 50,
@@ -102,7 +104,9 @@ function expectReconciles(finance: DocumentFinance): void {
   ).toBe(finance.total);
   expect(
     roundCurrency(
-      finance.servicesBreakdown.helpers + finance.servicesBreakdown.overtime,
+      finance.servicesBreakdown.helpers +
+        finance.servicesBreakdown.assembly +
+        finance.servicesBreakdown.overtime,
     ),
   ).toBe(finance.services);
   expect(finance.discount).toBeLessThanOrEqual(0);
@@ -114,7 +118,7 @@ test.describe("computeDocumentFinance", () => {
     expect(finance).toEqual({
       transport: 100,
       services: 50,
-      servicesBreakdown: { helpers: 50, overtime: 0 },
+      servicesBreakdown: { helpers: 50, assembly: 0, overtime: 0 },
       discount: 0,
       discountPercent: null,
       total: 150,
@@ -129,6 +133,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       ...V1_ORDER,
       serviceLevelAdjustment: -10,
+      vatAmount: 0,
+      vatRate: 0,
     });
     expect(finance.total).toBe(140);
     expect(finance.discount).toBe(-10);
@@ -143,6 +149,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       ...V1_ORDER,
       serviceLevelAdjustment: 25,
+      vatAmount: 0,
+      vatRate: 0,
     });
     expect(finance.total).toBe(175);
     expect(finance.transport).toBe(125);
@@ -159,8 +167,29 @@ test.describe("computeDocumentFinance", () => {
       helperOvertimeFee: 20,
     });
     expect(finance.total).toBe(182.5);
-    expect(finance.servicesBreakdown).toEqual({ helpers: 50, overtime: 32.5 });
+    expect(finance.servicesBreakdown).toEqual({
+      helpers: 50,
+      assembly: 0,
+      overtime: 32.5,
+    });
     expect(finance.services).toBe(82.5);
+    expect(finance.transport).toBe(100);
+    expectReconciles(finance);
+  });
+
+  test("furniture assembly is a service inside the quote, never transport", () => {
+    const finance = computeDocumentFinance({
+      ...V1_ORDER,
+      price: V1_ORDER.price + 99,
+      assemblyFee: 99,
+    });
+    expect(finance.total).toBe(249);
+    expect(finance.servicesBreakdown).toEqual({
+      helpers: 50,
+      assembly: 99,
+      overtime: 0,
+    });
+    expect(finance.services).toBe(149);
     expect(finance.transport).toBe(100);
     expectReconciles(finance);
   });
@@ -169,6 +198,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       price: 80,
       serviceLevelAdjustment: -8,
+      vatAmount: 0,
+      vatRate: 0,
       overtimeFee: 0,
       helperOvertimeFee: 0,
       helperFee: 20,
@@ -200,6 +231,8 @@ test.describe("computeDocumentFinance", () => {
         dropoffHelperFee: dropoff,
         helperFee: pickup + dropoff,
         serviceLevelAdjustment: adj,
+        vatAmount: 0,
+        vatRate: 0,
         overtimeFee: overtime,
       });
       expectReconciles(finance);

@@ -175,7 +175,14 @@ export type ServiceDocumentPdfLabels = {
   minutes: (value: string) => string;
   /** `orderDocument.pdf.noteHelpers` — `amount` is formatted money. */
   noteHelpers: (amount: string) => string;
+  /** `orderDocument.pdf.noteAssembly` — furniture disassembly / assembly. */
+  noteAssembly: (amount: string) => string;
   noteOvertime: (amount: string) => string;
+  /** A cargo row's booked furniture service, by `AssemblyServiceKind`. */
+  assemblyKinds: Record<
+    "DISASSEMBLY" | "ASSEMBLY" | "DISASSEMBLY_REASSEMBLY",
+    string
+  >;
   amountExclVat: string;
   /** `orderDocument.pdf.vat` — `rate` is a percentage, e.g. 18. */
   vat: (rate: number) => string;
@@ -304,7 +311,13 @@ export function serviceDocumentPdfLabels(
     kg: (value) => p("kg", { value }),
     minutes: (value) => p("minutes", { value }),
     noteHelpers: (amount) => p("noteHelpers", { amount }),
+    noteAssembly: (amount) => p("noteAssembly", { amount }),
     noteOvertime: (amount) => p("noteOvertime", { amount }),
+    assemblyKinds: {
+      DISASSEMBLY: p("assemblyKinds.disassembly"),
+      ASSEMBLY: p("assemblyKinds.assembly"),
+      DISASSEMBLY_REASSEMBLY: p("assemblyKinds.disassemblyReassembly"),
+    },
     amountExclVat: p("amountExclVat"),
     vat: (rate) => p("vat", { rate }),
     generated: (timestamp) => p("generated", { timestamp }),
@@ -373,6 +386,17 @@ export function orDash(value: string | null | undefined): string {
 }
 
 /** `[220, 95, 90]` → `"220 × 95 × 90"`; `null` → "—". */
+/** A cargo row's Goods cell: its description, plus the furniture service
+ *  booked on it ("Desk — assembly"). */
+export function cargoRowDescription(
+  row: Pick<DocumentCargoRow, "description" | "assemblyService">,
+  labels: Pick<ServiceDocumentPdfLabels, "assemblyKinds">,
+): string {
+  return row.assemblyService
+    ? `${orDash(row.description)} — ${labels.assemblyKinds[row.assemblyService]}`
+    : orDash(row.description);
+}
+
 export function formatPdfDimensions(
   dims: [number, number, number] | null,
 ): string {
@@ -413,6 +437,9 @@ export function financeLines(
   const servicesNote = [
     f.servicesBreakdown.helpers !== 0
       ? labels.noteHelpers(formatPdfMoney(f.servicesBreakdown.helpers))
+      : null,
+    (f.servicesBreakdown.assembly ?? 0) !== 0
+      ? labels.noteAssembly(formatPdfMoney(f.servicesBreakdown.assembly))
       : null,
     f.servicesBreakdown.overtime !== 0
       ? labels.noteOvertime(formatPdfMoney(f.servicesBreakdown.overtime))
@@ -457,7 +484,8 @@ export type VatLine = {
 };
 
 /**
- * "Amount excl. VAT" and "VAT 18%": a breakdown of the VAT-inclusive total, not
+ * "Amount excl. VAT" and "VAT 18%": a breakdown of the VAT-inclusive total (VAT
+ * stamped on top at booking, or backed out of a pre-VAT order's total), not
  * extra charges. Net is `total − vat` (both from `view.finance`), so the two
  * printed lines add up to the printed total to the tetri.
  */
@@ -1611,7 +1639,7 @@ function drawCargo(ctx: Ctx, view: ServiceDocumentView): void {
           } satisfies DocumentCargoRow,
         ]
   ).map((row) => [
-    orDash(row.description),
+    cargoRowDescription(row, labels),
     row.quantity === null ? PDF_DASH : formatPdfNumber(row.quantity),
     row.unit === null ? PDF_DASH : labels.units[row.unit],
     row.weightKg === null ? PDF_DASH : labels.kg(formatPdfNumber(row.weightKg)),

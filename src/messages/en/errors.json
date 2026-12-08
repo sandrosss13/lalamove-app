@@ -498,7 +498,10 @@
         "dryBox": "dry box",
         "refrigerated": "refrigerated",
         "openChassis": "open chassis"
-      }
+      },
+      "assemblyServiceInvalid": "{field} must be one of: {allowed}.",
+      "customGroupInvalid": "{field} must be one of: {allowed}.",
+      "assemblyNotOffered": "Disassembly / assembly is not available for this item ({field}). Remove the service and try again."
     },
     "paymentMethodTypeMustBeOneOf": "paymentMethodType must be one of: {allowed}.",
     "pickupwindowendMustBeAfterPickupwindowstart": "pickupWindowEnd must be after pickupWindowStart.",
@@ -519,17 +522,11 @@
     "onlyUnpaidOrdersCanBeCancelled": "Only unpaid orders can be cancelled. If this order has already been paid, please contact support to cancel it."
   },
   "ordersComplete": {
-    "dropoffHelperMinutesInvalid": "Helper minutes at drop-off must be a whole number from 0 to {max}.",
-    "dropoffHelperMinutesRequired": "Enter how many minutes the helpers worked at drop-off.",
     "photoRequired": "Add at least one delivery photo before confirming.",
-    "pickupHelperMinutesInvalid": "Helper minutes at pickup must be a whole number from 0 to {max}.",
-    "pickupHelperMinutesRequired": "Enter how many minutes the helpers worked at pickup.",
     "receivedByMustBeStringOrNull": "receivedBy must be a string or null.",
     "receivedByTooLong": "receivedBy must be {max} characters or fewer.",
     "signatureRequired": "Add the recipient's signature before confirming.",
-    "thisDeliveryCannotBeCompletedRight": "This delivery cannot be completed right now.",
-    "thisDeliverySVehicleTypeHas": "This delivery's vehicle type has no pricing rule.",
-    "waitingminutesIsRequiredAndMustBe": "waitingMinutes is required and must be a whole number of minutes."
+    "thisDeliveryCannotBeCompletedRight": "This delivery cannot be completed right now."
   },
   "ordersEdit": {
     "onlyUnpaidOrdersCanBeEdited": "Only unpaid orders can be edited. If this order has already been paid, please contact support to change it."

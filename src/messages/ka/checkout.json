@@ -10,14 +10,12 @@
     "goods": "ტვირთი",
     "helpers": "დამხმარეები",
     "loadSpace": "სატვირთო სივრცე",
-    "loadingAndUnloadingTimeBeyondThe": "უფასო ლიმიტს გადაცილებული დატვირთვა-დაცლის დროის საფასური გადაიხდება მიწოდების შემდეგ და არ შედის ამ ჯამურ თანხაში.",
     "notes": "შენიშვნები",
     "reviewAndPay": "გადამოწმება და გადახდა",
     "signInToReviewAndPay": "შედით სისტემაში, რომ გადახედოთ ამ მიწოდებას და გადაიხადოთ.",
     "yourDelivery": "თქვენი მიწოდება",
     "helpersAtPickup": "დამხმარეები აყვანისას",
-    "helpersAtDropoff": "დამხმარეები ჩაბარებისას",
-    "helperServices": "დამხმარეების მომსახურება"
+    "helpersAtDropoff": "დამხმარეები ჩაბარებისას"
   },
   "checkoutPaymentPanel": {
     "cardAriaLabel": "{brand} ბარათი, ბოლო ციფრები {last4} — მოქმედების ვადა {expiry}",
@@ -99,7 +97,7 @@
     "cash": "მოგვიანებით გადახდა"
   },
   "helperFloor": "სართული {floor}",
-  "groundFloor": "მიწის დონე",
+  "groundFloor": "სართული 0",
   "cargoElevator": "სატვირთო ლიფტი",
   "passengerElevator": "სამგზავრო ლიფტი"
 }

@@ -119,8 +119,8 @@
       "title": "Driver Jobs in Tbilisi — Earn on Your Schedule"
     },
     "home": {
-      "description": "Cargo delivery in Tbilisi and across Georgia. Book a van or truck in minutes.",
-      "title": "zomo — Cargo Delivery in Tbilisi"
+      "description": "Cargo delivery and moving in Tbilisi and across Georgia: a van or truck with a verified driver, movers if you need them, and the price before you confirm.",
+      "title": "Cargo Delivery & Moving in Tbilisi — Vans and Trucks | zomo"
     },
     "resetPassword": {
       "description": "Choose a new password for your zomo account.",
@@ -428,7 +428,7 @@
     "today": "Today",
     "tooManyRequestsPleaseWaitA": "Too many requests. Please wait a moment and try again.",
     "total": "Total",
-    "transportationCost": "Transportation cost",
+    "transportation": "Transportation",
     "tryAgain": "Try again",
     "type": "Type",
     "unassigned": "Unassigned",
@@ -466,7 +466,17 @@
     "yourDriverProfileIsnTSet": "Your driver profile isn't set up yet.",
     "yourFleetIsStillUnderReview": "Your fleet is still under review. Operations must activate the company before you can claim deliveries.",
     "yourFleetIsStillUnderReview2": "Your fleet is still under review. Operations must activate the company before you can dispatch deliveries.",
-    "zone": "Zone"
+    "zone": "Zone",
+    "assemblyFee": "Furniture assembly",
+    "assemblyKind": {
+      "DISASSEMBLY": "Disassembly",
+      "ASSEMBLY": "Assembly",
+      "DISASSEMBLY_REASSEMBLY": "Disassembly & reassembly"
+    },
+    "vatLine": "VAT {rate}%",
+    "subtotalExclVat": "Subtotal (excl. VAT)",
+    "totalInclVat": "Total incl. VAT",
+    "inclVat": "incl. VAT"
   },
   "stopInfo": {
     "building": "Building",

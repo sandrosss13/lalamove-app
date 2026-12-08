@@ -313,6 +313,8 @@ const ORDER_LIST_SELECT = {
   pickupHelperFee: true,
   dropoffHelperFee: true,
   helperOvertimeFee: true,
+  // Furniture disassembly / assembly — part of the client's `price`.
+  assemblyFee: true,
   pickupHelpers: true,
   pickupFloor: true,
   pickupCargoElevator: true,
@@ -432,6 +434,9 @@ const DRIVER_ORDER_LIST_SELECT = {
   pickupWindowEnd: true,
   deliveryDeadline: true,
   driverPayout: true,
+  // The furniture assembly part of `driverPayout` (included in it) — the
+  // driver's own money, never the client's `assemblyFee`.
+  assemblyPayout: true,
   overtimeDriverPayout: true,
 } as const;
 

@@ -333,6 +333,7 @@ export function LoadsDetailSheet({ nowIso }: LoadsDetailSheetProps) {
             <PayoutSplitLine
               driverPayout={load.driverPayout}
               helperPayout={load.helperPayout}
+              assemblyPayout={load.assemblyPayout ?? 0}
             />
           </div>
 

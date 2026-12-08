@@ -23,18 +23,19 @@ const ALLOWED_ROLES: readonly AdminRole[] = ["SUPER_ADMIN", "FINANCE_MANAGER"];
 /**
  * PUT /api/admin/pricing/vehicles/[vehicleTypeSpecId] — replace one vehicle
  * type's tariff (`PricingRule`): city base / per-km / per-minute / minimum,
- * intercity base / per-km, the two commission rates, and the vehicle waiting
- * overtime (free minutes, per-minute rate).
+ * intercity base / per-km and the two commission rates.
+ *
+ * The retired vehicle waiting overtime (`freeLoadingMinutes`,
+ * `overtimeRatePerMinute`) is no longer edited: a body that still carries
+ * those fields is accepted and they are ignored. The columns stay (the shared
+ * database still has them) but are never written by an update.
  *
  * Upsert, so a vehicle type that has never had a `PricingRule` (and so cannot
  * be quoted) gets one; such a row is created with the legacy `helperFee` at 0
  * and the legacy city columns copied from the v1 city rates. Otherwise the
  * legacy rate columns (`baseFare`, `pricePerKm`, `pricePerMinute`,
  * `minimumFare`, `helperFee`), which the pre-v1 code still prices with on the
- * shared database, are never written here. `freeLoadingMinutes` /
- * `overtimeRatePerMinute` are the one shared pair: the vehicle waiting
- * overtime means the same in both code paths, so editing it here changes it
- * for both.
+ * shared database, are never written here.
  *
  * The rule write, the `tariffVersion` bump and the audit row are one
  * transaction: a tariff change that lands without its version bump would let
@@ -101,10 +102,13 @@ export async function PUT(
       // A brand-new rule must also fill the NOT NULL legacy columns the
       // pre-v1 code prices with. They start equal to the v1 city rates (the
       // closest meaning) and are never touched again by this endpoint — an
-      // update writes only the v1 columns and the shared waiting overtime.
+      // update writes only the v1 columns. The retired waiting-overtime pair
+      // is NOT NULL too, and starts at 0: no free allowance, no charge.
       create: {
         vehicleTypeSpecId: vehicle.id,
         helperFee: 0,
+        freeLoadingMinutes: 0,
+        overtimeRatePerMinute: 0,
         baseFare: parsed.data.cityBaseFare,
         pricePerKm: parsed.data.cityPricePerKm,
         pricePerMinute: parsed.data.cityPricePerMinute,

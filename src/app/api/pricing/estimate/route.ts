@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 
 import { getRequestTranslations } from "@/i18n/request-locale";
+import { quoteAssemblyFee } from "@/lib/orders/assembly-server";
 import {
-  clientTotalForServiceLevel,
+  clientChargeForServiceLevel,
   estimateDelivery,
   parseQuoteFields,
   quoteFailureMessage,
@@ -65,10 +66,9 @@ function getCallerKey(request: Request): string {
  * It also returns the price at each of the three service levels, so the booking
  * form can show the tiers side by side without re-quoting per tier, plus the
  * pricing model v1 fields: `tripType`, `returnAllowance`, `returnFare`,
- * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, the resolved cities,
- * `tariffVersion`, `quoteExpiresAt` and the live `helperRules`
- * (`includedMinutes`, `overtimeIncrementMinutes`, `overtimeFeePerIncrement`).
- * A route over the manual-quote
+ * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, `assemblyFee` (the
+ * optional `assembly` list of serviced item lines, priced server-side), the resolved cities,
+ * `tariffVersion` and `quoteExpiresAt`. A route over the manual-quote
  * threshold fails 422 with `reason: "manual_quote_required"`.
  */
 export async function POST(request: Request): Promise<NextResponse> {
@@ -109,7 +109,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const result = await estimateDelivery(parsed.data);
+  // Optional furniture assembly (`assembly`: the item lines carrying a
+  // service). Priced from the catalogue and config here, never from the body,
+  // and added to `price` exactly like the helper fee.
+  const assembly = await quoteAssemblyFee(
+    (rawBody as Record<string, unknown>).assembly,
+    t,
+  );
+  if ("error" in assembly) {
+    return NextResponse.json({ error: assembly.error }, { status: 400 });
+  }
+
+  const result = await estimateDelivery({
+    ...parsed.data,
+    assemblyFee: assembly.assemblyFee,
+  });
   if (!result.ok) {
     // 422 for an unplaceable address or a route over the manual-quote
     // threshold (`manual_quote_required`); 400 for bad input.
@@ -140,17 +154,24 @@ export async function POST(request: Request): Promise<NextResponse> {
     dropoffCity,
     tariffVersion,
     quoteExpiresAt,
-    helperRules,
   } = result.estimate;
 
   // The booking form shows all three service-level totals side by side, so
   // they are derived here rather than over three more round trips. Pricing
-  // model v1: the tier applies to the transport charge only, and helpers are
-  // added on top — each figure is exactly what checkout will bill.
+  // model v1: the tier applies to the transport charge only, helpers and
+  // assembly are added on top, and VAT on top of that. `serviceLevels` is the
+  // VAT-INCLUSIVE total — exactly what checkout will bill — and
+  // `serviceLevelCharges` itemises each one (pre-VAT subtotal, VAT, total).
+  const { vatRate } = result.estimate;
+  const serviceLevelCharges = {
+    PRIORITY: clientChargeForServiceLevel("PRIORITY", breakdown, vatRate),
+    REGULAR: clientChargeForServiceLevel("REGULAR", breakdown, vatRate),
+    POOLING: clientChargeForServiceLevel("POOLING", breakdown, vatRate),
+  };
   const serviceLevels = {
-    PRIORITY: clientTotalForServiceLevel("PRIORITY", breakdown),
-    REGULAR: clientTotalForServiceLevel("REGULAR", breakdown),
-    POOLING: clientTotalForServiceLevel("POOLING", breakdown),
+    PRIORITY: serviceLevelCharges.PRIORITY.total,
+    REGULAR: serviceLevelCharges.REGULAR.total,
+    POOLING: serviceLevelCharges.POOLING.total,
   };
 
   // `commissionRate` is deliberately NOT returned: it is internal. Everything
@@ -164,15 +185,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       routePath,
       ...breakdown,
       serviceLevels,
+      serviceLevelCharges,
+      vatRate,
       pickupCity,
       dropoffCity,
       // Send `tariffVersion` back with the booking; a stale one is refused so
       // the client re-quotes. `quoteExpiresAt` is when the form should re-quote.
       tariffVersion,
       quoteExpiresAt: quoteExpiresAt.toISOString(),
-      // The live helper-time rules (included minutes, overtime increment and
-      // fee), so the form's "extra helper time" note is never a stale copy.
-      helperRules,
     },
     { status: 200 },
   );

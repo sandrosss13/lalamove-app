@@ -48,6 +48,9 @@ function sofa(overrides: Record<string, unknown> = {}) {
     cargoCategory: "FURNITURE_FURNISHINGS",
     sortOrder: 10,
     active: true,
+    assemblyService: false,
+    disassemblyPrice: 0,
+    assemblyPrice: 0,
     ...overrides,
   };
 }

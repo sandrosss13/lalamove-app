@@ -87,6 +87,8 @@ const EDIT_ORDER_SELECT = {
       widthM: true,
       heightM: true,
       palletType: true,
+      assemblyService: true,
+      customGroup: true,
       catalogEntry: { select: { code: true, active: true } },
     },
   },
@@ -229,6 +231,8 @@ export default async function EditOrderPage({
       widthM: item.widthM,
       heightM: item.heightM,
       palletType: item.palletType,
+      assemblyService: item.assemblyService,
+      customGroup: item.customGroup,
     })),
     // Anything but an explicit BUSINESS is the narrower list, as in the hook.
     accountType: isBusiness ? "BUSINESS" : "INDIVIDUAL",

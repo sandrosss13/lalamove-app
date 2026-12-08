@@ -17,6 +17,7 @@ import { readGuestOrderToken } from "@/lib/orders/guest-access";
 import { ownedOrderWhere } from "@/lib/orders/load-accessible-order";
 import { parsePayOrderBody, type PayerKind } from "@/lib/orders/pay-input";
 import { settleOrderPayment } from "@/lib/orders/payment-settlement";
+import { orderChargeTotal } from "@/lib/pricing-engine";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -28,14 +29,6 @@ import { prisma } from "@/lib/prisma";
  * unpopulated.
  */
 const NO_PAYMENT_PROVIDER = "none";
-
-/** Round a currency amount to whole cents, as `POST /api/orders/[id]/complete`
- *  does before storing one: `price` and `serviceLevelAdjustment` are two `Float`
- *  columns, and their sum carries binary-fraction dust that has no business
- *  being written into a payment record. */
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100;
-}
 
 /**
  * POST /api/orders/[id]/pay — the client settles an order they booked, which is
@@ -112,6 +105,7 @@ export async function POST(
       status: true,
       price: true,
       serviceLevelAdjustment: true,
+      vatAmount: true,
     },
   });
 
@@ -211,9 +205,10 @@ export async function POST(
   }
 
   // What the client owes: the quoted fare plus whatever the service tier did to
-  // it. `overtimeFee` is deliberately not in this sum — it is settled after the
-  // delivery, against minutes nobody has spent yet.
-  const amount = roundCurrency(order.price + order.serviceLevelAdjustment);
+  // it, plus the VAT stamped at booking (`vatAmount`; 0 on orders booked
+  // before VAT). `overtimeFee` is deliberately not in this sum — it is settled
+  // after the delivery, against minutes nobody has spent yet.
+  const amount = orderChargeTotal(order);
 
   // A card is treated as paid because there is nothing left to collect once a
   // gateway exists to have collected it; Pay later stays `PENDING` because the

@@ -29,7 +29,7 @@
     "exact": "{date} · {time}",
     "from": "საიდან",
     "to": "სად",
-    "floor": "{floor, plural, =0 {მიწის დონე} =1 {1-ლი სართული} other {მე-# სართული}}",
+    "floor": "{floor, plural, =0 {სართული 0} =1 {1-ლი სართული} other {მე-# სართული}}",
     "passengerElevator": "სამგზავრო ლიფტი",
     "cargoElevator": "სატვირთო ლიფტი",
     "bothElevators": "სამგზავრო და სატვირთო ლიფტი",
@@ -49,7 +49,15 @@
     "paymentPaid": "{method} · გადახდილია",
     "overtime": "ზედმეტი დრო",
     "total": "ჯამი",
-    "plate": "სახელმწიფო ნომერი"
+    "plate": "სახელმწიფო ნომერი",
+    "assembly": "ავეჯის დაშლა / აწყობა",
+    "assemblyKind": {
+      "DISASSEMBLY": "დაშლა",
+      "ASSEMBLY": "აწყობა",
+      "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
+    },
+    "vat": "დღგ {rate}%",
+    "totalInclVat": "ჯამი დღგ-ს ჩათვლით"
   },
   "confirmed": {
     "heading": "თქვენი შეკვეთა დაჯავშნილია",

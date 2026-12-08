@@ -116,7 +116,10 @@ export type WalletCreditOutcome =
  *
  * Amounts are the order's `driverPayout` and `overtimeDriverPayout` — the
  * driver's own figures, already net of commission — converted by `toTetri`.
- * The client's price and the commission rate are never read here.
+ * The client's price and the commission rate are never read here. Overtime
+ * was removed, so `overtimeDriverPayout` is 0 on every new order and no
+ * `JOB_OVERTIME` entry is posted for it; only a historic order that was
+ * completed with overtime still gets one.
  */
 export async function creditWalletForOrder(
   orderId: string,

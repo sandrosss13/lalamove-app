@@ -18,15 +18,12 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import {
-  DEFAULT_HELPER_FLOOR_BANDS,
-  DEFAULT_PRICING_CONFIG,
-} from "@/lib/pricing-engine";
+import { DEFAULT_PRICING_CONFIG } from "@/lib/pricing-engine";
 import {
   fractionToPercent,
+  GENERAL_CONFIG_FIELDS,
   numberFromInput,
   parseGeneralConfigBody,
-  parseHelperBands,
   parseHelperRules,
   parseHelperTariffBody,
   parseRouteAllowanceBody,
@@ -50,18 +47,14 @@ function minivan(overrides: Record<string, unknown> = {}) {
     intercityPricePerKm: 1.1,
     cityCommissionRate: 0.15,
     intercityCommissionRate: 0.12,
-    freeLoadingMinutes: 30,
-    overtimeRatePerMinute: 0.5,
     ...overrides,
   };
 }
 
 const RULES = {
   maxHelpers: 4,
-  helperIncludedMinutes: 60,
-  helperOvertimeIncrementMinutes: 30,
-  helperOvertimeFeePerIncrement: 10,
   elevatorDiscount: 0.3,
+  helperRatePerFloor: 17,
 };
 
 const CURRENT_CONFIG = {
@@ -69,6 +62,7 @@ const CURRENT_CONFIG = {
   manualQuoteThresholdKm: 600,
   quoteValidityMinutes: 20,
   defaultReturnAllowance: 0.35,
+  vatRate: 0.18,
 };
 
 function errorKey(result: { error: { key: string } } | { data: unknown }) {
@@ -116,7 +110,6 @@ test.describe("parseVehicleTariffBody", () => {
     ["cityPricePerKm", Number.NaN],
     ["cityMinimumFare", "25"],
     ["intercityPricePerKm", PRICING_BOUNDS.maxMoney + 1],
-    ["overtimeRatePerMinute", null],
   ] as const) {
     test(`rejects ${field} = ${String(value)}`, () => {
       const result = parseVehicleTariffBody(minivan({ [field]: value }));
@@ -160,17 +153,22 @@ test.describe("parseVehicleTariffBody", () => {
     ).toBe(`${K}.rateOutOfRange`);
   });
 
-  test("free waiting minutes are a whole number", () => {
-    expect(
-      errorKey(parseVehicleTariffBody(minivan({ freeLoadingMinutes: 12.5 }))),
-    ).toBe(`${K}.wholeOutOfRange`);
-    expect(
-      errorKey(
-        parseVehicleTariffBody(
-          minivan({ freeLoadingMinutes: PRICING_BOUNDS.maxMinutes + 1 }),
-        ),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
+  test("a body without the retired waiting-overtime fields saves", () => {
+    expect(parseVehicleTariffBody(minivan())).toEqual({ data: minivan() });
+  });
+
+  test("the retired waiting-overtime fields are accepted and ignored", () => {
+    // An older admin client may still send them — even malformed. They are
+    // dropped, never validated and never written.
+    for (const legacy of [
+      { freeLoadingMinutes: 30, overtimeRatePerMinute: 0.5 },
+      { freeLoadingMinutes: 12.5, overtimeRatePerMinute: null },
+      { freeLoadingMinutes: -1, overtimeRatePerMinute: "x" },
+    ]) {
+      expect(parseVehicleTariffBody(minivan(legacy))).toEqual({
+        data: minivan(),
+      });
+    }
   });
 
   test("rejects a non-object body", () => {
@@ -179,80 +177,6 @@ test.describe("parseVehicleTariffBody", () => {
         `${K}.bodyMustBeObject`,
       );
     }
-  });
-});
-
-test.describe("parseHelperBands", () => {
-  test("accepts the seeded bands and sorts by floor", () => {
-    const shuffled = [...DEFAULT_HELPER_FLOOR_BANDS].reverse();
-    expect(parseHelperBands(shuffled)).toEqual({
-      data: [...DEFAULT_HELPER_FLOOR_BANDS],
-    });
-  });
-
-  test("a single ground-floor band is enough", () => {
-    expect(parseHelperBands([{ minFloor: 0, ratePerHelper: 20 }])).toEqual({
-      data: [{ minFloor: 0, ratePerHelper: 20 }],
-    });
-  });
-
-  test("the floor-0 band must always exist", () => {
-    expect(
-      errorKey(
-        parseHelperBands([
-          { minFloor: 1, ratePerHelper: 15 },
-          { minFloor: 4, ratePerHelper: 25 },
-        ]),
-      ),
-    ).toBe(`${K}.groundFloorBandRequired`);
-  });
-
-  test("rejects duplicate floors", () => {
-    expect(
-      parseHelperBands([
-        { minFloor: 0, ratePerHelper: 15 },
-        { minFloor: 4, ratePerHelper: 25 },
-        { minFloor: 4, ratePerHelper: 30 },
-      ]),
-    ).toEqual({
-      error: { key: `${K}.duplicateBandFloor`, values: { floor: 4 } },
-    });
-  });
-
-  test("rejects an empty list, too many bands and malformed entries", () => {
-    expect(errorKey(parseHelperBands([]))).toBe(`${K}.bandsRequired`);
-    expect(errorKey(parseHelperBands(undefined))).toBe(`${K}.bandsRequired`);
-    const many = Array.from(
-      { length: PRICING_BOUNDS.maxBands + 1 },
-      (_, i) => ({
-        minFloor: i,
-        ratePerHelper: 10,
-      }),
-    );
-    expect(errorKey(parseHelperBands(many))).toBe(`${K}.tooManyBands`);
-    expect(errorKey(parseHelperBands([0]))).toBe(`${K}.bandMalformed`);
-  });
-
-  test("floors are whole 0..maxFloor, rates non-negative", () => {
-    expect(
-      errorKey(
-        parseHelperBands([
-          { minFloor: 0, ratePerHelper: 15 },
-          { minFloor: 2.5, ratePerHelper: 20 },
-        ]),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
-    expect(
-      errorKey(
-        parseHelperBands([
-          { minFloor: 0, ratePerHelper: 15 },
-          { minFloor: PRICING_BOUNDS.maxFloor + 1, ratePerHelper: 20 },
-        ]),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
-    expect(
-      errorKey(parseHelperBands([{ minFloor: 0, ratePerHelper: -5 }])),
-    ).toBe(`${K}.amountOutOfRange`);
   });
 });
 
@@ -281,43 +205,78 @@ test.describe("parseHelperRules", () => {
     ).toBe(`${K}.wholeOutOfRange`);
   });
 
-  test("the overtime increment is at least one minute (it is a divisor)", () => {
-    expect(
-      errorKey(
-        parseHelperRules({ ...RULES, helperOvertimeIncrementMinutes: 0 }),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
-  });
-
-  test("included minutes may be 0; the elevator discount is a fraction", () => {
-    expect(
-      errorKey(parseHelperRules({ ...RULES, helperIncludedMinutes: 0 })),
-    ).toBeNull();
+  test("the elevator discount is a fraction", () => {
     expect(errorKey(parseHelperRules({ ...RULES, elevatorDiscount: 30 }))).toBe(
       `${K}.rateOutOfRange`,
     );
-    expect(
-      errorKey(
-        parseHelperRules({ ...RULES, helperOvertimeFeePerIncrement: -1 }),
-      ),
-    ).toBe(`${K}.amountOutOfRange`);
   });
 
-  test("parseHelperTariffBody needs both halves", () => {
+  test("the retired helper-overtime fields are accepted and ignored", () => {
+    // Absent (the current admin page) or present — even malformed — from an
+    // older client: the rules parse to the same thing either way.
+    expect(parseHelperRules(RULES)).toEqual({ data: RULES });
+    for (const legacy of [
+      {
+        helperIncludedMinutes: 60,
+        helperOvertimeIncrementMinutes: 30,
+        helperOvertimeFeePerIncrement: 10,
+      },
+      {
+        helperIncludedMinutes: -5,
+        helperOvertimeIncrementMinutes: 0,
+        helperOvertimeFeePerIncrement: "ten",
+      },
+    ]) {
+      expect(parseHelperRules({ ...RULES, ...legacy })).toEqual({
+        data: RULES,
+      });
+    }
+  });
+
+  test("the rate per floor is a finite GEL amount 0..maxHelperRatePerFloor", () => {
+    expect(PRICING_BOUNDS.maxHelperRatePerFloor).toBe(1000);
     expect(
-      parseHelperTariffBody({
-        bands: DEFAULT_HELPER_FLOOR_BANDS,
-        rules: RULES,
-      }),
-    ).toEqual({
-      data: { bands: [...DEFAULT_HELPER_FLOOR_BANDS], rules: RULES },
+      errorKey(parseHelperRules({ ...RULES, helperRatePerFloor: 0 })),
+    ).toBeNull();
+    expect(parseHelperRules({ ...RULES, helperRatePerFloor: 22.5 })).toEqual({
+      data: { ...RULES, helperRatePerFloor: 22.5 },
     });
     expect(
-      errorKey(parseHelperTariffBody({ bands: DEFAULT_HELPER_FLOOR_BANDS })),
-    ).toBe(`${K}.bodyMustBeObject`);
-    expect(errorKey(parseHelperTariffBody({ rules: RULES }))).toBe(
-      `${K}.bandsRequired`,
+      errorKey(parseHelperRules({ ...RULES, helperRatePerFloor: 1000 })),
+    ).toBeNull();
+    for (const bad of [
+      -1,
+      1000.01,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "17",
+    ]) {
+      expect(parseHelperRules({ ...RULES, helperRatePerFloor: bad })).toEqual({
+        error: {
+          key: `${K}.amountOutOfRange`,
+          values: { field: "helperRatePerFloor", max: 1000 },
+        },
+      });
+    }
+    const { helperRatePerFloor: _omitted, ...withoutRate } = RULES;
+    void _omitted;
+    expect(errorKey(parseHelperRules(withoutRate))).toBe(
+      `${K}.amountOutOfRange`,
     );
+  });
+
+  test("parseHelperTariffBody takes { rules } and ignores legacy bands", () => {
+    expect(parseHelperTariffBody({ rules: RULES })).toEqual({
+      data: { rules: RULES },
+    });
+    expect(
+      parseHelperTariffBody({
+        bands: [{ minFloor: 0, ratePerHelper: 15 }],
+        rules: RULES,
+      }),
+    ).toEqual({ data: { rules: RULES } });
+    expect(errorKey(parseHelperTariffBody({}))).toBe(`${K}.bodyMustBeObject`);
+    expect(errorKey(parseHelperTariffBody(null))).toBe(`${K}.bodyMustBeObject`);
   });
 });
 
@@ -470,12 +429,31 @@ test.describe("parseGeneralConfigBody", () => {
     ).toBeNull();
   });
 
+  test("the VAT rate is a fraction 0..1", () => {
+    expect(parseGeneralConfigBody({ vatRate: 0.18 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 0.18 },
+    });
+    expect(parseGeneralConfigBody({ vatRate: 0 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 0 },
+    });
+    expect(parseGeneralConfigBody({ vatRate: 1 }, CURRENT_CONFIG)).toEqual({
+      data: { vatRate: 1 },
+    });
+    for (const bad of [-0.01, 1.01, 18, Number.NaN, "0.18", null]) {
+      expect(
+        errorKey(parseGeneralConfigBody({ vatRate: bad }, CURRENT_CONFIG)),
+      ).toBe(`${K}.rateOutOfRange`);
+    }
+    expect(GENERAL_CONFIG_FIELDS).toContain("vatRate");
+  });
+
   test("the engine's defaults are themselves valid", () => {
     const {
       intercityThresholdKm,
       manualQuoteThresholdKm,
       quoteValidityMinutes,
       defaultReturnAllowance,
+      vatRate,
     } = DEFAULT_PRICING_CONFIG;
     expect(
       errorKey(
@@ -485,6 +463,7 @@ test.describe("parseGeneralConfigBody", () => {
             manualQuoteThresholdKm,
             quoteValidityMinutes,
             defaultReturnAllowance,
+            vatRate,
           },
           CURRENT_CONFIG,
         ),
@@ -569,12 +548,7 @@ test.describe("translatePricingError", () => {
           `${locale}: ${key}`,
         ).toBeTruthy();
       }
-      for (const field of [
-        ...fields,
-        ...vehicleFields,
-        "minFloor",
-        "ratePerHelper",
-      ]) {
+      for (const field of [...fields, ...vehicleFields]) {
         expect(
           admin.adminPricing.fields[field ?? ""],
           `${locale}: ${field}`,

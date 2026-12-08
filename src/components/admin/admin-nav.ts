@@ -262,7 +262,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
   },
   {
     // Pricing model v1's tariff: per-vehicle rates and commission, helper
-    // floor bands and rules, per-city-pair return allowances, and the
+    // rate per floor and rules, per-city-pair return allowances, and the
     // platform-wide thresholds — plus a read-only quote simulator. The same
     // roles as Finances, since the tariff decides what clients pay and what
     // the platform keeps. Every save bumps `PricingConfig.tariffVersion` and

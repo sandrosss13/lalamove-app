@@ -26,7 +26,7 @@
     "contactPhone": "საკონტაქტო ტელეფონი",
     "entrance": "სადარბაზო / კიბე",
     "floor": "სართული",
-    "floorPlaceholder": "0 = მიწის დონე",
+    "floorPlaceholder": "0 = პირველი სართული",
     "label": "დასახელება",
     "networkError": "კავშირის შეცდომა. შეამოწმეთ ინტერნეტი და სცადეთ ხელახლა.",
     "passengerElevator": "სამგზავრო ლიფტი",

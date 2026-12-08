@@ -11,6 +11,7 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 
 import { useTheme } from "@/hooks/use-theme";
+import { useGoogleMapsAuthFailed } from "@/lib/google-maps-auth";
 import {
   MAP_STYLES_DARK,
   ROUTE_PREVIEW_MAP_STYLES_LIGHT,
@@ -271,6 +272,9 @@ function RoutePreview({
     });
   const minutesLabel: UnitLabel = (minutes) =>
     tShared("approxMinutes", { minutes: format.number(minutes) });
+  // A rejected key leaves the map half-initialised; touching its overlays then
+  // throws and unmounts the whole booking form. See `useGoogleMapsAuthFailed`.
+  const mapsAuthFailed = useGoogleMapsAuthFailed();
   const theme = useTheme();
   const isDark = theme === "dark";
   const mapStyles = isDark ? MAP_STYLES_DARK : ROUTE_PREVIEW_MAP_STYLES_LIGHT;
@@ -370,37 +374,41 @@ function RoutePreview({
             zoomControl
             style={{ width: "100%", height: "100%" }}
           >
-            {pickupPoint ? (
-              <Marker
-                position={pickupPoint}
-                title={
-                  pickupLabel.trim()
-                    ? `${tShared("pickup")} — ${pickupLabel}`
-                    : tShared("pickup")
-                }
-                label="P"
-              />
-            ) : null}
-            {dropoffPoint ? (
-              <Marker
-                position={dropoffPoint}
-                title={
-                  dropoffLabel.trim()
-                    ? `${tShared("dropoff")} — ${dropoffLabel}`
-                    : tShared("dropoff")
-                }
-                label="D"
-              />
-            ) : null}
-            {polylinePath ? (
-              <Polyline
-                path={polylinePath}
-                strokeColor={routeStrokeColor}
-                strokeWeight={ROUTE_STROKE_WEIGHT}
-                strokeOpacity={ROUTE_STROKE_OPACITY}
-              />
-            ) : null}
-            <RouteCameraController points={points} />
+            {mapsAuthFailed ? null : (
+              <>
+                {pickupPoint ? (
+                  <Marker
+                    position={pickupPoint}
+                    title={
+                      pickupLabel.trim()
+                        ? `${tShared("pickup")} — ${pickupLabel}`
+                        : tShared("pickup")
+                    }
+                    label="P"
+                  />
+                ) : null}
+                {dropoffPoint ? (
+                  <Marker
+                    position={dropoffPoint}
+                    title={
+                      dropoffLabel.trim()
+                        ? `${tShared("dropoff")} — ${dropoffLabel}`
+                        : tShared("dropoff")
+                    }
+                    label="D"
+                  />
+                ) : null}
+                {polylinePath ? (
+                  <Polyline
+                    path={polylinePath}
+                    strokeColor={routeStrokeColor}
+                    strokeWeight={ROUTE_STROKE_WEIGHT}
+                    strokeOpacity={ROUTE_STROKE_OPACITY}
+                  />
+                ) : null}
+                <RouteCameraController points={points} />
+              </>
+            )}
           </Map>
         </APIProvider>
       </div>

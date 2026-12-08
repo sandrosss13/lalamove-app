@@ -173,6 +173,14 @@ export type ItemCatalogueFields = {
   cargoCategory: CargoCategory;
   sortOrder: number;
   active: boolean;
+  /**
+   * Furniture disassembly / assembly: offered or not, and the per-unit
+   * prices in GEL. Only honoured for the furniture groups (see
+   * `src/lib/orders/assembly.ts`).
+   */
+  assemblyService: boolean;
+  disassemblyPrice: number;
+  assemblyPrice: number;
 };
 
 /**
@@ -384,6 +392,27 @@ function parseHandlingTags(raw: unknown): FieldResult<CargoHandlingTag[]> {
   return { value: HANDLING_TAGS.filter((tag) => chosen.has(tag)) };
 }
 
+/** The most one assembly price may be, in GEL — a typo guard only. */
+export const MAX_ASSEMBLY_PRICE = 10_000;
+
+function parseAssemblyPrice(raw: unknown, field: string): FieldResult<number> {
+  if (
+    typeof raw !== "number" ||
+    !Number.isFinite(raw) ||
+    raw < 0 ||
+    raw > MAX_ASSEMBLY_PRICE
+  ) {
+    return {
+      error: {
+        key: `${K}.assemblyPriceRange`,
+        values: { field, max: MAX_ASSEMBLY_PRICE },
+      },
+    };
+  }
+
+  return { value: Math.round(raw * 100) / 100 };
+}
+
 function parseSortOrder(raw: unknown): FieldResult<number> {
   if (
     typeof raw !== "number" ||
@@ -446,6 +475,20 @@ const FIELD_PARSERS: {
   cargoCategory: (raw) => parseEnum(raw, CARGO_CATEGORIES, "cargoCategory"),
   sortOrder: parseSortOrder,
   active: (raw) => parseBoolean(raw, "active"),
+  assemblyService: (raw) => parseBoolean(raw, "assemblyService"),
+  disassemblyPrice: (raw) => parseAssemblyPrice(raw, "disassemblyPrice"),
+  assemblyPrice: (raw) => parseAssemblyPrice(raw, "assemblyPrice"),
+};
+
+/**
+ * Fields a create may leave out, and what they then default to — the
+ * assembly columns arrived after the editor, so an older client (or script)
+ * posting without them still creates an entry with no service.
+ */
+const CREATE_DEFAULTS: Partial<Record<keyof ItemCatalogueFields, unknown>> = {
+  assemblyService: false,
+  disassemblyPrice: 0,
+  assemblyPrice: 0,
 };
 
 const FIELD_NAMES = Object.keys(FIELD_PARSERS) as (keyof ItemCatalogueFields)[];
@@ -480,6 +523,11 @@ export function parseCreateItemBody(
     const raw = record[field];
 
     if (field === "sortOrder" && (raw === null || raw === undefined)) {
+      continue;
+    }
+
+    if (raw === undefined && field in CREATE_DEFAULTS) {
+      data[field] = CREATE_DEFAULTS[field];
       continue;
     }
 

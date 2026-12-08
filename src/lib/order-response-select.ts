@@ -113,6 +113,12 @@ export const ORDER_PARTY_SELECT = {
   transportFare: true,
   pickupHelperFee: true,
   dropoffHelperFee: true,
+  // Furniture disassembly / assembly — client money, like `helperFee`.
+  assemblyFee: true,
+  // VAT on top of the client's subtotal — client money; never in a carrier
+  // select.
+  vatRate: true,
+  vatAmount: true,
   helperOvertimeFee: true,
   pickupHelpers: true,
   pickupFloor: true,
@@ -287,5 +293,8 @@ export const CARRIER_ORDER_PARTY_SELECT = {
   // carrier figure, uncommissioned pass-through of `helperFee`. Never select
   // `helperFee` itself here: equal in value today, it is the client's line.
   helperPayout: true,
+  // The assembly part of `driverPayout` (included, not on top) — the carrier
+  // twin of the client's `assemblyFee`, which is never selected here.
+  assemblyPayout: true,
   overtimeDriverPayout: true,
 } as const;

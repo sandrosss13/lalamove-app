@@ -19,7 +19,7 @@
  * route translates them into the request's language and a page into the
  * reader's, from the same `admin.pricingValidation.*` keys.
  *
- * Rates (commission, return allowance, elevator discount) are FRACTIONS 0..1
+ * Rates (commission, return allowance, elevator discount, VAT) are FRACTIONS 0..1
  * on the wire and in the database; the pages show and accept them as
  * percentages and convert at the edge (`percentToFraction`).
  */
@@ -38,10 +38,8 @@ const K = "admin.pricingValidation";
  * before it reaches every quote on the platform.
  */
 export const PRICING_BOUNDS = Object.freeze({
-  /** Any single GEL figure: a fare, a per-km or per-minute rate, a band rate. */
+  /** Any single GEL figure: a fare, a per-km or per-minute rate. */
   maxMoney: 10_000,
-  /** Free waiting minutes / helper included minutes / increments. */
-  maxMinutes: 1_440,
   /**
    * Most helpers per location. Mirrors `MAX_HELPER_COUNT` in
    * `src/lib/pricing.ts`, the booking parser's hard bound — a `maxHelpers`
@@ -51,8 +49,12 @@ export const PRICING_BOUNDS = Object.freeze({
   maxHelpers: 4,
   /** Mirrors `MAX_FLOOR` in `src/lib/pricing.ts`. */
   maxFloor: 100,
-  /** Most floor bands — far more than any sane tariff needs. */
-  maxBands: 20,
+  /**
+   * The helper rate per floor, per helper, GEL. Tighter than `maxMoney`: it
+   * is multiplied by helpers and floor (4 helpers on floor 100 at 1000 is
+   * already 400 000 per stop), so a slipped digit here costs far more.
+   */
+  maxHelperRatePerFloor: 1_000,
   /** Distance thresholds, km. */
   maxKm: 5_000,
   /** Quote validity, minutes (one day). */
@@ -252,7 +254,10 @@ const BODY_NOT_OBJECT: ValidationError = { key: `${K}.bodyMustBeObject` };
 /**
  * One vehicle's editable `PricingRule` columns. `helperFee` is absent on
  * purpose: it is legacy and unused by the engine since v1 (see the model's
- * schema doc), so the editor neither shows nor writes it.
+ * schema doc), so the editor neither shows nor writes it. The same goes for
+ * the retired vehicle waiting overtime (`freeLoadingMinutes`,
+ * `overtimeRatePerMinute`): no longer read, and ignored if an older client
+ * still sends them.
  */
 export type VehicleTariffInput = {
   cityBaseFare: number;
@@ -263,8 +268,6 @@ export type VehicleTariffInput = {
   intercityPricePerKm: number;
   cityCommissionRate: number;
   intercityCommissionRate: number;
-  freeLoadingMinutes: number;
-  overtimeRatePerMinute: number;
 };
 
 /** The money columns, in the order the table renders them. */
@@ -275,7 +278,6 @@ const VEHICLE_MONEY_FIELDS = [
   "cityMinimumFare",
   "intercityBaseFare",
   "intercityPricePerKm",
-  "overtimeRatePerMinute",
 ] as const satisfies readonly (keyof VehicleTariffInput)[];
 
 /** Money fields that must be strictly positive — see `hasUsableRates`. */
@@ -293,7 +295,6 @@ const VEHICLE_RATE_FIELDS = [
 export const VEHICLE_TARIFF_FIELDS: readonly (keyof VehicleTariffInput)[] = [
   ...VEHICLE_MONEY_FIELDS,
   ...VEHICLE_RATE_FIELDS,
-  "freeLoadingMinutes",
 ];
 
 /**
@@ -326,15 +327,6 @@ export function parseVehicleTariffBody(
     data[field] = result.value;
   }
 
-  const freeMinutes = readWhole(
-    record,
-    "freeLoadingMinutes",
-    0,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in freeMinutes) return freeMinutes;
-  data.freeLoadingMinutes = freeMinutes.value;
-
   return { data: data as VehicleTariffInput };
 }
 
@@ -342,84 +334,26 @@ export function parseVehicleTariffBody(
 /* Helper tariffs                                                             */
 /* -------------------------------------------------------------------------- */
 
-export type HelperBandInput = { minFloor: number; ratePerHelper: number };
-
 /** The helper columns of the `PricingConfig` singleton. */
 export type HelperRulesInput = {
   maxHelpers: number;
-  helperIncludedMinutes: number;
-  helperOvertimeIncrementMinutes: number;
-  helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
+  /** GEL per floor, per helper (ground floor = 0). */
+  helperRatePerFloor: number;
 };
 
 export type HelperTariffInput = {
-  /** Sorted by `minFloor`, first one always 0. */
-  bands: HelperBandInput[];
   rules: HelperRulesInput;
 };
 
 /**
- * The floor bands, replaced wholesale. Rules:
+ * The helper rules: the per-floor rate, crew size and elevator discount.
  *
- * - 1..`maxBands` bands, each `{ minFloor: whole 0..maxFloor, ratePerHelper:
- *   0..maxMoney }`;
- * - no two bands share a `minFloor` (it is `@unique` in the table);
- * - a band at floor 0 must exist — without it a ground-floor job would fall
- *   through to whatever the lowest band is, which is never what an admin
- *   deleting "0" meant.
- *
- * Rates are NOT required to rise with the floor: an unusual tariff is the
- * owner's call, not a validation error.
+ * The retired helper-overtime fields (`helperIncludedMinutes`,
+ * `helperOvertimeIncrementMinutes`, `helperOvertimeFeePerIncrement`) are no
+ * longer read: an older client that still sends them is accepted and they are
+ * ignored.
  */
-export function parseHelperBands(
-  value: unknown,
-): ParseResult<HelperBandInput[]> {
-  if (!Array.isArray(value) || value.length === 0) {
-    return { error: { key: `${K}.bandsRequired` } };
-  }
-  if (value.length > PRICING_BOUNDS.maxBands) {
-    return {
-      error: {
-        key: `${K}.tooManyBands`,
-        values: { max: PRICING_BOUNDS.maxBands },
-      },
-    };
-  }
-
-  const bands: HelperBandInput[] = [];
-  const seen = new Set<number>();
-
-  for (const entry of value) {
-    const record = asRecord(entry);
-    if (!record) return { error: { key: `${K}.bandMalformed` } };
-
-    const minFloor = readWhole(record, "minFloor", 0, PRICING_BOUNDS.maxFloor);
-    if ("error" in minFloor) return minFloor;
-    const rate = readAmount(record, "ratePerHelper", PRICING_BOUNDS.maxMoney);
-    if ("error" in rate) return rate;
-
-    if (seen.has(minFloor.value)) {
-      return {
-        error: {
-          key: `${K}.duplicateBandFloor`,
-          values: { floor: minFloor.value },
-        },
-      };
-    }
-    seen.add(minFloor.value);
-    bands.push({ minFloor: minFloor.value, ratePerHelper: rate.value });
-  }
-
-  if (!seen.has(0)) {
-    return { error: { key: `${K}.groundFloorBandRequired` } };
-  }
-
-  bands.sort((a, b) => a.minFloor - b.minFloor);
-  return { data: bands };
-}
-
-/** The helper rules: crew size, included time, overtime and elevator discount. */
 export function parseHelperRules(
   value: unknown,
 ): ParseResult<HelperRulesInput> {
@@ -433,54 +367,35 @@ export function parseHelperRules(
     PRICING_BOUNDS.maxHelpers,
   );
   if ("error" in maxHelpers) return maxHelpers;
-  const included = readWhole(
-    record,
-    "helperIncludedMinutes",
-    0,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in included) return included;
-  // At least 1: the engine divides the overtime minutes by it.
-  const increment = readWhole(
-    record,
-    "helperOvertimeIncrementMinutes",
-    1,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in increment) return increment;
-  const fee = readAmount(
-    record,
-    "helperOvertimeFeePerIncrement",
-    PRICING_BOUNDS.maxMoney,
-  );
-  if ("error" in fee) return fee;
   const discount = readRate(record, "elevatorDiscount");
   if ("error" in discount) return discount;
+  const ratePerFloor = readAmount(
+    record,
+    "helperRatePerFloor",
+    PRICING_BOUNDS.maxHelperRatePerFloor,
+  );
+  if ("error" in ratePerFloor) return ratePerFloor;
 
   return {
     data: {
       maxHelpers: maxHelpers.value,
-      helperIncludedMinutes: included.value,
-      helperOvertimeIncrementMinutes: increment.value,
-      helperOvertimeFeePerIncrement: fee.value,
       elevatorDiscount: discount.value,
+      helperRatePerFloor: ratePerFloor.value,
     },
   };
 }
 
-/** `{ bands, rules }` — what `PUT /api/admin/pricing/helpers` accepts. */
+/** `{ rules }` — what `PUT /api/admin/pricing/helpers` accepts. */
 export function parseHelperTariffBody(
   body: unknown,
 ): ParseResult<HelperTariffInput> {
   const record = asRecord(body);
   if (!record) return { error: BODY_NOT_OBJECT };
 
-  const bands = parseHelperBands(record.bands);
-  if ("error" in bands) return bands;
   const rules = parseHelperRules(record.rules);
   if ("error" in rules) return rules;
 
-  return { data: { bands: bands.data, rules: rules.data } };
+  return { data: { rules: rules.data } };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -541,6 +456,8 @@ export type GeneralConfigInput = {
   manualQuoteThresholdKm: number;
   quoteValidityMinutes: number;
   defaultReturnAllowance: number;
+  /** VAT added on top of the client's subtotal, a fraction 0..1 (0.18). */
+  vatRate: number;
 };
 
 export const GENERAL_CONFIG_FIELDS: readonly (keyof GeneralConfigInput)[] = [
@@ -548,12 +465,13 @@ export const GENERAL_CONFIG_FIELDS: readonly (keyof GeneralConfigInput)[] = [
   "manualQuoteThresholdKm",
   "quoteValidityMinutes",
   "defaultReturnAllowance",
+  "vatRate",
 ];
 
 /**
- * A PATCH of the general config: any non-empty subset of its four fields
+ * A PATCH of the general config: any non-empty subset of its five fields
  * (the Routes tab saves only `defaultReturnAllowance`, the General tab the
- * other three). `current` is the stored row, so the cross-field rule — the
+ * other four, VAT rate included). `current` is the stored row, so the cross-field rule — the
  * manual-quote threshold must lie above the intercity threshold, or every
  * intercity trip would need a manual quote — is checked against the values
  * that will be in force after the save, not just the ones this patch carries.
@@ -599,6 +517,11 @@ export function parseGeneralConfigBody(
     const result = readRate(record, "defaultReturnAllowance");
     if ("error" in result) return result;
     data.defaultReturnAllowance = result.value;
+  }
+  if (record.vatRate !== undefined) {
+    const result = readRate(record, "vatRate");
+    if ("error" in result) return result;
+    data.vatRate = result.value;
   }
 
   if (Object.keys(data).length === 0) {

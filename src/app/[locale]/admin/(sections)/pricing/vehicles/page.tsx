@@ -29,7 +29,7 @@ import {
 /**
  * The editable columns in table order, and whether each is shown as a
  * percentage (stored as a 0..1 fraction). The order is the sheet's: city
- * rates, intercity rates, commission, then the vehicle waiting overtime.
+ * rates, intercity rates, then commission.
  */
 const COLUMNS: readonly {
   field: keyof VehicleTariffInput;
@@ -44,8 +44,6 @@ const COLUMNS: readonly {
   { field: "intercityPricePerKm", step: "0.01" },
   { field: "cityCommissionRate", percent: true, step: "0.1" },
   { field: "intercityCommissionRate", percent: true, step: "0.1" },
-  { field: "freeLoadingMinutes", step: "1" },
-  { field: "overtimeRatePerMinute", step: "0.01" },
 ];
 
 type Draft = Record<keyof VehicleTariffInput, string>;
@@ -171,8 +169,8 @@ function VehicleTariffEditorRow({
 /**
  * `/admin/pricing/vehicles` — every vehicle type's `PricingRule`: city base,
  * per-km, per-minute and minimum fare; intercity base and per-km; the
- * platform commission for each trip type (shown as %); and the vehicle
- * waiting overtime (free minutes, then per minute).
+ * platform commission for each trip type (shown as %). There is no waiting
+ * or loading time limit, so no free minutes and no overtime rate.
  *
  * Each row saves on its own (`PUT /api/admin/pricing/vehicles/[id]`), which
  * bumps the tariff version and is audit-logged. The legacy `helperFee` column
@@ -202,9 +200,6 @@ export default function AdminPricingVehiclesPage() {
                 </TableHead>
                 <TableHead colSpan={2} className="text-center">
                   {t("groupCommission")}
-                </TableHead>
-                <TableHead colSpan={2} className="text-center">
-                  {t("groupWaiting")}
                 </TableHead>
                 <TableHead rowSpan={2} />
               </TableRow>
