@@ -365,14 +365,18 @@ test.describe("helpers", () => {
     expect(helperStandardFee(at(4, 9), 17)).toBe(612);
   });
 
-  test("the ground floor is free, with or without an elevator", () => {
-    expect(helperStandardFee(at(2, 0))).toBe(0);
-    expect(helperStandardFee(at(4, 0, "both"))).toBe(0);
+  test("no floor: each helper costs one floor's rate, no elevator discount", () => {
+    expect(helperStandardFee(at(1, 0))).toBe(10);
+    expect(helperStandardFee(at(2, 0))).toBe(20);
+    expect(helperStandardFee(at(4, 0, "both"))).toBe(40);
+    expect(helperStandardFee(at(2, 0), 15)).toBe(30);
+    // Same as floor 1 without an elevator.
+    expect(helperStandardFee(at(2, 0))).toBe(helperStandardFee(at(2, 1)));
   });
 
-  test("a negative floor is treated as the ground floor", () => {
-    expect(helperStandardFee(at(2, -1))).toBe(0);
-    expect(helperStandardFee(at(3, -5, "cargo"))).toBe(0);
+  test("a negative floor is treated as no floor", () => {
+    expect(helperStandardFee(at(2, -1))).toBe(20);
+    expect(helperStandardFee(at(3, -5, "cargo"))).toBe(30);
   });
 
   test("a cargo elevator takes 30% off", () => {

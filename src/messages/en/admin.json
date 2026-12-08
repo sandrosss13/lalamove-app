@@ -1310,7 +1310,7 @@
     "groupIntercity": "Intercity (GEL)",
     "groupCommission": "Commission",
     "noVehicles": "No vehicle types found.",
-    "helpersIntro": "Helpers are priced per location: helpers × floor × rate per floor, minus the elevator discount when a cargo or passenger elevator is available. The ground floor is free. Helper fees are passed to the driver without commission.",
+    "helpersIntro": "Helpers are priced per location: helpers × floor × rate per floor, minus the elevator discount when a cargo or passenger elevator is available. With no floor (ground floor), each helper costs one floor's rate. Helper fees are passed to the driver without commission.",
     "floorRate": "Floor rate",
     "helperRules": "Helper rules",
     "saveHelperTariff": "Save helper tariff",
@@ -1401,7 +1401,7 @@
       "intercityCommissionRate": "Intercity %"
     },
     "hints": {
-      "helperRatePerFloor": "Ground floor = 0. E.g. 2 helpers on floor 3 = 2 × 3 × {rate} = {total} ₾ (before any elevator discount).",
+      "helperRatePerFloor": "No floor (0) = 1 × {rate} ₾ per helper. E.g. 2 helpers on floor 3 = 2 × 3 × {rate} = {total} ₾ (before any elevator discount).",
       "maxHelpers": "How many helpers a client can book at one location (1–{max}).",
       "elevatorDiscount": "Taken off the helper fee when a cargo or passenger elevator can be used.",
       "intercityThresholdKm": "When a pickup or dropoff city cannot be recognised, trips shorter than this count as city trips.",
