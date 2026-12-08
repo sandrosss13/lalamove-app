@@ -91,6 +91,12 @@
       "pending": "მოლოდინში",
       "failed": "წარუმატებელი",
       "refunded": "დაბრუნებული"
+    },
+    "noteAssembly": "დაშლა/აწყობა {amount}",
+    "assemblyKinds": {
+      "disassembly": "დაშლა",
+      "assembly": "აწყობა",
+      "disassemblyReassembly": "დაშლა-აწყობა"
     }
   },
   "download": {

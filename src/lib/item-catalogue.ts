@@ -12,6 +12,10 @@
  * the hook lives in the `"use client"` module, which re-exports everything here.
  */
 
+import {
+  catalogueAssemblyPrices,
+  type AssemblyPricePair,
+} from "@/lib/orders/assembly";
 import type {
   CargoCategoryKey,
   ChassisTypeKey,
@@ -38,17 +42,29 @@ export type CatalogueItem = {
   requiredBody: ChassisTypeKey | null;
   handlingTags: HandlingTagKey[];
   cargoCategory: CargoCategoryKey;
+  /**
+   * Furniture disassembly / assembly per-unit prices when the item offers the
+   * service, else null (absent from an older response = not offered). A
+   * preview only: the server re-prices every booked service.
+   */
+  assembly?: AssemblyPricePair | null;
 };
 
 /**
  * The columns of `ItemCatalogEntry` the route selects. Structural, so the
  * Prisma row, and a literal in the spec, both satisfy it.
  */
-export type CatalogueRow = Omit<CatalogueItem, "label" | "synonyms"> & {
+export type CatalogueRow = Omit<
+  CatalogueItem,
+  "label" | "synonyms" | "assembly"
+> & {
   labelEn: string;
   labelKa: string;
   synonymsEn: readonly string[];
   synonymsKa: readonly string[];
+  assemblyService?: boolean;
+  disassemblyPrice?: number;
+  assemblyPrice?: number;
 };
 
 export const ITEM_CATALOGUE_ERROR_MESSAGE =
@@ -90,6 +106,12 @@ export function shapeCatalogueEntry(
     requiredBody: row.requiredBody,
     handlingTags: [...row.handlingTags],
     cargoCategory: row.cargoCategory,
+    assembly: catalogueAssemblyPrices({
+      group: row.group,
+      assemblyService: row.assemblyService ?? false,
+      disassemblyPrice: row.disassemblyPrice ?? 0,
+      assemblyPrice: row.assemblyPrice ?? 0,
+    }),
   };
 }
 

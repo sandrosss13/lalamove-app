@@ -6,7 +6,8 @@
  * Two geocoding providers are used, deliberately split by job:
  *
  * - **LocationIQ** (`geocodeAddress`) resolves a final, submitted address to
- *   coordinates for distance and pricing, and (`getRoute`) turns a resolved pair
+ *   coordinates for distance and pricing when the request carries no
+ *   coordinates of its own for it (see the Google bullet below), and (`getRoute`) turns a resolved pair
  *   of coordinates into the actual driving route between them. It is built on
  *   the same OpenStreetMap data as Nominatim (and shares its query params), but
  *   its free tier explicitly permits automated/cloud-hosted usage — usage is
@@ -19,8 +20,9 @@
  *   plus coordinates for the map preview) of whichever one the user picks.
  *   LocationIQ's autocomplete returned poor matches for Georgian addresses, and
  *   that complaint was specific to the typing experience — so only the
- *   suggestions path moved to Google. Order-submission geocoding stays on
- *   LocationIQ.
+ *   suggestions path moved to Google. The point the user picks is sent along
+ *   with the quote and order requests and preferred for pricing; LocationIQ
+ *   `geocodeAddress` is the fallback for an address that arrives without one.
  *
  * Both providers are scoped to Georgia via the same bounding box
  * (`GEORGIA_BOUNDS`), so their notion of "in range" stays consistent.
@@ -141,6 +143,22 @@ const GEORGIA_BOUNDS = {
   east: 46.8,
   south: 41.0,
 };
+
+/**
+ * Whether a point lies inside `GEORGIA_BOUNDS` (edges inclusive). The guard
+ * on client-supplied coordinates: the booking form sends the point the user
+ * picked from Places autocomplete, and since those coordinates are pricing
+ * inputs, the quote parser refuses any outside the same box both providers
+ * are scoped to. Non-finite values fail every comparison, so they are out too.
+ */
+export function isWithinGeorgia({ lat, lng }: LatLng): boolean {
+  return (
+    lat >= GEORGIA_BOUNDS.south &&
+    lat <= GEORGIA_BOUNDS.north &&
+    lng >= GEORGIA_BOUNDS.west &&
+    lng <= GEORGIA_BOUNDS.east
+  );
+}
 
 /** Georgia bounding box in LocationIQ/Nominatim `west,north,east,south` order. */
 const GEOCODER_VIEWBOX =

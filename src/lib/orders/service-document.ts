@@ -20,9 +20,10 @@
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
 
 /**
- * Georgia's standard VAT rate. Every zomo price is VAT-inclusive at this rate,
- * so the document backs VAT *out* of the amount the client paid rather than
- * adding it on top.
+ * Georgia's standard VAT rate. An order booked BEFORE VAT was itemised
+ * (`Order.vatAmount` 0) has its VAT backed *out* of the amount the client paid
+ * at this rate; an order that carries `vatAmount` prints that stamped VAT,
+ * which was added on top of its pre-VAT subtotal.
  */
 export const SERVICE_VAT_RATE = 0.18;
 
@@ -131,6 +132,10 @@ export type DocumentCargoRow = {
   weightKg: number | null;
   /** Per unit, centimetres, [length, width, height]. */
   dimensionsCm: [number, number, number] | null;
+  /** Furniture disassembly / assembly booked on the line (mirrors
+   *  `AssemblyServiceKind`); absent or `null` for none. */
+  assemblyService?:
+    "DISASSEMBLY" | "ASSEMBLY" | "DISASSEMBLY_REASSEMBLY" | null;
 };
 
 /**
@@ -142,10 +147,13 @@ export type DocumentFinance = {
   /** Transport fare, including a PRIORITY surcharge (never the POOLING
    *  discount, which is `discount`). */
   transport: number;
-  /** Helpers + vehicle-waiting overtime + helper overtime. */
+  /** Helpers + furniture assembly + vehicle-waiting overtime + helper
+   *  overtime. */
   services: number;
   servicesBreakdown: {
     helpers: number;
+    /** Furniture disassembly / assembly (part of `price`). */
+    assembly: number;
     overtime: number;
   };
   /** ≤ 0. The POOLING service-level discount; 0 when there is none (the
@@ -155,8 +163,8 @@ export type DocumentFinance = {
    *  10, for the line's note; `null` when there is no discount. */
   discountPercent: number | null;
   total: number;
-  /** VAT contained in `total` (prices are VAT-inclusive), for the
-   *  "incl. VAT 18%" note under the total. */
+  /** VAT in `total`: the stamped `Order.vatAmount` (added on top) or, on a
+   *  pre-VAT order, the VAT backed out of the total. */
   vat: number;
   vatRate: number;
   paymentStatus: DocumentPaymentStatus;
@@ -291,6 +299,10 @@ export type DocumentFinanceInput = {
   price: number;
   /** The tier's effect: > 0 PRIORITY, < 0 POOLING, 0 REGULAR. */
   serviceLevelAdjustment: number;
+  /** VAT added on top at booking (`Order.vatAmount`); 0 on a pre-VAT order. */
+  vatAmount: number;
+  /** `Order.vatRate` — the rate `vatAmount` was stamped at; 0 pre-VAT. */
+  vatRate: number;
   /** Vehicle-waiting overtime, settled at completion. */
   overtimeFee: number;
   /** Helper overtime, settled at completion (v1; 0 before). */
@@ -300,6 +312,8 @@ export type DocumentFinanceInput = {
   helperFee: number;
   pickupHelperFee: number;
   dropoffHelperFee: number;
+  /** Furniture disassembly / assembly, part of `price`; omitted = 0. */
+  assemblyFee?: number;
   /** v1 transport charge (the tier's basis); `null` on pre-v1 orders. */
   transportFare: number | null;
   /** `null` = pre-v1 order. */
@@ -312,20 +326,24 @@ export type DocumentFinanceInput = {
  * The document's money, derived from the order's stored columns.
  *
  * - `total` is `adminOrderTotalGel` — `price + serviceLevelAdjustment +
- *   overtimeFee + helperOvertimeFee`, the amount the client is charged.
- * - `services` = helpers + overtime. Helpers are `pickupHelperFee +
+ *   vatAmount + overtimeFee + helperOvertimeFee`, the amount the client is
+ *   charged.
+ * - `services` = helpers + furniture assembly + overtime. Helpers are `pickupHelperFee +
  *   dropoffHelperFee` on a v1 order and `helperFee` on a pre-v1 one — never
  *   both, since on v1 `helperFee` *is* that sum. Both are already inside
  *   `price`; overtime (vehicle waiting + helper) is on top of it.
  * - `discount` is the POOLING adjustment (a negative `serviceLevelAdjustment`);
  *   a PRIORITY surcharge stays inside `transport`.
- * - `transport` is the remainder, `total − services − discount`, so the four
+ * - `transport` is the remainder, `total − VAT − services − discount` on an
+ *   order with stamped VAT (`total − services − discount` before), so the four
  *   printed lines reconcile to the tetri by construction rather than by the
  *   stored components happening to add up.
  * - `discountPercent` is the discount over the tier's basis (v1
  *   `transportFare`; pre-v1 the whole `price`, which is what the tier was a
  *   percentage of then), as a whole percent.
- * - `vat` is the VAT contained in `total` (`computeServiceAmounts`).
+ * - `vat`: the stamped `vatAmount` at the stamped `vatRate` when the order
+ *   carries VAT (added on top); otherwise, exactly as before VAT was itemised,
+ *   the VAT contained in `total` (`computeServiceAmounts`).
  */
 export function computeDocumentFinance(
   input: DocumentFinanceInput,
@@ -337,11 +355,15 @@ export function computeDocumentFinance(
       ? input.helperFee
       : input.pickupHelperFee + input.dropoffHelperFee,
   );
+  const assembly = roundCurrency(input.assemblyFee ?? 0);
   const overtime = roundCurrency(input.overtimeFee + input.helperOvertimeFee);
-  const services = roundCurrency(helpers + overtime);
+  const services = roundCurrency(helpers + assembly + overtime);
   // `+ 0` folds a `-0` (from `roundCurrency(-0)`) into a plain 0.
   const discount = roundCurrency(Math.min(input.serviceLevelAdjustment, 0)) + 0;
-  const transport = roundCurrency(total - services - discount);
+  // VAT stamped at booking was added ON TOP of the subtotal, so the price
+  // lines reconcile to the pre-VAT amount; a pre-VAT order is unchanged.
+  const stampedVat = input.vatAmount > 0 ? roundCurrency(input.vatAmount) : 0;
+  const transport = roundCurrency(total - stampedVat - services - discount);
 
   const tierBasis =
     input.tariffVersion !== null && input.transportFare !== null
@@ -355,12 +377,13 @@ export function computeDocumentFinance(
   return {
     transport,
     services,
-    servicesBreakdown: { helpers, overtime },
+    servicesBreakdown: { helpers, assembly, overtime },
     discount,
     discountPercent,
     total,
-    vat: computeServiceAmounts(total, vatRate).vat,
-    vatRate,
+    vat:
+      stampedVat > 0 ? stampedVat : computeServiceAmounts(total, vatRate).vat,
+    vatRate: stampedVat > 0 ? input.vatRate : vatRate,
     paymentStatus: input.paymentStatus ?? "PENDING",
   };
 }

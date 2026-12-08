@@ -467,9 +467,6 @@ export async function getHubJobs(account: HubAccount): Promise<HubJobsData> {
       dropoffFloor: true,
       dropoffCargoElevator: true,
       dropoffPassengerElevator: true,
-      // Read only to derive `StopWork.helperMinutesRequired` (`stopWorkOf`);
-      // the shaped output never carries it.
-      tariffVersion: true,
       waitingMinutes: true,
       createdAt: true,
       scheduledAt: true,

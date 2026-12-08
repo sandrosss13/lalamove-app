@@ -29,6 +29,10 @@ import {
 } from "@/components/order-photo-gallery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  formatAssemblyItem,
+  type AssemblyItem,
+} from "@/lib/orders/assembly-items";
 import { hasStopWork, type StopWork } from "@/lib/orders/stop-work";
 import { cn } from "@/lib/utils";
 
@@ -303,6 +307,11 @@ export type CargoSpec = {
    */
   pickupWork: StopWork;
   dropoffWork: StopWork;
+  /**
+   * The items with a furniture disassembly / assembly service booked. Optional:
+   * absent (an older response) or empty prints no row.
+   */
+  assemblyItems?: readonly AssemblyItem[];
 };
 
 /**
@@ -418,6 +427,22 @@ function cargoRows(
             value: formatHelperRequest(load.helperCount, translateTag),
           },
         ]),
+    {
+      // One line per serviced item: "Double bed frame × 1 — Disassembly &
+      // reassembly". Shown only when the client booked the service.
+      key: "assembly",
+      label: t("rowAssembly"),
+      value:
+        load.assemblyItems && load.assemblyItems.length > 0
+          ? load.assemblyItems
+              .map((item) =>
+                formatAssemblyItem(item, (kind) =>
+                  tRoot(`common.shared.assemblyKind.${kind}`),
+                ),
+              )
+              .join("\n")
+          : null,
+    },
   ];
 
   return rows.flatMap((row) =>
@@ -426,29 +451,43 @@ function cargoRows(
 }
 
 /**
- * The driver's payout split into transport and helpers (pricing model v1), as
- * one muted line under a headline payout: `Transport ₾352.18 · Helpers ₾80.00`.
+ * The driver's payout split into transport, helpers and furniture assembly
+ * (pass-throughs), as one muted line under a headline payout:
+ * `Transport ₾352.18 · Helpers ₾80.00 · Assembly ₾144.00`.
  *
- * Both figures are the driver's own stored columns — `helperPayout` and
- * `driverPayout - helperPayout` — never a client price or a rate. Renders
- * nothing when no helpers were booked, where the headline alone is the answer.
+ * Every figure is the driver's own stored column — `helperPayout`,
+ * `assemblyPayout`, and `driverPayout` less both — never a client price or a
+ * rate. Renders nothing when neither was booked, where the headline alone is
+ * the answer.
  */
 export function PayoutSplitLine({
   driverPayout,
   helperPayout,
+  assemblyPayout = 0,
   className,
 }: {
   driverPayout: number;
   helperPayout: number;
+  assemblyPayout?: number;
   className?: string;
 }) {
   const t = useTranslations("driverHub.loadsDetailParts");
 
-  if (helperPayout <= 0) {
+  if (helperPayout <= 0 && assemblyPayout <= 0) {
     return null;
   }
 
-  const transport = Math.round((driverPayout - helperPayout) * 100) / 100;
+  const transport =
+    Math.round((driverPayout - helperPayout - assemblyPayout) * 100) / 100;
+  const parts = [
+    t("payoutSplitTransport", { amount: formatGelExact(transport) }),
+    ...(helperPayout > 0
+      ? [t("payoutSplitHelpers", { amount: formatGelExact(helperPayout) })]
+      : []),
+    ...(assemblyPayout > 0
+      ? [t("payoutSplitAssembly", { amount: formatGelExact(assemblyPayout) })]
+      : []),
+  ];
 
   return (
     <p
@@ -457,10 +496,7 @@ export function PayoutSplitLine({
         className,
       )}
     >
-      {t("payoutSplit", {
-        transport: formatGelExact(transport),
-        helpers: formatGelExact(helperPayout),
-      })}
+      {parts.join(" · ")}
     </p>
   );
 }
@@ -476,7 +512,9 @@ export function CargoSpecList({ load }: { load: CargoSpec }) {
       {cargoRows(load, { t, tFormat, tRoot }).map((row) => (
         <React.Fragment key={row.key}>
           <dt className="text-muted-foreground">{row.label}</dt>
-          <dd className="min-w-0 break-words">{row.value}</dd>
+          <dd className="min-w-0 whitespace-pre-line break-words">
+            {row.value}
+          </dd>
         </React.Fragment>
       ))}
     </dl>

@@ -29,6 +29,7 @@ import {
 import { formatCity } from "@/lib/format-city";
 import { haversineDistanceKm, type LatLng } from "@/lib/geo";
 import { LOADS_SELECT } from "@/lib/loads/select";
+import { assemblyItemsOf } from "@/lib/orders/assembly-items";
 import type {
   LoadBoardError,
   LoadBoardItem as ContractLoadBoardItem,
@@ -335,6 +336,10 @@ function toLoadBoardItem(
     // The helpers' part of `driverPayout` (pricing model v1) — included in it,
     // so `ratePerKm` below stays the whole payout per km as before.
     helperPayout: order.helperPayout,
+    // Furniture assembly: the driver's pass-through part of `driverPayout`,
+    // and which items it is for (no prices).
+    assemblyPayout: order.assemblyPayout,
+    assemblyItems: assemblyItemsOf(order.items),
     // Guarded: `distanceKm` should always be positive in practice, but a stray
     // zero must not put `Infinity` into a JSON response.
     ratePerKm:

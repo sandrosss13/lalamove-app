@@ -37,21 +37,27 @@ import { CARGO_MEASUREMENT_BOUNDS } from "@/lib/cargo";
 /* -------------------------------------------------------------------------- */
 
 /**
- * `ItemGroup` members, in the order the editor lists the groups (the same
- * order as the schema, which is the order the booking form's browse view
- * uses). The `Record` makes a new enum member a typecheck failure here until it
- * is placed.
+ * `ItemGroup` members, in the order the editor lists the groups: the household
+ * groups, then the commercial-goods groups after the kitchen, then everything
+ * else. `EVENT_EQUIPMENT` is retired (its entries were deactivated by migration
+ * 20261207120100) but stays a valid group so historic rows can still be shown
+ * and edited; it sorts last. The `Record` makes a new enum member a typecheck
+ * failure here until it is placed.
  */
 const ITEM_GROUP_ORDER: Record<ItemGroup, number> = {
   LIVING_ROOM: 0,
   BEDROOM: 1,
   KITCHEN_APPLIANCES: 2,
-  OFFICE: 3,
-  BOXES_PARCELS: 4,
-  OUTDOOR_SPORTS: 5,
-  CHILLED_FOOD: 6,
-  BUILDING_MATERIALS: 7,
-  EVENT_EQUIPMENT: 8,
+  COMMERCIAL_AUTOMOTIVE: 3,
+  COMMERCIAL_PHARMA: 4,
+  COMMERCIAL_FOOD_BEVERAGE: 5,
+  COMMERCIAL_OTHER: 6,
+  OFFICE: 7,
+  BOXES_PARCELS: 8,
+  OUTDOOR_SPORTS: 9,
+  CHILLED_FOOD: 10,
+  BUILDING_MATERIALS: 11,
+  EVENT_EQUIPMENT: 12,
 };
 
 export const ITEM_GROUPS = (Object.keys(ITEM_GROUP_ORDER) as ItemGroup[]).sort(
@@ -167,6 +173,14 @@ export type ItemCatalogueFields = {
   cargoCategory: CargoCategory;
   sortOrder: number;
   active: boolean;
+  /**
+   * Furniture disassembly / assembly: offered or not, and the per-unit
+   * prices in GEL. Only honoured for the furniture groups (see
+   * `src/lib/orders/assembly.ts`).
+   */
+  assemblyService: boolean;
+  disassemblyPrice: number;
+  assemblyPrice: number;
 };
 
 /**
@@ -378,6 +392,27 @@ function parseHandlingTags(raw: unknown): FieldResult<CargoHandlingTag[]> {
   return { value: HANDLING_TAGS.filter((tag) => chosen.has(tag)) };
 }
 
+/** The most one assembly price may be, in GEL — a typo guard only. */
+export const MAX_ASSEMBLY_PRICE = 10_000;
+
+function parseAssemblyPrice(raw: unknown, field: string): FieldResult<number> {
+  if (
+    typeof raw !== "number" ||
+    !Number.isFinite(raw) ||
+    raw < 0 ||
+    raw > MAX_ASSEMBLY_PRICE
+  ) {
+    return {
+      error: {
+        key: `${K}.assemblyPriceRange`,
+        values: { field, max: MAX_ASSEMBLY_PRICE },
+      },
+    };
+  }
+
+  return { value: Math.round(raw * 100) / 100 };
+}
+
 function parseSortOrder(raw: unknown): FieldResult<number> {
   if (
     typeof raw !== "number" ||
@@ -440,6 +475,20 @@ const FIELD_PARSERS: {
   cargoCategory: (raw) => parseEnum(raw, CARGO_CATEGORIES, "cargoCategory"),
   sortOrder: parseSortOrder,
   active: (raw) => parseBoolean(raw, "active"),
+  assemblyService: (raw) => parseBoolean(raw, "assemblyService"),
+  disassemblyPrice: (raw) => parseAssemblyPrice(raw, "disassemblyPrice"),
+  assemblyPrice: (raw) => parseAssemblyPrice(raw, "assemblyPrice"),
+};
+
+/**
+ * Fields a create may leave out, and what they then default to — the
+ * assembly columns arrived after the editor, so an older client (or script)
+ * posting without them still creates an entry with no service.
+ */
+const CREATE_DEFAULTS: Partial<Record<keyof ItemCatalogueFields, unknown>> = {
+  assemblyService: false,
+  disassemblyPrice: 0,
+  assemblyPrice: 0,
 };
 
 const FIELD_NAMES = Object.keys(FIELD_PARSERS) as (keyof ItemCatalogueFields)[];
@@ -474,6 +523,11 @@ export function parseCreateItemBody(
     const raw = record[field];
 
     if (field === "sortOrder" && (raw === null || raw === undefined)) {
+      continue;
+    }
+
+    if (raw === undefined && field in CREATE_DEFAULTS) {
+      data[field] = CREATE_DEFAULTS[field];
       continue;
     }
 

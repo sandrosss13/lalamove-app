@@ -91,6 +91,12 @@
       "pending": "Pending",
       "failed": "Failed",
       "refunded": "Refunded"
+    },
+    "noteAssembly": "Assembly {amount}",
+    "assemblyKinds": {
+      "disassembly": "disassembly",
+      "assembly": "assembly",
+      "disassemblyReassembly": "disassembly & reassembly"
     }
   },
   "download": {

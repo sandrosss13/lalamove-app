@@ -64,6 +64,7 @@ import {
   type CreateOrderInput,
 } from "@/lib/orders/order-input";
 import {
+  assemblyFeeOf,
   decideItemsBooking,
   describeLoad,
   itemsError,
@@ -75,10 +76,13 @@ import { quotedOrderPayout } from "@/lib/orders/payout";
 import { prisma } from "@/lib/prisma";
 import {
   estimateDelivery,
+  loadPricingConfig,
   quoteFailureMessage,
   quoteFailureStatus,
   serviceLevelAdjustment,
+  withVat,
 } from "@/lib/pricing";
+import { roundCurrency } from "@/lib/pricing-engine";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 
 /**
@@ -127,9 +131,16 @@ export type OrderDetailColumns = {
   distanceFare: number;
   timeFare: number;
   helperFee: number;
+  /** Furniture assembly on the listed lines; 0 on the legacy path. */
+  assemblyFee: number;
+  /** = `assemblyFee`, passed to the driver uncommissioned. */
+  assemblyPayout: number;
   price: number;
   serviceLevel: CreateOrderInput["serviceLevel"];
   serviceLevelAdjustment: number;
+  /** VAT on top of `price + serviceLevelAdjustment` — see `Order.vatAmount`. */
+  vatRate: number;
+  vatAmount: number;
   commissionRate: number;
   driverPayout: number;
   /** Pricing model v1 columns — see the `Order` model. */
@@ -225,6 +236,8 @@ type DerivedLoad = {
   input: CreateOrderInput;
   cargoVolumeM3: number;
   itemSnapshots: OrderItemSnapshot[];
+  /** Sum of the serviced lines' locked prices — see `assemblyFeeOf`. */
+  assemblyFee: number;
 };
 
 /**
@@ -293,6 +306,10 @@ async function deriveItemsLoad(
             requiredBody: true,
             handlingTags: true,
             cargoCategory: true,
+            group: true,
+            assemblyService: true,
+            disassemblyPrice: true,
+            assemblyPrice: true,
           },
         })
       : Promise.resolve([]),
@@ -307,7 +324,20 @@ async function deriveItemsLoad(
     getRequestLocale(),
   ]);
 
-  const resolved = resolveOrderItems(items.value, catalogue, locale, t);
+  // The furniture service's config (reassembly discount, custom-room prices)
+  // is read only when some line asks for the service.
+  const wantsAssembly = items.value.some(
+    (item) => item.kind !== "PALLET" && item.assemblyService,
+  );
+  const assemblyConfig = wantsAssembly ? await loadPricingConfig() : undefined;
+
+  const resolved = resolveOrderItems(
+    items.value,
+    catalogue,
+    locale,
+    t,
+    assemblyConfig,
+  );
   if ("error" in resolved) {
     return resolved;
   }
@@ -360,6 +390,7 @@ async function deriveItemsLoad(
       },
       cargoVolumeM3: plan.itemVolumeM3,
       itemSnapshots: resolved.value.map(({ snapshot }) => snapshot),
+      assemblyFee: assemblyFeeOf(resolved.value),
     },
   };
 }
@@ -662,7 +693,12 @@ export async function prepareOrderWrite(
   }
 
   // Always recomputed here, never trusted from the browser.
-  const result = await estimateDelivery(input);
+  // The furniture assembly charge comes from the server's own resolution of
+  // the items (catalogue / config prices), never from the body.
+  const result = await estimateDelivery({
+    ...input,
+    assemblyFee: derivedLoad?.assemblyFee ?? 0,
+  });
 
   if (!result.ok) {
     // 422: an address the geocoder cannot place, or a route over the manual
@@ -685,6 +721,7 @@ export async function prepareOrderWrite(
     vehicleTypeSpecId,
     breakdown,
     commissionRate,
+    vatRate,
     tariffVersion,
     quotedAt,
   } = result.estimate;
@@ -713,6 +750,12 @@ export async function prepareOrderWrite(
     breakdown.transportFare,
   );
 
+  // VAT on top of everything the client pays (transport incl. the tier,
+  // helpers, assembly). Stamped with its rate so the order's breakdown keeps
+  // reading "VAT 18%" even if the rate is retuned. NOT an input to the payout
+  // below: commission and driver payout are computed before VAT.
+  const charge = withVat(roundCurrency(breakdown.price + adjustment), vatRate);
+
   // The platform's cut and the driver's share — see `quotedOrderPayout` in
   // `src/lib/orders/payout.ts`: commission on round(transport + adjustment) at
   // the per-vehicle, per-trip-type rate; helpers passed through in full.
@@ -724,6 +767,7 @@ export async function prepareOrderWrite(
     transportFare: breakdown.transportFare,
     serviceLevelAdjustment: adjustment,
     helperFee: breakdown.helperFee,
+    assemblyFee: breakdown.assemblyFee,
     commissionRate,
   });
 
@@ -765,9 +809,13 @@ export async function prepareOrderWrite(
         distanceFare: breakdown.distanceFare,
         timeFare: breakdown.timeFare,
         helperFee: breakdown.helperFee,
+        assemblyFee: breakdown.assemblyFee,
+        assemblyPayout: payout.assemblyPayout,
         price: breakdown.price,
         serviceLevel,
         serviceLevelAdjustment: adjustment,
+        vatRate: charge.vatRate,
+        vatAmount: charge.vatAmount,
         commissionRate,
         driverPayout: payout.driverPayout,
         tripType: breakdown.tripType,

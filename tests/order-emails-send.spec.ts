@@ -61,6 +61,8 @@ function source(overrides: Partial<OrderEmailSource> = {}): OrderEmailSource {
     payment: { status: "PAID" },
     price: 100.1,
     serviceLevelAdjustment: 20.2,
+    vatAmount: 0,
+    vatRate: 0,
     overtimeFee: 15.05,
     helperOvertimeFee: 4.95,
     completedAt: new Date("2026-11-05T12:00:00Z"),
@@ -342,13 +344,37 @@ test.describe("buildOrderEmailData", () => {
       vehicleLabel: "Cargo van",
       helperCount: 2,
       items: [
-        { label: "Sofa", quantity: 1 },
-        { label: "Box", quantity: 12 },
+        { label: "Sofa", quantity: 1, assemblyService: null },
+        { label: "Box", quantity: 12, assemblyService: null },
       ],
+      assemblyFeeGel: 0,
       paymentMethod: "CARD",
       paid: true,
+      vatGel: 0,
+      vatRate: 0,
       totalGel: 120.3,
     });
+  });
+
+  test("ORDER_CONFIRMED adds the stamped VAT to the checkout total", () => {
+    const data = buildOrderEmailData({
+      ...common,
+      kind: "ORDER_CONFIRMED",
+      source: source({ vatRate: 0.18, vatAmount: 21.65 }),
+    });
+
+    expect(data).toMatchObject({
+      vatGel: 21.65,
+      vatRate: 0.18,
+      totalGel: 141.95,
+    });
+    expect(
+      confirmedTotalGel({
+        price: 100,
+        serviceLevelAdjustment: 20.3,
+        vatAmount: 21.65,
+      }),
+    ).toBe(141.95);
   });
 
   test("Pay later (CASH) is confirmed but not paid", () => {

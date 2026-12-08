@@ -9,9 +9,7 @@ import {
 } from "@/components/home/booking-form-primitives";
 import {
   HELPER_COUNT_OPTIONS,
-  HELPER_TIME_NOTE_VALUES,
   parseFloorInput,
-  type HelperTimeNoteValues,
   type LocationHelp,
 } from "@/components/home/booking-pricing";
 
@@ -48,7 +46,6 @@ export function HelperLocationsField({
   onChange,
   disabled = false,
   suggestion = null,
-  timeNote = HELPER_TIME_NOTE_VALUES,
   floorInContactInfo = false,
   onEditContactInfo,
 }: {
@@ -65,11 +62,6 @@ export function HelperLocationsField({
   onEditContactInfo?: (end: HelperEnd) => void;
   /** A "2 people recommended for…" hint, shown while no end has a helper. */
   suggestion?: string | null;
-  /**
-   * The helper-time rules the note quotes: the live ones from the latest
-   * quote (`helperTimeNoteValues`), the engine defaults until then.
-   */
-  timeNote?: HelperTimeNoteValues;
 }): React.ReactElement {
   const t = useTranslations("home.bookingForm");
   const anyHelpers = pickup.helpers > 0 || dropoff.helpers > 0;
@@ -103,11 +95,7 @@ export function HelperLocationsField({
       </div>
 
       <p className="text-xs leading-snug text-muted">
-        {t("helpersPerLocationHint", {
-          minutes: timeNote.includedMinutes,
-          fee: timeNote.fee,
-          increment: timeNote.incrementMinutes,
-        })}
+        {t("helpersPerLocationHint")}
       </p>
 
       {/* A suggestion, never a change: the selection stays where the client

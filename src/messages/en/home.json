@@ -174,7 +174,7 @@
     "yourVehicle": "Your vehicle",
     "helpersAtPickup": "At pickup",
     "helpersAtDropoff": "At drop-off",
-    "helpersPerLocationHint": "0 means the driver works alone. Helpers are priced per location by floor; an elevator (passenger or cargo) lowers the price. Up to {minutes} minutes of helper time per location is included.",
+    "helpersPerLocationHint": "0 means the driver works alone. Helpers are priced per location by floor; an elevator (passenger or cargo) lowers the price. There is no time limit and no extra charge for the helpers' time.",
     "floorLabel": "Floor",
     "floorHint": "0 = Ground floor",
     "cargoElevatorAvailable": "Cargo elevator",
@@ -186,11 +186,18 @@
     "helpersAtDropoffFee": "Helpers at drop-off ({count})",
     "intercityIncludesReturn": "Intercity · includes return trip allowance.",
     "tierAppliesToTransport": "The service level adjusts the transport charge only.",
-    "helperOvertimeNote": "Helper time over {minutes} minutes per location is charged after completion: {fee} GEL per helper for every {increment} minutes started.",
     "manualQuoteTitle": "This route needs a personal quote",
     "manualQuoteFallback": "This route is too long to price online. Please contact our support team for a quote.",
     "manualQuoteCall": "Call support: {phone}",
-    "priceUpdatedReviewAndBook": "The price has been updated. Please review the new total and press Book again."
+    "priceUpdatedReviewAndBook": "The price has been updated. Please review the new total and press Book again.",
+    "commercialKindLegend": "What kind of products?",
+    "assemblyTitle": "Furniture disassembly / assembly",
+    "assemblyHint": "Prices are per item and are paid to the driver in full. Disassembly is done at the pickup, assembly at the drop-off.",
+    "assemblyNone": "None",
+    "assemblyDisassembly": "Disassembly",
+    "assemblyAssembly": "Assembly",
+    "assemblyBoth": "Disassembly & reassembly",
+    "assemblyPerItem": "{price} / item"
   },
   "homeEntry": {
     "loading": "Loading…"
@@ -219,6 +226,10 @@
       "livingRoom": "Living room",
       "bedroom": "Bedroom",
       "kitchenAppliances": "Kitchen and appliances",
+      "commercialAutomotive": "Automotive products",
+      "commercialPharma": "Pharmaceutical products",
+      "commercialFoodBeverage": "Food and beverages",
+      "commercialOther": "Other commercial goods",
       "office": "Office",
       "boxesParcels": "Boxes and parcels",
       "outdoorSports": "Outdoor and sport",
@@ -297,7 +308,10 @@
     "units": {
       "m": "m",
       "kg": "kg"
-    }
+    },
+    "customRoomLegend": "Which room is it from? (optional)",
+    "customRoomNone": "Not specified",
+    "customRoomHint": "Furniture from the living room or the bedroom can be booked for disassembly and assembly in step 7."
   },
   "routePreviewMap": {
     "dropoffAddressNotSet": "Dropoff address not set",

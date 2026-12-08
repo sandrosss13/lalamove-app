@@ -8,8 +8,7 @@
  * (the booking form may preview a helper fee; admin may preview a tariff).
  *
  * The Prisma-reading half — loading the vehicle's `PricingRule`, the
- * `PricingConfig` singleton, the `HelperFloorBand` rows and the
- * `RouteAllowance` for a city pair, geocoding and routing — is
+ * `PricingConfig` singleton and the `RouteAllowance` for a city pair, geocoding and routing — is
  * `estimateDelivery` in `src/lib/pricing.ts`, which feeds what it read into
  * `computeQuote` below. The commission/payout split is
  * `quotedOrderPayout` in `src/lib/orders/payout.ts`.
@@ -27,22 +26,34 @@
  *               (no time charge, no minimum)
  * return        RouteAllowance for the unordered city pair, else the config
  *               default (0.35); 0 for a CITY trip.
- * helpers       per location: helpers * floorRate(floor) * (1 - elevatorDiscount
- *               if a cargo or passenger elevator is available); helperFee = pickup + dropoff
- * floor bands   0-3 -> 15, 4-6 -> 25, 7-9 -> 35, 10+ -> 50 (HelperFloorBand)
- * price         transport + helperFee  (the quoted total BEFORE the tier)
- * tier          serviceLevelAdjustment = tier% * transport (helpers excluded)
+ * helpers       per location: helpers * max(0, floor) * helperRatePerFloor
+ *               (10) * (1 - elevatorDiscount if a cargo or passenger elevator
+ *               is available); ground floor = 0; helperFee = pickup + dropoff
+ * assembly      per furniture line: unit price (disassembly, assembly, or
+ *               both at (dis + asm) * (1 - reassemblyDiscount)) * quantity;
+ *               assemblyFee = sum (src/lib/orders/assembly.ts)
+ * price         transport + helperFee + assemblyFee  (quoted total BEFORE the tier)
+ * tier          serviceLevelAdjustment = tier% * transport (helpers and
+ *               assembly excluded)
+ * subtotal      price + serviceLevelAdjustment  (what the client pays BEFORE VAT)
+ * VAT           vatAmount = round(subtotal * vatRate (0.18)); added ON TOP —
+ *               the client is charged subtotal + vatAmount. VAT is ZOMO's
+ *               (remitted to the state), never commissioned, never paid out.
  * commission    round(transport + adj) * commissionRate(vehicle, tripType)
- * driverPayout  (transport + adj - commission) + helperFee
- * helper OT     per location, at completion: helpers * ceil(max(0, actualMin -
- *               60) / 30) * 10, never elevator-discounted, 100% to the driver
- * manual quote  distanceKm > manualQuoteThresholdKm (600) -> no automatic price;
+ *               (before VAT — VAT does not move commission or payout)
+ * driverPayout  (transport + adj - commission) + helperFee + assemblyFee
+ * manual quote  distanceKm > manualQuoteThresholdKm (1200) -> no automatic price;
  *               a straight-line fallback distance is first scaled by
  *               ROAD_DETOUR_FACTOR (1.3) for this check
  * ```
  */
 
 import type { GeorgianCity, ServiceLevel, TripType } from "@prisma/client";
+
+import {
+  DEFAULT_ASSEMBLY_CONFIG,
+  type AssemblyConfig,
+} from "@/lib/orders/assembly";
 
 /** Round a currency amount to whole tetri — the same arithmetic as every other copy. */
 export function roundCurrency(value: number): number {
@@ -64,11 +75,15 @@ export type PricingConfigValues = {
   quoteValidityMinutes: number;
   tariffVersion: number;
   maxHelpers: number;
-  helperIncludedMinutes: number;
-  helperOvertimeIncrementMinutes: number;
-  helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
-};
+  /** GEL per floor, per helper, at each location (ground floor = 0). */
+  helperRatePerFloor: number;
+  /**
+   * VAT charged on top of everything the client pays (0..1; 0.18 = 18%).
+   * Stamped on each order with the resulting `vatAmount`.
+   */
+  vatRate: number;
+} & AssemblyConfig;
 
 /**
  * The defaults the migration seeds. Used when the `PricingConfig` row is
@@ -77,31 +92,16 @@ export type PricingConfigValues = {
 export const DEFAULT_PRICING_CONFIG: Readonly<PricingConfigValues> =
   Object.freeze({
     intercityThresholdKm: 40,
-    manualQuoteThresholdKm: 600,
+    manualQuoteThresholdKm: 1200,
     defaultReturnAllowance: 0.35,
     quoteValidityMinutes: 20,
     tariffVersion: 1,
     maxHelpers: 4,
-    helperIncludedMinutes: 60,
-    helperOvertimeIncrementMinutes: 30,
-    helperOvertimeFeePerIncrement: 10,
     elevatorDiscount: 0.3,
+    helperRatePerFloor: 10,
+    vatRate: 0.18,
+    ...DEFAULT_ASSEMBLY_CONFIG,
   });
-
-/**
- * One `HelperFloorBand`: the rate per helper from `minFloor` up to the next
- * band's `minFloor - 1` (the highest band is open-ended).
- */
-export type HelperFloorBandValues = { minFloor: number; ratePerHelper: number };
-
-/** The sheet's four bands — what the migration seeds. */
-export const DEFAULT_HELPER_FLOOR_BANDS: readonly HelperFloorBandValues[] =
-  Object.freeze([
-    { minFloor: 0, ratePerHelper: 15 },
-    { minFloor: 4, ratePerHelper: 25 },
-    { minFloor: 7, ratePerHelper: 35 },
-    { minFloor: 10, ratePerHelper: 50 },
-  ]);
 
 /** One `RouteAllowance` row: an unordered city pair, stored with cityA < cityB. */
 export type RouteAllowanceValues = {
@@ -352,117 +352,23 @@ export function commissionRateFor(
 /* ------------------------------------------------------------------------- */
 
 /**
- * The per-helper rate for a floor: the band with the greatest `minFloor` not
- * above `floor`. Bands need not be sorted. A floor below every band (only
- * possible if admin deleted the 0 band) uses the lowest band.
- */
-export function helperFloorRate(
-  floor: number,
-  bands: readonly HelperFloorBandValues[] = DEFAULT_HELPER_FLOOR_BANDS,
-): number {
-  const effective = bands.length > 0 ? bands : DEFAULT_HELPER_FLOOR_BANDS;
-  const sorted = [...effective].sort((a, b) => a.minFloor - b.minFloor);
-  let rate = sorted[0]?.ratePerHelper ?? 0;
-  for (const band of sorted) {
-    if (band.minFloor <= floor) {
-      rate = band.ratePerHelper;
-    }
-  }
-  return rate;
-}
-
-/**
- * The quoted (standard, first `helperIncludedMinutes`) helper charge at one
- * location: helpers * floorRate * (1 - elevatorDiscount when a cargo or a
- * passenger elevator is available).
+ * The helper charge at one location: helpers * floor * ratePerFloor *
+ * (1 - elevatorDiscount when a cargo or a passenger elevator is available). The ground floor (0) costs
+ * nothing; a negative floor is treated as the ground floor.
  */
 export function helperStandardFee(
   location: LocationHelp,
-  bands: readonly HelperFloorBandValues[] = DEFAULT_HELPER_FLOOR_BANDS,
+  ratePerFloor: number = DEFAULT_PRICING_CONFIG.helperRatePerFloor,
   elevatorDiscount: number = DEFAULT_PRICING_CONFIG.elevatorDiscount,
 ): number {
-  if (location.helpers <= 0) {
+  const floor = Math.max(0, location.floor);
+  if (location.helpers <= 0 || floor === 0) {
     return 0;
   }
   const discount =
     location.cargoElevator || location.passengerElevator ? elevatorDiscount : 0;
   return roundCurrency(
-    location.helpers * helperFloorRate(location.floor, bands) * (1 - discount),
-  );
-}
-
-/** The helper-overtime rules, a subset of `PricingConfigValues`. */
-export type HelperOvertimeRules = Pick<
-  PricingConfigValues,
-  | "helperIncludedMinutes"
-  | "helperOvertimeIncrementMinutes"
-  | "helperOvertimeFeePerIncrement"
->;
-
-/**
- * How many overtime increments `actualMinutes` at one location costs: every
- * STARTED increment beyond the included minutes counts (61 min -> 1, 90 -> 1,
- * 91 -> 2 at 60 included / 30 per increment).
- */
-export function helperOvertimeIncrements(
-  actualMinutes: number,
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  const over = Math.max(0, actualMinutes - rules.helperIncludedMinutes);
-  return Math.ceil(over / rules.helperOvertimeIncrementMinutes);
-}
-
-/**
- * Helper overtime at ONE location, charged at completion:
- * helpers * ceil(max(0, actualMin - 60) / 30) * 10. Never elevator-discounted.
- * Passed through 100% to the driver (folded into `Order.overtimeDriverPayout`,
- * see `overtimeDriverPayoutFor` in `src/lib/orders/payout.ts`).
- *
- * For the completion route: call it once for pickup and once for dropoff with
- * the order's stored `pickupHelpers`/`dropoffHelpers` and the reported
- * minutes, sum into `Order.helperOvertimeFee`.
- */
-export function helperOvertimeFeeFor(
-  { helpers, actualMinutes }: { helpers: number; actualMinutes: number },
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  if (helpers <= 0) {
-    return 0;
-  }
-  return roundCurrency(
-    helpers *
-      helperOvertimeIncrements(actualMinutes, rules) *
-      rules.helperOvertimeFeePerIncrement,
-  );
-}
-
-/**
- * Both locations' helper overtime, summed — `Order.helperOvertimeFee`. A null
- * minute count (not reported) is no overtime.
- */
-export function orderHelperOvertimeFee(
-  {
-    pickupHelpers,
-    pickupMinutes,
-    dropoffHelpers,
-    dropoffMinutes,
-  }: {
-    pickupHelpers: number;
-    pickupMinutes: number | null;
-    dropoffHelpers: number;
-    dropoffMinutes: number | null;
-  },
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  return roundCurrency(
-    helperOvertimeFeeFor(
-      { helpers: pickupHelpers, actualMinutes: pickupMinutes ?? 0 },
-      rules,
-    ) +
-      helperOvertimeFeeFor(
-        { helpers: dropoffHelpers, actualMinutes: dropoffMinutes ?? 0 },
-        rules,
-      ),
+    location.helpers * floor * ratePerFloor * (1 - discount),
   );
 }
 
@@ -512,17 +418,104 @@ export function serviceLevelAdjustment(
 }
 
 /**
- * What the client pays at `level` for a quote: transport + its tier
- * adjustment + helpers. The figure `POST /api/orders/[id]/pay` bills
- * (`price + serviceLevelAdjustment`).
+ * The client's SUBTOTAL at `level` for a quote — BEFORE VAT: transport + its
+ * tier adjustment + helpers + furniture assembly (= the order's
+ * `price + serviceLevelAdjustment`). Add VAT with `clientChargeForServiceLevel`
+ * (or `withVat`) for what the client is actually charged.
  */
 export function clientTotalForServiceLevel(
   level: ServiceLevel,
-  { transportFare, helperFee }: { transportFare: number; helperFee: number },
+  {
+    transportFare,
+    helperFee,
+    assemblyFee = 0,
+  }: { transportFare: number; helperFee: number; assemblyFee?: number },
 ): number {
   return roundCurrency(
-    transportFare + serviceLevelAdjustment(level, transportFare) + helperFee,
+    transportFare +
+      serviceLevelAdjustment(level, transportFare) +
+      helperFee +
+      assemblyFee,
   );
+}
+
+/* ------------------------------------------------------------------------- */
+/* VAT                                                                       */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * The VAT on a client subtotal, rounded to tetri. VAT is added ON TOP of
+ * everything the client pays (transport incl. the tier, helpers, assembly) and
+ * belongs to ZOMO: it is never commissioned and never part of a driver payout.
+ * A non-positive or non-finite rate is no VAT.
+ */
+export function vatAmountFor(subtotal: number, vatRate: number): number {
+  if (!Number.isFinite(vatRate) || vatRate <= 0) {
+    return 0;
+  }
+  return roundCurrency(subtotal * vatRate);
+}
+
+/** A VAT rate as the percent a "VAT 18%" line prints (0.18 -> 18). */
+export function vatPercent(vatRate: number): number {
+  return Math.round(vatRate * 1000) / 10;
+}
+
+/** What a client is charged, split into the pre-VAT subtotal and the VAT. */
+export type ClientCharge = {
+  /** Everything before VAT: `price + serviceLevelAdjustment`. */
+  subtotal: number;
+  vatRate: number;
+  /** `round(subtotal * vatRate)`. */
+  vatAmount: number;
+  /** `subtotal + vatAmount` — the figure checkout bills. */
+  total: number;
+};
+
+/** A pre-VAT subtotal with VAT added on top. */
+export function withVat(subtotal: number, vatRate: number): ClientCharge {
+  const cleanSubtotal = roundCurrency(subtotal);
+  const vatAmount = vatAmountFor(cleanSubtotal, vatRate);
+  return {
+    subtotal: cleanSubtotal,
+    vatRate: vatAmount > 0 ? vatRate : 0,
+    vatAmount,
+    total: roundCurrency(cleanSubtotal + vatAmount),
+  };
+}
+
+/** What the client is charged at `level`: the tier subtotal plus VAT. */
+export function clientChargeForServiceLevel(
+  level: ServiceLevel,
+  figures: { transportFare: number; helperFee: number; assemblyFee?: number },
+  vatRate: number,
+): ClientCharge {
+  return withVat(clientTotalForServiceLevel(level, figures), vatRate);
+}
+
+/**
+ * The client's pre-VAT subtotal for a stored order:
+ * `price + serviceLevelAdjustment`.
+ */
+export function orderSubtotal(order: {
+  price: number;
+  serviceLevelAdjustment: number;
+}): number {
+  return roundCurrency(order.price + order.serviceLevelAdjustment);
+}
+
+/**
+ * THE figure a stored order charges its client: the pre-VAT subtotal plus the
+ * VAT stamped at booking (`Order.vatAmount`; 0 on orders booked before VAT,
+ * so those total exactly as before). `POST /api/orders/[id]/pay` bills this;
+ * every client-facing "total" reads it.
+ */
+export function orderChargeTotal(order: {
+  price: number;
+  serviceLevelAdjustment: number;
+  vatAmount?: number | null;
+}): number {
+  return roundCurrency(orderSubtotal(order) + (order.vatAmount ?? 0));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -541,7 +534,12 @@ export type PriceBreakdown = TransportBreakdown & {
   dropoffHelperFee: number;
   /** pickupHelperFee + dropoffHelperFee — the pass-through helper charge. */
   helperFee: number;
-  /** transportFare + helperFee — the quoted total before the tier. */
+  /**
+   * Furniture disassembly / assembly on the listed items — a pass-through
+   * like `helperFee` (never tiered, never commissioned). 0 when none.
+   */
+  assemblyFee: number;
+  /** transportFare + helperFee + assemblyFee — the quoted total before the tier. */
   price: number;
 };
 
@@ -553,6 +551,11 @@ export type QuoteComputationInput = {
   dropoffCity: GeorgianCity | null;
   pickupHelp: LocationHelp;
   dropoffHelp: LocationHelp;
+  /**
+   * The furniture assembly charge, already priced from server-side data
+   * (`priceAssemblyLines`). Omitted = 0.
+   */
+  assemblyFee?: number;
 };
 
 /**
@@ -565,12 +568,10 @@ export function computeQuote(
   {
     rates,
     config = DEFAULT_PRICING_CONFIG,
-    bands = DEFAULT_HELPER_FLOOR_BANDS,
     routes = [],
   }: {
     rates: VehicleRates;
     config?: PricingConfigValues;
-    bands?: readonly HelperFloorBandValues[];
     routes?: readonly RouteAllowanceValues[];
   },
 ): PriceBreakdown {
@@ -591,15 +592,16 @@ export function computeQuote(
   );
   const pickupHelperFee = helperStandardFee(
     input.pickupHelp,
-    bands,
+    config.helperRatePerFloor,
     config.elevatorDiscount,
   );
   const dropoffHelperFee = helperStandardFee(
     input.dropoffHelp,
-    bands,
+    config.helperRatePerFloor,
     config.elevatorDiscount,
   );
   const helperFee = roundCurrency(pickupHelperFee + dropoffHelperFee);
+  const assemblyFee = roundCurrency(Math.max(0, input.assemblyFee ?? 0));
 
   return {
     tripType,
@@ -608,7 +610,8 @@ export function computeQuote(
     pickupHelperFee,
     dropoffHelperFee,
     helperFee,
-    price: roundCurrency(transport.transportFare + helperFee),
+    assemblyFee,
+    price: roundCurrency(transport.transportFare + helperFee + assemblyFee),
   };
 }
 

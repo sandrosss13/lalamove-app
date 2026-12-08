@@ -1,12 +1,13 @@
 /**
  * Seeds the data a database needs before the app is usable: the vehicle
  * taxonomy (`VehicleTypeSpec`) with its pricing rules, the pricing model v1
- * tariff (`PricingConfig`, `HelperFloorBand`, `RouteAllowance`), and the
+ * tariff (`PricingConfig`, `RouteAllowance`), and the
  * payment methods the platform accepts (`PaymentMethodConfig`).
  *
- * The v1 pricing figures (`city*`, `intercity*`, commission rates, bands,
- * corridors) match `prisma/migrations/20261016120000_pricing_model_v1` exactly
- * (the rate table approved for pricing model v1); keep the two in step. The
+ * The v1 pricing figures (`city*`, `intercity*`, commission rates) match the
+ * owner's pricing sheet v1.3 as written by
+ * `prisma/migrations/20261210120000_pricing_v1_3_vat` (corridors:
+ * `20261016120000_pricing_model_v1`); keep them in step. The
  * legacy `baseFare`/`pricePerKm`/`pricePerMinute`/`minimumFare` keep their
  * pre-v1 values: the code on main still prices with them.
  *
@@ -34,7 +35,7 @@ const prisma = new PrismaClient();
 /**
  * LEGACY: the pre-v1 flat per-helper fee. `PricingRule.helperFee` is NOT NULL
  * and kept (migrations are additive), but the v1 engine ignores it — helpers
- * are priced per location from `HELPER_FLOOR_BAND_SEEDS` below.
+ * are priced per location at `HELPER_RATE_PER_FLOOR` below.
  */
 const HELPER_FEE_PER_HELPER = 40;
 
@@ -103,14 +104,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 15,
-      cityPricePerKm: 0.9,
+      cityBaseFare: 60,
+      cityPricePerKm: 1.7,
       cityPricePerMinute: 0.2,
-      cityMinimumFare: 25,
-      intercityBaseFare: 15,
-      intercityPricePerKm: 1.1,
-      cityCommissionRate: 0.15,
-      intercityCommissionRate: 0.12,
+      cityMinimumFare: 60,
+      intercityBaseFare: 40,
+      intercityPricePerKm: 1.65,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 15,
       overtimeRatePerMinute: 0.3,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -134,14 +135,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 12,
-      cityPricePerKm: 0.8,
-      cityPricePerMinute: 0.18,
-      cityMinimumFare: 20,
-      intercityBaseFare: 12,
-      intercityPricePerKm: 1.0,
-      cityCommissionRate: 0.15,
-      intercityCommissionRate: 0.12,
+      cityBaseFare: 60,
+      cityPricePerKm: 1.7,
+      cityPricePerMinute: 0.2,
+      cityMinimumFare: 60,
+      intercityBaseFare: 40,
+      intercityPricePerKm: 1.65,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 15,
       overtimeRatePerMinute: 0.25,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -157,7 +158,7 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     code: "CARGO_VAN",
     label: "Cargo Van",
     category: VehicleCategory.MEDIUM_DUTY,
-    maxPayloadKg: 1000,
+    maxPayloadKg: 1100,
     cargoLengthM: 2.5,
     cargoWidthM: 1.6,
     cargoHeightM: 1.6,
@@ -165,14 +166,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 20,
-      cityPricePerKm: 1.2,
+      cityBaseFare: 80,
+      cityPricePerKm: 2.61,
       cityPricePerMinute: 0.25,
-      cityMinimumFare: 35,
-      intercityBaseFare: 20,
-      intercityPricePerKm: 1.4,
-      cityCommissionRate: 0.15,
-      intercityCommissionRate: 0.12,
+      cityMinimumFare: 80,
+      intercityBaseFare: 60,
+      intercityPricePerKm: 2.45,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 20,
       overtimeRatePerMinute: 0.35,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -196,14 +197,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 30,
-      cityPricePerKm: 1.6,
-      cityPricePerMinute: 0.3,
-      cityMinimumFare: 50,
-      intercityBaseFare: 30,
-      intercityPricePerKm: 1.8,
-      cityCommissionRate: 0.15,
-      intercityCommissionRate: 0.12,
+      cityBaseFare: 80,
+      cityPricePerKm: 2.61,
+      cityPricePerMinute: 0.25,
+      cityMinimumFare: 80,
+      intercityBaseFare: 60,
+      intercityPricePerKm: 2.45,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 20,
       overtimeRatePerMinute: 0.4,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -227,14 +228,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.REFRIGERATED, ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 35,
-      cityPricePerKm: 1.9,
-      cityPricePerMinute: 0.35,
-      cityMinimumFare: 60,
-      intercityBaseFare: 35,
-      intercityPricePerKm: 2.2,
-      cityCommissionRate: 0.15,
-      intercityCommissionRate: 0.12,
+      cityBaseFare: 100,
+      cityPricePerKm: 2.61,
+      cityPricePerMinute: 0.3,
+      cityMinimumFare: 100,
+      intercityBaseFare: 80,
+      intercityPricePerKm: 2.7,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 20,
       overtimeRatePerMinute: 0.4,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -250,7 +251,7 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     code: "BOX_TRUCK",
     label: "Box Truck",
     category: VehicleCategory.HEAVY_DUTY,
-    maxPayloadKg: 3500,
+    maxPayloadKg: 4000,
     cargoLengthM: 4.5,
     cargoWidthM: 2.1,
     cargoHeightM: 2.2,
@@ -258,14 +259,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 45,
-      cityPricePerKm: 2.2,
+      cityBaseFare: 150,
+      cityPricePerKm: 4.25,
       cityPricePerMinute: 0.4,
-      cityMinimumFare: 70,
-      intercityBaseFare: 45,
-      intercityPricePerKm: 2.5,
-      cityCommissionRate: 0.12,
-      intercityCommissionRate: 0.1,
+      cityMinimumFare: 150,
+      intercityBaseFare: 100,
+      intercityPricePerKm: 4.15,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 25,
       overtimeRatePerMinute: 0.6,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -281,7 +282,7 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     code: "FLATBED_TRUCK",
     label: "Flatbed Truck",
     category: VehicleCategory.HEAVY_DUTY,
-    maxPayloadKg: 5000,
+    maxPayloadKg: 4500,
     cargoLengthM: 5.0,
     cargoWidthM: 2.3,
     // Open bed, no cargo box — see the `cargoHeightM` note above.
@@ -290,14 +291,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.OPEN_CHASSIS],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 50,
-      cityPricePerKm: 2.5,
-      cityPricePerMinute: 0.45,
-      cityMinimumFare: 80,
-      intercityBaseFare: 50,
-      intercityPricePerKm: 2.8,
-      cityCommissionRate: 0.12,
-      intercityCommissionRate: 0.1,
+      cityBaseFare: 250,
+      cityPricePerKm: 5.2,
+      cityPricePerMinute: 0.35,
+      cityMinimumFare: 250,
+      intercityBaseFare: 150,
+      intercityPricePerKm: 5,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 25,
       overtimeRatePerMinute: 0.65,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -321,14 +322,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX, ChassisType.OPEN_CHASSIS],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 55,
-      cityPricePerKm: 2.7,
-      cityPricePerMinute: 0.48,
-      cityMinimumFare: 85,
-      intercityBaseFare: 55,
-      intercityPricePerKm: 3.0,
-      cityCommissionRate: 0.12,
-      intercityCommissionRate: 0.1,
+      cityBaseFare: 250,
+      cityPricePerKm: 5.2,
+      cityPricePerMinute: 0.35,
+      cityMinimumFare: 250,
+      intercityBaseFare: 150,
+      intercityPricePerKm: 5,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 25,
       overtimeRatePerMinute: 0.7,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -344,7 +345,7 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     code: "REFRIGERATED_TRUCK",
     label: "Refrigerated Truck",
     category: VehicleCategory.HEAVY_DUTY,
-    maxPayloadKg: 4000,
+    maxPayloadKg: 3000,
     cargoLengthM: 4.8,
     cargoWidthM: 2.2,
     cargoHeightM: 2.2,
@@ -352,14 +353,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.REFRIGERATED, ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 55,
-      cityPricePerKm: 2.8,
-      cityPricePerMinute: 0.5,
-      cityMinimumFare: 90,
-      intercityBaseFare: 55,
-      intercityPricePerKm: 3.2,
-      cityCommissionRate: 0.12,
-      intercityCommissionRate: 0.1,
+      cityBaseFare: 170,
+      cityPricePerKm: 5,
+      cityPricePerMinute: 0.45,
+      cityMinimumFare: 170,
+      intercityBaseFare: 120,
+      intercityPricePerKm: 4.9,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 25,
       overtimeRatePerMinute: 0.68,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -383,14 +384,14 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
     bodyTypes: [ChassisType.DRY_BOX],
     pricing: {
       // City rates (pricing model v1).
-      cityBaseFare: 70,
-      cityPricePerKm: 3.2,
-      cityPricePerMinute: 0.55,
-      cityMinimumFare: 110,
-      intercityBaseFare: 70,
-      intercityPricePerKm: 3.6,
-      cityCommissionRate: 0.12,
-      intercityCommissionRate: 0.1,
+      cityBaseFare: 250,
+      cityPricePerKm: 5.2,
+      cityPricePerMinute: 0.35,
+      cityMinimumFare: 250,
+      intercityBaseFare: 150,
+      intercityPricePerKm: 5,
+      cityCommissionRate: 0.18,
+      intercityCommissionRate: 0.13,
       freeLoadingMinutes: 30,
       overtimeRatePerMinute: 0.9,
       helperFee: HELPER_FEE_PER_HELPER,
@@ -462,16 +463,18 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
 ];
 
 /**
- * Pricing model v1: the per-helper, per-location rate by floor band (a band
- * runs from its `minFloor` to the next band's `minFloor - 1`). Same rows as the
- * migration.
+ * Helper pricing: GEL per floor, per helper, at each location (a stop's helper
+ * fee is helpers x floor x this; the ground floor is free). Matches the column
+ * default as of `prisma/migrations/20261210120000_pricing_v1_3_vat`. The
+ * legacy `HelperFloorBand` table is no longer seeded or read.
  */
-const HELPER_FLOOR_BAND_SEEDS = [
-  { minFloor: 0, ratePerHelper: 15 },
-  { minFloor: 4, ratePerHelper: 25 },
-  { minFloor: 7, ratePerHelper: 35 },
-  { minFloor: 10, ratePerHelper: 50 },
-] as const;
+const HELPER_RATE_PER_FLOOR = 10;
+
+/** Pricing sheet v1.3: no automatic quote above this many km. */
+const MANUAL_QUOTE_THRESHOLD_KM = 1200;
+
+/** VAT added on top of everything the client pays. */
+const VAT_RATE = 0.18;
 
 /** Major corridors: a return load is easy to find. */
 const MAJOR_CORRIDOR_ALLOWANCE = 0.15;
@@ -581,23 +584,20 @@ async function main(): Promise<void> {
   // Pricing model v1 tariff. The config singleton is created at its column
   // defaults; its knobs are admin-owned and never overwritten by a re-run.
   // But a re-run has just re-written every vehicle's rates above (and
-  // re-asserts the bands and corridors below), so it is a tariff edit like
+  // re-asserts the corridors below), so it is a tariff edit like
   // any admin save: `tariffVersion` moves forward, and a client holding a
   // quote from before the re-seed gets the 409 `tariff_changed` re-quote
   // instead of being booked at figures it was never shown.
   await prisma.pricingConfig.upsert({
     where: { id: 1 },
-    create: { id: 1 },
+    create: {
+      id: 1,
+      helperRatePerFloor: HELPER_RATE_PER_FLOOR,
+      manualQuoteThresholdKm: MANUAL_QUOTE_THRESHOLD_KM,
+      vatRate: VAT_RATE,
+    },
     update: { tariffVersion: { increment: 1 } },
   });
-
-  for (const band of HELPER_FLOOR_BAND_SEEDS) {
-    await prisma.helperFloorBand.upsert({
-      where: { minFloor: band.minFloor },
-      create: band,
-      update: { ratePerHelper: band.ratePerHelper },
-    });
-  }
 
   for (const [first, second, allowance] of ROUTE_ALLOWANCE_SEEDS) {
     // Stored normalised: cityA < cityB by enum name (the migration's CHECK).

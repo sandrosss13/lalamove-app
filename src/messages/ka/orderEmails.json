@@ -49,7 +49,15 @@
     "paymentPaid": "{method} · გადახდილია",
     "overtime": "ზედმეტი დრო",
     "total": "ჯამი",
-    "plate": "სახელმწიფო ნომერი"
+    "plate": "სახელმწიფო ნომერი",
+    "assembly": "ავეჯის დაშლა / აწყობა",
+    "assemblyKind": {
+      "DISASSEMBLY": "დაშლა",
+      "ASSEMBLY": "აწყობა",
+      "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
+    },
+    "vat": "დღგ {rate}%",
+    "totalInclVat": "ჯამი დღგ-ს ჩათვლით"
   },
   "confirmed": {
     "heading": "თქვენი შეკვეთა დაჯავშნილია",
