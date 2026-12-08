@@ -47,7 +47,7 @@ export default async function DriversRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell pageKey="drivers" nav={context.nav} footer={context.footer} copy={copy}>
         <DriversPageBody copy={copy} />
       </SitePageShell>
     </>

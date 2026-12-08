@@ -49,7 +49,7 @@ export default async function VehiclesRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell pageKey="vehicles" nav={context.nav} footer={context.footer} copy={copy}>
         <VehiclesCatalogue
           locale={locale}
           vehicleTypes={vehicleTypes}

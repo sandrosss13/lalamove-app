@@ -86,7 +86,7 @@ export default async function CoverageRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell pageKey="coverage" nav={context.nav} footer={context.footer} copy={copy}>
         <LandingTopCities content={content} />
         <section
           className={cn(HOME_CONTAINER, "pt-[clamp(40px,5vw,72px)]")}

@@ -44,7 +44,7 @@ export default async function HowItWorksRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell pageKey="how_it_works" nav={context.nav} footer={context.footer} copy={copy}>
         <LandingStepsPanel content={content} />
       </SitePageShell>
     </>

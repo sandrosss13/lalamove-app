@@ -16,6 +16,7 @@ import {
   bodyParagraphs,
   hasCta,
   type ResolvedSitePageCopy,
+  type SitePageKey,
 } from "@/lib/site-pages";
 import { cn } from "@/lib/utils";
 
@@ -35,17 +36,37 @@ export const SITE_PAGE_CTA =
  * footer (`#price-a-load`) into a link to that section of the homepage, since
  * this page has no such section.
  */
+export type SitePageShellProps = {
+  /** Which page this is: drives the breadcrumb and the active header link. */
+  pageKey: SitePageKey;
+  nav: NavContent;
+  footer: FooterContent;
+  copy: ResolvedSitePageCopy;
+  children: ReactNode;
+  /** Buttons under the hero intro. */
+  heroActions?: ReactNode;
+  /** Right-hand column of the hero (stacks below the text on narrow screens). */
+  heroAside?: ReactNode;
+  /** Centre the hero text (FAQ). Default "start". */
+  heroAlign?: "start" | "center";
+  /**
+   * Extra bottom padding on the hero so the first body section can pull up
+   * over it with `-mt-12` (How it works step cards).
+   */
+  overlapNext?: boolean;
+  /**
+   * The orange closing band. Its button is the page copy's CTA
+   * (`copy.ctaLabel` / `copy.ctaHref`); with no CTA the band is left out.
+   */
+  ctaBand?: { title: string; text?: string } | null;
+};
+
 export function SitePageShell({
   nav,
   footer,
   copy,
   children,
-}: {
-  nav: NavContent;
-  footer: FooterContent;
-  copy: ResolvedSitePageCopy;
-  children: ReactNode;
-}) {
+}: SitePageShellProps) {
   const paragraphs = bodyParagraphs(copy.body);
   const showCta = hasCta(copy.ctaLabel, copy.ctaHref);
 

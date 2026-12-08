@@ -44,7 +44,7 @@ export default async function FaqRoute({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <SitePageShell nav={context.nav} footer={context.footer} copy={copy}>
+      <SitePageShell pageKey="faq" nav={context.nav} footer={context.footer} copy={copy}>
         <LandingFaqAccordion
           content={{
             ...faq,
