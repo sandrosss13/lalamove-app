@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import {
+  HOME_ACCENT_LINK,
   HOME_CARD,
   HOME_CONTAINER,
   HOME_SECTION_HEADING,
@@ -57,8 +58,11 @@ const CATEGORIES: {
  */
 export function LandingVehicleCatalog({
   content,
+  seeMore,
 }: {
   content: VehicleTypesContent;
+  /** Link to this section's full page; the homepage passes it, the page itself does not. */
+  seeMore?: { label: string; href: string };
 }) {
   const t = useTranslations("landing.landingVehicleCatalog");
   const tDuty = useTranslations("admin.adminContentVehiclePhotos");
@@ -182,6 +186,14 @@ export function LandingVehicleCatalog({
               </li>
             ))}
       </ul>
+      {seeMore ? (
+        <LandingLink
+          href={seeMore.href}
+          className={cn(HOME_ACCENT_LINK, "mt-6 inline-block")}
+        >
+          {seeMore.label} →
+        </LandingLink>
+      ) : null}
     </section>
   );
 }

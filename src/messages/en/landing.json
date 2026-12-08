@@ -37,13 +37,10 @@
   "landingVehicleTypes": {
     "couldNotLoadTheVehicleTypes": "Could not load the vehicle types. Please refresh and try again."
   },
+  "sitePageLinks": {
+    "seeMore": "Learn more"
+  },
   "vehiclesPage": {
-    "meta": {
-      "title": "Vehicles and specifications",
-      "description": "Every zomo vehicle class side by side: maximum payload, cargo space, volume, body type, cooling and loading access, from cargo vans to heavy trucks across Georgia."
-    },
-    "heading": "Our vehicles",
-    "intro": "From a cargo van for a few boxes to a heavy truck for full loads. Compare payload, cargo space, body and cooling, then book the vehicle your load actually needs.",
     "jumpTo": "Jump to a duty class",
     "categories": {
       "MEDIUM_DUTY": "Medium duty",

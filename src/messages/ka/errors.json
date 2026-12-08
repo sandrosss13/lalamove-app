@@ -58,6 +58,11 @@
   "adminContentPages": {
     "pageNotFound": "გვერდი ვერ მოიძებნა."
   },
+  "adminContentSitePages": {
+    "notString": "{field} უნდა იყოს ტექსტი.",
+    "listInvalid": "{field} უნდა იყოს მაქსიმუმ {max} სრული ჩანაწერის სია, ან null ნაგულისხმევისთვის.",
+    "unknownPage": "საიტის ასეთი გვერდი არ არსებობს."
+  },
   "adminContentTranslations": {
     "namespaceIsRequiredAndMustBe": "namespace სავალდებულოა და არ უნდა იყოს ცარიელი ტექსტი.",
     "translationEntryNotFound": "თარგმანის ჩანაწერი ვერ მოიძებნა.",

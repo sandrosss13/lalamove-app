@@ -28,6 +28,7 @@ import orderTracking from "./orderTracking.json";
 import orders from "./orders.json";
 import savedAddresses from "./savedAddresses.json";
 import serviceLanding from "./serviceLanding.json";
+import sitePages from "./sitePages.json";
 import wallet from "./wallet.json";
 
 const messages = {
@@ -52,6 +53,7 @@ const messages = {
   orders,
   savedAddresses,
   serviceLanding,
+  sitePages,
   wallet,
 };
 

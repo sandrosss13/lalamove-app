@@ -21,6 +21,7 @@ export function TextField({
   wide = false,
   type = "text",
   disabled,
+  placeholder,
   onChange,
 }: {
   id: string;
@@ -30,6 +31,8 @@ export function TextField({
   wide?: boolean;
   type?: "text" | "number" | "url";
   disabled?: boolean;
+  /** Shown while empty — e.g. the default an empty field falls back to. */
+  placeholder?: string;
   onChange: (next: string) => void;
 }) {
   return (
@@ -41,6 +44,7 @@ export function TextField({
         id={id}
         type={type}
         value={value}
+        placeholder={placeholder}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -57,6 +61,7 @@ export function TextAreaField({
   rows = 3,
   hint,
   disabled,
+  placeholder,
   onChange,
 }: {
   id: string;
@@ -65,6 +70,8 @@ export function TextAreaField({
   rows?: number;
   hint?: string;
   disabled?: boolean;
+  /** Shown while empty — e.g. the default an empty field falls back to. */
+  placeholder?: string;
   onChange: (next: string) => void;
 }) {
   return (
@@ -74,6 +81,7 @@ export function TextAreaField({
         id={id}
         rows={rows}
         value={value}
+        placeholder={placeholder}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />

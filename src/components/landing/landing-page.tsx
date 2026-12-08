@@ -1,4 +1,4 @@
-import { useMessages } from "next-intl";
+import { useMessages, useTranslations } from "next-intl";
 
 import { LandingAppBand } from "@/components/landing/landing-app-band";
 import { LandingBento } from "@/components/landing/landing-bento";
@@ -28,6 +28,7 @@ import {
   type HomePageSectionContentByType,
   type HomePageSectionWithId,
 } from "@/lib/admin/home-page-content";
+import { SITE_PAGE_PATHS, type SitePageKey } from "@/lib/site-pages";
 
 /** One composed section: a validated `HomePageSection` row, plus its row id. */
 export type LandingSection = HomePageSectionWithId;
@@ -82,6 +83,14 @@ function LandingSectionRenderer({
   offerBanners: LandingBanner[];
   overlapsHero: boolean;
 }) {
+  const tPages = useTranslations("landing.sitePageLinks");
+  // The homepage link from a shared section to its full page: the authored
+  // label, else the catalog default.
+  const seeMore = (page: SitePageKey, label: string | undefined) => ({
+    label: label?.trim() || tPages("seeMore"),
+    href: SITE_PAGE_PATHS[page],
+  });
+
   switch (section.type) {
     case "hero_carousel":
       return (
@@ -97,11 +106,26 @@ function LandingSectionRenderer({
     case "offers":
       return <LandingOffers content={section.content} offers={offerBanners} />;
     case "vehicle_types":
-      return <LandingVehicleCatalog content={section.content} />;
+      return (
+        <LandingVehicleCatalog
+          content={section.content}
+          seeMore={seeMore("vehicles", section.content.seeMoreLabel)}
+        />
+      );
     case "how_it_works":
-      return <LandingStepsPanel content={section.content} />;
+      return (
+        <LandingStepsPanel
+          content={section.content}
+          seeMore={seeMore("how_it_works", section.content.seeMoreLabel)}
+        />
+      );
     case "coverage":
-      return <LandingTopCities content={section.content} />;
+      return (
+        <LandingTopCities
+          content={section.content}
+          seeMore={seeMore("coverage", section.content.seeMoreLabel)}
+        />
+      );
     case "partner_marquee":
       return (
         <LandingPartnerMarquee
@@ -112,7 +136,12 @@ function LandingSectionRenderer({
     case "closing_cta":
       return <LandingAppBand content={section.content} />;
     case "faq":
-      return <LandingFaqAccordion content={section.content} />;
+      return (
+        <LandingFaqAccordion
+          content={section.content}
+          seeMore={seeMore("faq", section.content.seeMoreLabel)}
+        />
+      );
     // Retired by v4 and absent from the default composition, but kept
     // renderable: a row authored against an earlier design must still render
     // rather than take the marketing page down. They keep their v3 look.

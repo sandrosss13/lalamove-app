@@ -15,7 +15,7 @@ import {
   type HomePageSectionType,
 } from "@/lib/admin/home-page-content";
 import { prisma } from "@/lib/prisma";
-import { VEHICLES_PAGE_SECTION_TYPE } from "@/lib/vehicles-page";
+import { ALL_SITE_PAGE_SECTION_TYPES } from "@/lib/site-pages";
 
 /**
  * What the four whole-locale section endpoints share — `reorder`,
@@ -141,9 +141,10 @@ export function listLocaleSections(
   locale: ContentLocale,
 ): Promise<HomePageSection[]> {
   return prisma.homePageSection.findMany({
-    // The `/vehicles` page's copy shares the table but is not a home-page
-    // section, so no bulk action (copy locale, restore defaults…) touches it.
-    where: { locale, type: { not: VEHICLES_PAGE_SECTION_TYPE } },
+    // The site pages' copy rows (`/vehicles`, `/faq`…) share the table but are
+    // not home-page sections, so no bulk action (copy locale, restore
+    // defaults…) touches them.
+    where: { locale, type: { notIn: [...ALL_SITE_PAGE_SECTION_TYPES] } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
 }

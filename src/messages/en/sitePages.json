@@ -1,0 +1,109 @@
+{
+  "how_it_works": {
+    "heading": "How it works",
+    "intro": "Booking a van or a truck on zomo takes a few minutes: set the route, pick a vehicle rated for the load, see the price, and follow the delivery to the door.",
+    "body": "Prices are worked out on the real route — distance and driving time — with the vehicle type's own rates, and itemised before you book. The same calculation runs again when you place the order, so the number you saw is the number you pay.\n\nOnce a driver or a logistics company accepts the order, it gets its own tracking page, and the order stays in your account afterwards.",
+    "ctaLabel": "Book a delivery",
+    "seoTitle": "How cargo delivery works",
+    "seoDescription": "How to book cargo delivery with zomo: set the route, choose a van or truck rated for the load, see the itemised price before you book and track the vehicle to the door."
+  },
+  "drivers": {
+    "heading": "Drive with zomo",
+    "intro": "Take freight jobs that suit your vehicle and your day. Every job shows the route, the cargo and the payout before you accept — you decide which ones to take.",
+    "ctaLabel": "Become a driver",
+    "seoTitle": "Become a driver",
+    "seoDescription": "Drive with zomo: accept freight jobs in your van or truck across Georgia. See the route, cargo and payout before you accept, and get paid to your zomo wallet.",
+    "whyTitle": "Why drive with zomo",
+    "why": {
+      "w1": {
+        "title": "You choose the jobs",
+        "body": "Jobs are offered to you with the route, the cargo and the payout. Accept the ones that suit you and decline the rest."
+      },
+      "w2": {
+        "title": "The payout is fixed up front",
+        "body": "There is no bidding and no haggling at the door: the payout you see before accepting is what the job pays."
+      },
+      "w3": {
+        "title": "Loads that fit your vehicle",
+        "body": "You are only offered loads your vehicle is rated for, by payload, cargo space and body type."
+      },
+      "w4": {
+        "title": "For independent drivers and fleets",
+        "body": "Drive your own van or truck, or register a logistics company and dispatch jobs to the drivers on your roster."
+      }
+    },
+    "requirementsTitle": "What you need",
+    "requirements": {
+      "r1": "A valid driving licence for the category of your vehicle",
+      "r2": "Your personal ID",
+      "r3": "A van or truck of one of the vehicle types we support, with its registration document",
+      "r4": "Photos of the vehicle",
+      "r5": "A smartphone to receive jobs and report pickup and delivery"
+    },
+    "stepsTitle": "How to join",
+    "steps": {
+      "s1": {
+        "title": "Sign up",
+        "body": "Create a driver account with your phone number."
+      },
+      "s2": {
+        "title": "Add your documents",
+        "body": "Upload your licence and ID, and register your vehicle with its photos."
+      },
+      "s3": {
+        "title": "Get approved",
+        "body": "Our team reviews your application and lets you know when your account is live."
+      },
+      "s4": {
+        "title": "Start accepting jobs",
+        "body": "Jobs that fit your vehicle appear in the app. Accept one, drive it, and confirm the delivery."
+      }
+    },
+    "earningsTitle": "How payouts work",
+    "earningsBody": "Each job shows its payout before you accept it, worked out from the route and the vehicle class. You never bid and the price is not negotiated with the client.\n\nWhen you complete a job, its payout is credited to your zomo wallet, and you can withdraw it to your bank account.",
+    "faqTitle": "Questions from drivers",
+    "faq": {
+      "q1": {
+        "question": "Do I bid on jobs?",
+        "answer": "No. Every job comes with a fixed payout. You accept it or decline it — there is no bidding and no counter-offer."
+      },
+      "q2": {
+        "question": "Which vehicles can I register?",
+        "answer": "Any vehicle of the types listed on our vehicles page, from cargo vans to heavy trucks. Your vehicle's class decides which loads you are offered."
+      },
+      "q3": {
+        "question": "How long does approval take?",
+        "answer": "Our team reviews each application by hand. You will be notified as soon as your account is approved, or if anything needs to be corrected."
+      },
+      "q4": {
+        "question": "Can a company register several drivers?",
+        "answer": "Yes. A logistics company registers once, adds its drivers and vehicles to one roster, and dispatches the jobs it takes to its own drivers."
+      },
+      "q5": {
+        "question": "Can I choose when I work?",
+        "answer": "Yes. You only take the jobs you accept, so you decide when and how much you drive."
+      }
+    }
+  },
+  "vehicles": {
+    "heading": "Our vehicles",
+    "intro": "From a cargo van for a few boxes to a heavy truck for full loads. Compare payload, cargo space, body and cooling, then book the vehicle your load actually needs.",
+    "seoTitle": "Vehicles and specifications",
+    "seoDescription": "Every zomo vehicle class side by side: maximum payload, cargo space, volume, body type, cooling and loading access, from cargo vans to heavy trucks across Georgia."
+  },
+  "coverage": {
+    "heading": "Coverage",
+    "intro": "We move cargo within and between Georgia's cities. Set a pickup and a drop-off anywhere we operate and the price is worked out on the real route between them.",
+    "ctaLabel": "Price your route",
+    "seoTitle": "Cargo delivery coverage in Georgia",
+    "seoDescription": "Where zomo moves cargo: Tbilisi, Batumi, Kutaisi, Rustavi and cities across Georgia, within town and between cities, priced on the real route.",
+    "cityPagesTitle": "City pages",
+    "cityPagesIntro": "Local details for the cities we serve most."
+  },
+  "faq": {
+    "heading": "Frequently asked questions",
+    "intro": "Answers about prices, vehicles, drivers and tracking — everything to know before and after you book.",
+    "seoTitle": "Frequently asked questions",
+    "seoDescription": "Answers to common questions about booking cargo delivery with zomo: how prices are worked out, which vehicle to book, who moves your cargo and how to track it."
+  }
+}

@@ -32,7 +32,7 @@ import {
   type NavContent,
 } from "@/lib/admin/home-page-content";
 import { prisma } from "@/lib/prisma";
-import { VEHICLES_PAGE_SECTION_TYPE } from "@/lib/vehicles-page";
+import { ALL_SITE_PAGE_SECTION_TYPES, SITE_PAGE_PATHS } from "@/lib/site-pages";
 
 /** Every landing placement, so all three banner lists come out of one query. */
 const HOME_BANNER_PLACEMENTS = [
@@ -123,9 +123,9 @@ async function loadAuthoredHomePageSections(
   locale: ContentLocale,
 ): Promise<AuthoredHomePageSections> {
   const rows = await prisma.homePageSection.findMany({
-    // The `/vehicles` page's copy shares this table but is not a home-page
-    // section (see `VEHICLES_PAGE_SECTION_TYPE`).
-    where: { locale, type: { not: VEHICLES_PAGE_SECTION_TYPE } },
+    // The site pages' copy rows share this table but are not home-page
+    // sections (see `SITE_PAGE_SECTION_TYPES`).
+    where: { locale, type: { notIn: [...ALL_SITE_PAGE_SECTION_TYPES] } },
     // `createdAt` breaks ties so two sections sharing a `sortOrder` keep a
     // stable order between renders instead of swapping around.
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -252,27 +252,74 @@ export async function loadHomePageContent(
   };
 }
 
+/** The homepage sections a site page can share its content with. */
+export type SharedHomeSectionType =
+  "how_it_works" | "vehicle_types" | "coverage" | "faq";
+
 /**
- * The landing page's chrome — the authored nav and footer for `locale`, each
- * falling back to its localized default — for a page outside the landing
- * composition (the `/vehicles` page) that wears the same header and footer.
- * Same rule as `LandingPage`: an inactive or invalid row falls back too, since
- * a page cannot go without its chrome.
+ * What a site page (`/vehicles`, `/faq`…) borrows from the homepage for
+ * `locale`: the nav and footer it wears, and the content of the homepage
+ * sections it shares — each the authored row, else its localized default.
+ *
+ * Chrome follows `LandingPage`'s rule (active rows only; a page cannot go
+ * without its chrome). Shared content also reads a row an editor switched
+ * *off* on the homepage: hiding the homepage strip is not a request to blank
+ * the full page, and the row is still the authored text.
  */
-export async function loadSiteChromeContent(
-  locale: AppLocale,
-): Promise<{ nav: NavContent; footer: FooterContent }> {
-  const [{ sections }, defaults] = await Promise.all([
-    loadAuthoredHomePageSections(toContentLocale(locale)),
+export async function loadSitePageContext(locale: AppLocale): Promise<{
+  nav: NavContent;
+  footer: FooterContent;
+  shared: Pick<HomePageSectionContentByType, SharedHomeSectionType>;
+}> {
+  const sharedTypes: SharedHomeSectionType[] = [
+    "how_it_works",
+    "vehicle_types",
+    "coverage",
+    "faq",
+  ];
+  const [rows, defaults] = await Promise.all([
+    prisma.homePageSection.findMany({
+      where: {
+        locale: toContentLocale(locale),
+        type: { in: ["nav", "footer", ...sharedTypes] },
+      },
+      orderBy: [
+        { isActive: "desc" },
+        { sortOrder: "asc" },
+        { createdAt: "asc" },
+      ],
+      select: { type: true, content: true, isActive: true },
+    }),
     getDefaultHomePageContent(locale),
   ]);
 
-  const nav = sections.find((section) => section.type === "nav");
-  const footer = sections.find((section) => section.type === "footer");
+  const found = new Map<
+    string,
+    HomePageSectionContentByType[keyof HomePageSectionContentByType]
+  >();
+  for (const row of rows) {
+    if (found.has(row.type)) continue;
+    const isChrome = row.type === "nav" || row.type === "footer";
+    if (isChrome && !row.isActive) continue;
+    const parsed = parseHomePageSection(row.type, row.content);
+    if (!("error" in parsed)) {
+      found.set(row.type, parsed.data.content);
+    }
+  }
+
+  const pick = <Type extends keyof HomePageSectionContentByType>(type: Type) =>
+    (found.get(type) as HomePageSectionContentByType[Type] | undefined) ??
+    defaults[type];
 
   return {
-    nav: nav?.type === "nav" ? nav.content : defaults.nav,
-    footer: footer?.type === "footer" ? footer.content : defaults.footer,
+    nav: pick("nav"),
+    footer: pick("footer"),
+    shared: {
+      how_it_works: pick("how_it_works"),
+      vehicle_types: pick("vehicle_types"),
+      coverage: pick("coverage"),
+      faq: pick("faq"),
+    },
   };
 }
 
@@ -294,7 +341,10 @@ export async function loadSiteChromeContent(
 export function revalidateHomePage(): void {
   revalidatePath("/[locale]", "page");
   revalidatePath("/[locale]/home", "page");
-  // The vehicles page wears the same nav and footer, and lists the same
-  // vehicle types, so every edit that can change either refreshes it too.
-  revalidatePath("/[locale]/vehicles", "page");
+  // The site pages wear the same nav and footer and share sections (and the
+  // vehicle types) with the homepage, so every edit that can change any of
+  // that refreshes them too.
+  for (const path of Object.values(SITE_PAGE_PATHS)) {
+    revalidatePath(`/[locale]${path}`, "page");
+  }
 }

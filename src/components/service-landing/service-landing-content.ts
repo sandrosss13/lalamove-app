@@ -26,7 +26,7 @@ import {
   serviceLandingPath,
   type ServiceLandingSlug,
 } from "@/lib/seo/services";
-import { VEHICLES_PAGE_PATH } from "@/lib/vehicles-page";
+import { SITE_PAGE_PATHS, VEHICLES_PAGE_PATH } from "@/lib/site-pages";
 
 /**
  * Everything one service landing page renders, resolved on the server.
@@ -121,17 +121,19 @@ export async function loadServiceLandingContent({
     ? { label: tShared("cta.becomeDriver"), href: driverSignUpHref }
     : { label: tShared("cta.book"), href: CLIENT_SIGN_UP_HREF };
   const howCta = { label: tShared("cta.howItWorks"), href: ANCHOR.how };
-  // "Vehicles" opens the dedicated `/vehicles` page, like the homepage
-  // header. Before launch that page is behind the under-construction gate
-  // (this page is exempt, it is not), so the link stays on this page's own
-  // fleet section instead of leading to "coming soon".
+  // "How it works" and "Vehicles" open their site pages, like the homepage
+  // header. Before launch those pages are behind the under-construction gate
+  // (this page is exempt, they are not), so the links stay on this page's own
+  // sections instead of leading to "coming soon". "Areas" and "FAQ" are this
+  // page's own content and always stay in-page.
   const vehiclesHref = isGated ? ANCHOR.vehicles : VEHICLES_PAGE_PATH;
+  const howHref = isGated ? ANCHOR.how : SITE_PAGE_PATHS.how_it_works;
 
   const nav: NavContent = {
     wordmark: defaults.nav.wordmark,
     links: [
       { label: t("shared.nav.covers"), href: ANCHOR.covers },
-      { label: tShared("nav.how"), href: ANCHOR.how },
+      { label: tShared("nav.how"), href: howHref },
       { label: tShared("nav.vehicles"), href: vehiclesHref },
       { label: tShared("nav.faq"), href: ANCHOR.faq },
       { label: t("shared.nav.services"), href: ANCHOR.services },
@@ -271,7 +273,7 @@ export async function loadServiceLandingContent({
       {
         title: productColumn.title,
         links: [
-          { label: tShared("nav.how"), href: ANCHOR.how },
+          { label: tShared("nav.how"), href: howHref },
           { label: tShared("nav.vehicles"), href: vehiclesHref },
           { label: t("shared.nav.covers"), href: ANCHOR.covers },
           { label: tShared("nav.faq"), href: ANCHOR.faq },

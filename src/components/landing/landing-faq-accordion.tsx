@@ -19,7 +19,14 @@ const NONE_OPEN = -1;
  * single-open accordion card on the right. The first item starts open;
  * clicking the open item closes it. Renders nothing without items.
  */
-export function LandingFaqAccordion({ content }: { content: FaqContent }) {
+export function LandingFaqAccordion({
+  content,
+  seeMore,
+}: {
+  content: FaqContent;
+  /** Link to this section's full page; the homepage passes it, the page itself does not. */
+  seeMore?: { label: string; href: string };
+}) {
   const [openIndex, setOpenIndex] = useState(0);
   const baseId = useId();
 
@@ -46,6 +53,14 @@ export function LandingFaqAccordion({ content }: { content: FaqContent }) {
               className={cn(HOME_ACCENT_LINK, "mt-4 inline-block")}
             >
               {content.supportLinkLabel} →
+            </LandingLink>
+          ) : null}
+          {seeMore ? (
+            <LandingLink
+              href={seeMore.href}
+              className={cn(HOME_ACCENT_LINK, "mt-4 block")}
+            >
+              {seeMore.label} →
             </LandingLink>
           ) : null}
         </div>

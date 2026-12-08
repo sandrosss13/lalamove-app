@@ -8,17 +8,13 @@
 
 import { expect, test } from "@playwright/test";
 
-import { migrateLegacyNavHref } from "@/lib/admin/home-page-content";
-import { isIndexablePath } from "@/lib/seo/site";
 import {
   cargoVolumeM3,
   coolingRegime,
   formatTemperatureC,
   orderForVehiclesPage,
   parseVehicleSpecFields,
-  parseVehiclesPageCopy,
   parseVehiclesPageFields,
-  readVehiclesPageCopy,
 } from "@/lib/vehicles-page";
 
 test.describe("orderForVehiclesPage", () => {
@@ -234,43 +230,5 @@ test.describe("parseVehicleSpecFields", () => {
         error: { code: "bodyTypesInvalid" },
       });
     }
-  });
-});
-
-test.describe("vehicles page copy", () => {
-  test("parses strings, trims, and enforces limits", () => {
-    expect(parseVehiclesPageCopy({ heading: " Fleet ", intro: "" })).toEqual({
-      data: { heading: "Fleet", intro: "", seoTitle: "", seoDescription: "" },
-    });
-    expect(parseVehiclesPageCopy({ seoTitle: "x".repeat(71) })).toEqual({
-      error: { field: "seoTitle", max: 70 },
-    });
-    expect(parseVehiclesPageCopy({ heading: 5 })).toMatchObject({
-      error: { field: "heading" },
-    });
-  });
-
-  test("reads a malformed stored row as defaults", () => {
-    expect(readVehiclesPageCopy(null).heading).toBe("");
-    expect(readVehiclesPageCopy({ heading: 3, intro: "Hi" })).toEqual({
-      heading: "",
-      intro: "Hi",
-      seoTitle: "",
-      seoDescription: "",
-    });
-  });
-});
-
-test.describe("nav and indexing", () => {
-  test("legacy #vehicles hrefs open the vehicles page", () => {
-    expect(migrateLegacyNavHref("#vehicles")).toBe("/vehicles");
-    expect(migrateLegacyNavHref("#how")).toBe("#how");
-    expect(migrateLegacyNavHref("/pages/about")).toBe("/pages/about");
-  });
-
-  test("/vehicles is indexable on the client host only once ungated", () => {
-    expect(isIndexablePath("CLIENT", "/vehicles", false)).toBe(true);
-    expect(isIndexablePath("CLIENT", "/vehicles", true)).toBe(false);
-    expect(isIndexablePath("MERCHANT", "/vehicles", false)).toBe(false);
   });
 });

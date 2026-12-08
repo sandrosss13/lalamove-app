@@ -9,7 +9,7 @@
  */
 
 /** The page's route, unprefixed (`next-intl`'s `Link` adds the locale). */
-export const VEHICLES_PAGE_PATH = "/vehicles";
+export { VEHICLES_PAGE_PATH } from "@/lib/site-pages";
 
 /** The duty classes in the order the page renders them (Medium, then Heavy). */
 export const VEHICLE_CATEGORY_ORDER = ["MEDIUM_DUTY", "HEAVY_DUTY"] as const;
@@ -377,87 +377,4 @@ export function parseVehicleSpecFields(
   }
 
   return { data };
-}
-
-// ---------------------------------------------------------------------------
-// Page copy (admin-editable, per locale)
-// ---------------------------------------------------------------------------
-
-/**
- * The `HomePageSection.type` the page's copy is stored under, one row per
- * locale. It reuses the home-page content table rather than a new one, but it
- * is not a home-page section: the home-page loader, the home-page CMS list and
- * its bulk actions all skip it (see `isVehiclesPageSectionType`), and it is
- * edited only from Admin → Content → Vehicles.
- */
-export const VEHICLES_PAGE_SECTION_TYPE = "vehicles_page";
-
-export function isVehiclesPageSectionType(type: string): boolean {
-  return type === VEHICLES_PAGE_SECTION_TYPE;
-}
-
-/** Authored page copy. An empty field falls back to the catalog default. */
-export type VehiclesPageCopy = {
-  heading: string;
-  intro: string;
-  seoTitle: string;
-  seoDescription: string;
-};
-
-export const VEHICLES_PAGE_COPY_KEYS = [
-  "heading",
-  "intro",
-  "seoTitle",
-  "seoDescription",
-] as const satisfies readonly (keyof VehiclesPageCopy)[];
-
-export const VEHICLES_PAGE_COPY_LIMITS: Record<keyof VehiclesPageCopy, number> =
-  {
-    heading: 120,
-    intro: 600,
-    seoTitle: 70,
-    seoDescription: 200,
-  };
-
-export const EMPTY_VEHICLES_PAGE_COPY: VehiclesPageCopy = {
-  heading: "",
-  intro: "",
-  seoTitle: "",
-  seoDescription: "",
-};
-
-/**
- * Reads a stored `content` value leniently: a missing or non-string field is
- * empty (default), so a hand-edited row never breaks the page.
- */
-export function readVehiclesPageCopy(content: unknown): VehiclesPageCopy {
-  if (typeof content !== "object" || content === null) {
-    return { ...EMPTY_VEHICLES_PAGE_COPY };
-  }
-  const record = content as Record<string, unknown>;
-  const copy = { ...EMPTY_VEHICLES_PAGE_COPY };
-  for (const key of VEHICLES_PAGE_COPY_KEYS) {
-    const value = record[key];
-    copy[key] = typeof value === "string" ? value.trim() : "";
-  }
-  return copy;
-}
-
-/**
- * Validates a PUT body's copy strictly: every key must be a string (empty
- * allowed — it means "use the default"), within its length limit.
- */
-export function parseVehiclesPageCopy(
-  record: Record<string, unknown>,
-): { data: VehiclesPageCopy } | { error: { field: string; max: number } } {
-  const copy = { ...EMPTY_VEHICLES_PAGE_COPY };
-  for (const key of VEHICLES_PAGE_COPY_KEYS) {
-    const value = record[key] ?? "";
-    const max = VEHICLES_PAGE_COPY_LIMITS[key];
-    if (typeof value !== "string" || value.trim().length > max) {
-      return { error: { field: key, max } };
-    }
-    copy[key] = value.trim();
-  }
-  return { data: copy };
 }

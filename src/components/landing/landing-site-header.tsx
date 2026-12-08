@@ -11,8 +11,10 @@ import { LandingThemeToggle } from "@/components/landing/landing-theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { Link } from "@/i18n/navigation";
 import {
+  homepageAnchorHref,
   migrateLegacyBrandCopy,
   migrateLegacyNavHref,
+  type LegacyHrefContext,
   type NavContent,
 } from "@/lib/admin/home-page-content";
 import { useSession } from "@/lib/auth-client";
@@ -53,7 +55,21 @@ const SOLID_BUTTON =
  * or a cached `/` — so that visitor still gets their account link and Sign
  * out instead of Sign in / Sign up.
  */
-export function LandingSiteHeader({ content }: { content: NavContent }) {
+export function LandingSiteHeader({
+  content,
+  onSubpage = false,
+}: {
+  content: NavContent;
+  /**
+   * Rendered on a page other than the homepage: a remaining in-page anchor
+   * then points at that section of the homepage (see `homepageAnchorHref`).
+   */
+  onSubpage?: boolean;
+}) {
+  const resolveHref = (href: string, context: LegacyHrefContext) => {
+    const migrated = migrateLegacyNavHref(href, context);
+    return onSubpage ? homepageAnchorHref(migrated) : migrated;
+  };
   const t = useTranslations("landing.landingNavPill");
   const tShared = useTranslations("common.shared");
 
@@ -168,7 +184,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
               {utilityLinks.map((link) => (
                 <LandingLink
                   key={`${link.label}-${link.href}`}
-                  href={link.href}
+                  href={resolveHref(link.href, "footer")}
                   className="text-inherit transition-colors hover:text-home-on-night"
                 >
                   {link.label}
@@ -207,7 +223,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
             {content.links.map((link) => (
               <LandingLink
                 key={`${link.label}-${link.href}`}
-                href={migrateLegacyNavHref(link.href)}
+                href={resolveHref(link.href, "nav")}
                 className={NAV_LINK}
               >
                 {link.label}
@@ -254,7 +270,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
               {content.links.map((link) => (
                 <LandingLink
                   key={`${link.label}-${link.href}`}
-                  href={migrateLegacyNavHref(link.href)}
+                  href={resolveHref(link.href, "nav")}
                   onClick={closeMenu}
                   className={cn(NAV_LINK, "flex min-h-11 items-center")}
                 >

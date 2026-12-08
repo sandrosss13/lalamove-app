@@ -27,7 +27,7 @@ import {
   isServiceLandingPath,
   serviceLandingPath,
 } from "@/lib/seo/services";
-import { VEHICLES_PAGE_PATH } from "@/lib/vehicles-page";
+import { SITE_PAGE_PATHS } from "@/lib/site-pages";
 
 /**
  * The hostname a request was made to. `x-forwarded-host` is what a proxy
@@ -89,10 +89,12 @@ const STATIC_PAGES_PREFIX = "/pages/";
 
 /**
  * Client-host pages that are indexable only once the pre-launch gate is off
- * (while it is on they render the "coming soon" page). The sitemap lists them
+ * (while it is on they render the "coming soon" page): the site pages the
+ * header opens (`SITE_PAGE_PATHS`). The sitemap lists them
  * then, alongside the published static pages.
  */
-export const CLIENT_UNGATED_PATHS: readonly string[] = [VEHICLES_PAGE_PATH];
+export const CLIENT_UNGATED_PATHS: readonly string[] =
+  Object.values(SITE_PAGE_PATHS);
 
 /** The one merchant-host page worth finding: driver recruitment. */
 const MERCHANT_INDEXABLE_PATHS = ["/sign-up"];
@@ -109,7 +111,7 @@ const MERCHANT_INDEXABLE_PATHS = ["/sign-up"];
  *   soon" page — so the brand and its keywords are findable before launch,
  *   and the city and service landing pages, which the gate exempts. Every
  *   other gated URL renders the "coming soon" page and would be a duplicate.
- *   Ungated, the landing page, the city and service pages, the vehicles page
+ *   Ungated, the landing page, the city and service pages, the site pages
  *   and the published static pages. Account,
  *   checkout, orders and the rest sit behind sign-in and are never indexed.
  * - Merchant host: only driver sign-up. The dashboard is signed-in only.
@@ -135,8 +137,8 @@ export function isIndexablePath(
       if (gated) {
         return false;
       }
-      // The vehicles catalogue page is gated like the landing page proper, so
-      // it is indexable only once the gate is off.
+      // The site pages (`/vehicles`, `/faq`…) are gated like the landing page
+      // proper, so they are indexable only once the gate is off.
       return (
         CLIENT_UNGATED_PATHS.includes(pathname) ||
         (pathname.startsWith(STATIC_PAGES_PREFIX) &&

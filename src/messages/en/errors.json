@@ -58,6 +58,11 @@
   "adminContentPages": {
     "pageNotFound": "Page not found."
   },
+  "adminContentSitePages": {
+    "notString": "{field} must be text.",
+    "listInvalid": "{field} must be a list of at most {max} complete entries, or null to use the default.",
+    "unknownPage": "Unknown site page."
+  },
   "adminContentTranslations": {
     "namespaceIsRequiredAndMustBe": "namespace is required and must be a non-empty string.",
     "translationEntryNotFound": "Translation entry not found.",

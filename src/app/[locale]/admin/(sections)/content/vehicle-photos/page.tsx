@@ -16,7 +16,7 @@ import type {
 import { AdminImageUpload } from "@/components/admin/content/admin-image-upload";
 import { moveAt } from "@/components/admin/content/home-page-cms/shared";
 import { VehicleTypeDetailsEditor } from "@/components/admin/content/vehicle-type-details-editor";
-import { VehiclesPageCopyEditor } from "@/components/admin/content/vehicles-page-copy-editor";
+import { SitePageCopyEditor } from "@/components/admin/content/site-pages/site-page-copy-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -576,7 +576,7 @@ export default function AdminVehiclePhotosPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <VehiclesPageCopyEditor />
+      <SitePageCopyEditor page="vehicles" />
 
       <div className="flex flex-col gap-1">
         <h2 className="text-sm font-semibold">{t("vehicleTypesSection")}</h2>

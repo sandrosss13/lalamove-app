@@ -1,17 +1,9 @@
 // Reads through Prisma, so it must never reach a browser bundle.
 import "server-only";
 
-import type { ContentLocale } from "@prisma/client";
-
 import { prisma } from "@/lib/prisma";
 import { visibleVehicleTypeWhere } from "@/lib/vehicle-type-visibility";
-import {
-  EMPTY_VEHICLES_PAGE_COPY,
-  VEHICLES_PAGE_SECTION_TYPE,
-  orderForVehiclesPage,
-  readVehiclesPageCopy,
-  type VehiclesPageCopy,
-} from "@/lib/vehicles-page";
+import { orderForVehiclesPage } from "@/lib/vehicles-page";
 
 /** The columns the public `/vehicles` page renders. */
 const VEHICLES_PAGE_SELECT = {
@@ -52,19 +44,4 @@ export async function loadVehiclesPageTypes() {
   });
 
   return orderForVehiclesPage(rows);
-}
-
-/** The authored page copy for one locale, empty fields meaning "default". */
-export async function loadVehiclesPageCopy(
-  locale: ContentLocale,
-): Promise<VehiclesPageCopy> {
-  const row = await prisma.homePageSection.findFirst({
-    where: { type: VEHICLES_PAGE_SECTION_TYPE, locale, isActive: true },
-    orderBy: { updatedAt: "desc" },
-    select: { content: true },
-  });
-
-  return row
-    ? readVehiclesPageCopy(row.content)
-    : { ...EMPTY_VEHICLES_PAGE_COPY };
 }

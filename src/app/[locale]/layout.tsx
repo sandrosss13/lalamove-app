@@ -180,11 +180,13 @@ export async function generateMetadata({
  * shipped to the browser. `cityLanding` and `serviceLanding` are the city and
  * service landing pages' long-form copy: those pages resolve it in server
  * components and hand client sections plain props, so serialising it into
- * every page's client payload would be pure weight.
+ * every page's client payload would be pure weight. `sitePages` (the default
+ * copy of `/how-it-works`, `/drivers`…) is resolved on the server the same way.
  */
 const SERVER_ONLY_NAMESPACES: ReadonlySet<string> = new Set([
   "cityLanding",
   "serviceLanding",
+  "sitePages",
 ]);
 
 /** The request's messages minus `SERVER_ONLY_NAMESPACES`. */

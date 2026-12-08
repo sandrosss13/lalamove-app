@@ -4,6 +4,7 @@ import { ZomoLockup } from "@/components/brand/zomo-logo";
 import { HOME_CONTAINER } from "@/components/landing/landing-home-styles";
 import { LandingLink, hasLink } from "@/components/landing/landing-link";
 import {
+  homepageAnchorHref,
   migrateLegacyBrandCopy,
   migrateLegacyNavHref,
   type FooterContent,
@@ -29,7 +30,20 @@ const FOOTER_LINK =
  * optional CTA button, the authored link columns, then the copyright line and
  * legal links.
  */
-export function LandingSiteFooter({ content }: { content: FooterContent }) {
+export function LandingSiteFooter({
+  content,
+  onSubpage = false,
+}: {
+  content: FooterContent;
+  /** Rendered on a page other than the homepage (see `LandingSiteHeader`). */
+  onSubpage?: boolean;
+}) {
+  // Footer context: section anchors open their pages, but "Become a driver"
+  // (`@driver-sign-up`) keeps going to the sign-up itself.
+  const resolveHref = (href: string) => {
+    const migrated = migrateLegacyNavHref(href, "footer");
+    return onSubpage ? homepageAnchorHref(migrated) : migrated;
+  };
   const copyright = migrateLegacyBrandCopy(content.copyright).replaceAll(
     YEAR_TOKEN,
     String(new Date().getFullYear()),
@@ -57,7 +71,7 @@ export function LandingSiteFooter({ content }: { content: FooterContent }) {
             </div>
             {hasLink(content.ctaLabel, content.ctaHref) ? (
               <LandingLink
-                href={content.ctaHref ?? ""}
+                href={resolveHref(content.ctaHref ?? "")}
                 className="rounded-full bg-home-accent px-[22px] py-3 text-[14.5px] font-semibold text-home-night transition-colors hover:bg-home-accent-hover"
               >
                 {content.ctaLabel}
@@ -78,7 +92,7 @@ export function LandingSiteFooter({ content }: { content: FooterContent }) {
                 {column.links.map((link) => (
                   <li key={`${link.label}-${link.href}`}>
                     <LandingLink
-                      href={migrateLegacyNavHref(link.href)}
+                      href={resolveHref(link.href)}
                       className={FOOTER_LINK}
                     >
                       {link.label}
@@ -100,7 +114,7 @@ export function LandingSiteFooter({ content }: { content: FooterContent }) {
               >
                 {index > 0 ? <span aria-hidden="true">·</span> : null}
                 <LandingLink
-                  href={link.href}
+                  href={resolveHref(link.href)}
                   className="transition-colors hover:text-home-on-night"
                 >
                   {link.label}
