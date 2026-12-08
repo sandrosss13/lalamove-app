@@ -2,6 +2,9 @@
 
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 
+import { SUPPORT_CHAT_AI_ENABLED } from "@/lib/support-chat/contract";
+
+import { SupportContactForm } from "./contact-form";
 import { SupportChat } from "./support-chat";
 
 /**
@@ -54,13 +57,23 @@ export default function SupportChatPanel({
       onKeyDown={handleKeyDown}
       className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-ink shadow-[0_24px_60px_-12px_rgba(0,0,0,0.35)] sm:inset-auto sm:right-6 sm:bottom-[calc(var(--support-chat-bottom,1.5rem)+4.25rem)] sm:z-40 sm:h-[min(560px,calc(100dvh-var(--support-chat-bottom,1.5rem)-6rem))] sm:w-[380px] sm:rounded-2xl sm:border sm:border-line-strong"
     >
-      <SupportChat
-        variant="floating"
-        onClose={onClose}
-        titleId={titleId}
-        autoFocusInput={open && finePointer}
-        className="h-full"
-      />
+      {SUPPORT_CHAT_AI_ENABLED ? (
+        <SupportChat
+          variant="floating"
+          onClose={onClose}
+          titleId={titleId}
+          autoFocusInput={open && finePointer}
+          className="h-full"
+        />
+      ) : (
+        <SupportContactForm
+          variant="floating"
+          onClose={onClose}
+          titleId={titleId}
+          autoFocusInput={open && finePointer}
+          className="h-full"
+        />
+      )}
     </div>
   );
 }
