@@ -179,7 +179,7 @@ function HelperTariffEditor({
 /**
  * `/admin/pricing/helpers` — the helper tariff, all on `PricingConfig`: the
  * rate per floor, per helper (`helperRatePerFloor`; a stop's helper fee is
- * helpers × floor × rate, the ground floor free) and the helper rules (max
+ * helpers × floor × rate; no floor = helpers × rate) and the helper rules (max
  * helpers per location, elevator discount). There is no helper time limit
  * and no helper overtime.
  *

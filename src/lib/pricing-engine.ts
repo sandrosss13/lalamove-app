@@ -26,9 +26,10 @@
  *               (no time charge, no minimum)
  * return        RouteAllowance for the unordered city pair, else the config
  *               default (0.35); 0 for a CITY trip.
- * helpers       per location: helpers * max(0, floor) * helperRatePerFloor
+ * helpers       per location: helpers * floor * helperRatePerFloor
  *               (10) * (1 - elevatorDiscount if a cargo or passenger elevator
- *               is available); ground floor = 0; helperFee = pickup + dropoff
+ *               is available); no floor (0) = helpers * rate, no discount;
+ *               helperFee = pickup + dropoff
  * assembly      per furniture line: unit price (disassembly, assembly, or
  *               both at (dis + asm) * (1 - reassemblyDiscount)) * quantity;
  *               assemblyFee = sum (src/lib/orders/assembly.ts)
@@ -76,7 +77,7 @@ export type PricingConfigValues = {
   tariffVersion: number;
   maxHelpers: number;
   elevatorDiscount: number;
-  /** GEL per floor, per helper, at each location (ground floor = 0). */
+  /** GEL per floor, per helper, at each location (no floor / ground floor = one floor's rate). */
   helperRatePerFloor: number;
   /**
    * VAT charged on top of everything the client pays (0..1; 0.18 = 18%).
@@ -353,18 +354,22 @@ export function commissionRateFor(
 
 /**
  * The helper charge at one location: helpers * floor * ratePerFloor *
- * (1 - elevatorDiscount when a cargo or a passenger elevator is available). The ground floor (0) costs
- * nothing; a negative floor is treated as the ground floor.
+ * (1 - elevatorDiscount when a cargo or a passenger elevator is available).
+ * With no floor given (ground floor, 0, or a negative value) each helper
+ * costs one floor's rate (helpers * ratePerFloor), with no elevator discount.
  */
 export function helperStandardFee(
   location: LocationHelp,
   ratePerFloor: number = DEFAULT_PRICING_CONFIG.helperRatePerFloor,
   elevatorDiscount: number = DEFAULT_PRICING_CONFIG.elevatorDiscount,
 ): number {
-  const floor = Math.max(0, location.floor);
-  if (location.helpers <= 0 || floor === 0) {
+  if (location.helpers <= 0) {
     return 0;
   }
+  if (location.floor <= 0) {
+    return roundCurrency(location.helpers * ratePerFloor);
+  }
+  const floor = location.floor;
   const discount =
     location.cargoElevator || location.passengerElevator ? elevatorDiscount : 0;
   return roundCurrency(
