@@ -1,10 +1,10 @@
 /**
  * Seeds the data a database needs before the app is usable: the vehicle
  * taxonomy (`VehicleTypeSpec`) with its pricing rules, the pricing model v1
- * tariff (`PricingConfig`, `HelperFloorBand`, `RouteAllowance`), and the
+ * tariff (`PricingConfig`, `RouteAllowance`), and the
  * payment methods the platform accepts (`PaymentMethodConfig`).
  *
- * The v1 pricing figures (`city*`, `intercity*`, commission rates, bands,
+ * The v1 pricing figures (`city*`, `intercity*`, commission rates,
  * corridors) match `prisma/migrations/20261016120000_pricing_model_v1` exactly
  * (the rate table approved for pricing model v1); keep the two in step. The
  * legacy `baseFare`/`pricePerKm`/`pricePerMinute`/`minimumFare` keep their
@@ -34,7 +34,7 @@ const prisma = new PrismaClient();
 /**
  * LEGACY: the pre-v1 flat per-helper fee. `PricingRule.helperFee` is NOT NULL
  * and kept (migrations are additive), but the v1 engine ignores it — helpers
- * are priced per location from `HELPER_FLOOR_BAND_SEEDS` below.
+ * are priced per location at `HELPER_RATE_PER_FLOOR` below.
  */
 const HELPER_FEE_PER_HELPER = 40;
 
@@ -462,16 +462,12 @@ const VEHICLE_TYPE_SEEDS: VehicleTypeSeed[] = [
 ];
 
 /**
- * Pricing model v1: the per-helper, per-location rate by floor band (a band
- * runs from its `minFloor` to the next band's `minFloor - 1`). Same rows as the
- * migration.
+ * Helper pricing: GEL per floor, per helper, at each location (a stop's helper
+ * fee is helpers x floor x this; the ground floor is free). Matches the column
+ * default in `prisma/migrations/20261208120000_helper_rate_per_floor`. The
+ * legacy `HelperFloorBand` table is no longer seeded or read.
  */
-const HELPER_FLOOR_BAND_SEEDS = [
-  { minFloor: 0, ratePerHelper: 15 },
-  { minFloor: 4, ratePerHelper: 25 },
-  { minFloor: 7, ratePerHelper: 35 },
-  { minFloor: 10, ratePerHelper: 50 },
-] as const;
+const HELPER_RATE_PER_FLOOR = 17;
 
 /** Major corridors: a return load is easy to find. */
 const MAJOR_CORRIDOR_ALLOWANCE = 0.15;
@@ -581,23 +577,15 @@ async function main(): Promise<void> {
   // Pricing model v1 tariff. The config singleton is created at its column
   // defaults; its knobs are admin-owned and never overwritten by a re-run.
   // But a re-run has just re-written every vehicle's rates above (and
-  // re-asserts the bands and corridors below), so it is a tariff edit like
+  // re-asserts the corridors below), so it is a tariff edit like
   // any admin save: `tariffVersion` moves forward, and a client holding a
   // quote from before the re-seed gets the 409 `tariff_changed` re-quote
   // instead of being booked at figures it was never shown.
   await prisma.pricingConfig.upsert({
     where: { id: 1 },
-    create: { id: 1 },
+    create: { id: 1, helperRatePerFloor: HELPER_RATE_PER_FLOOR },
     update: { tariffVersion: { increment: 1 } },
   });
-
-  for (const band of HELPER_FLOOR_BAND_SEEDS) {
-    await prisma.helperFloorBand.upsert({
-      where: { minFloor: band.minFloor },
-      create: band,
-      update: { ratePerHelper: band.ratePerHelper },
-    });
-  }
 
   for (const [first, second, allowance] of ROUTE_ALLOWANCE_SEEDS) {
     // Stored normalised: cityA < cityB by enum name (the migration's CHECK).

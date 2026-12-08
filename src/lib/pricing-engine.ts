@@ -8,8 +8,7 @@
  * (the booking form may preview a helper fee; admin may preview a tariff).
  *
  * The Prisma-reading half — loading the vehicle's `PricingRule`, the
- * `PricingConfig` singleton, the `HelperFloorBand` rows and the
- * `RouteAllowance` for a city pair, geocoding and routing — is
+ * `PricingConfig` singleton and the `RouteAllowance` for a city pair, geocoding and routing — is
  * `estimateDelivery` in `src/lib/pricing.ts`, which feeds what it read into
  * `computeQuote` below. The commission/payout split is
  * `quotedOrderPayout` in `src/lib/orders/payout.ts`.
@@ -27,9 +26,9 @@
  *               (no time charge, no minimum)
  * return        RouteAllowance for the unordered city pair, else the config
  *               default (0.35); 0 for a CITY trip.
- * helpers       per location: helpers * floorRate(floor) * (1 - elevatorDiscount
- *               if a cargo or passenger elevator is available); helperFee = pickup + dropoff
- * floor bands   0-3 -> 15, 4-6 -> 25, 7-9 -> 35, 10+ -> 50 (HelperFloorBand)
+ * helpers       per location: helpers * max(0, floor) * helperRatePerFloor
+ *               (17) * (1 - elevatorDiscount if a cargo or passenger elevator
+ *               is available); ground floor = 0; helperFee = pickup + dropoff
  * price         transport + helperFee  (the quoted total BEFORE the tier)
  * tier          serviceLevelAdjustment = tier% * transport (helpers excluded)
  * commission    round(transport + adj) * commissionRate(vehicle, tripType)
@@ -68,6 +67,8 @@ export type PricingConfigValues = {
   helperOvertimeIncrementMinutes: number;
   helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
+  /** GEL per floor, per helper, at each location (ground floor = 0). */
+  helperRatePerFloor: number;
 };
 
 /**
@@ -86,22 +87,8 @@ export const DEFAULT_PRICING_CONFIG: Readonly<PricingConfigValues> =
     helperOvertimeIncrementMinutes: 30,
     helperOvertimeFeePerIncrement: 10,
     elevatorDiscount: 0.3,
+    helperRatePerFloor: 17,
   });
-
-/**
- * One `HelperFloorBand`: the rate per helper from `minFloor` up to the next
- * band's `minFloor - 1` (the highest band is open-ended).
- */
-export type HelperFloorBandValues = { minFloor: number; ratePerHelper: number };
-
-/** The sheet's four bands — what the migration seeds. */
-export const DEFAULT_HELPER_FLOOR_BANDS: readonly HelperFloorBandValues[] =
-  Object.freeze([
-    { minFloor: 0, ratePerHelper: 15 },
-    { minFloor: 4, ratePerHelper: 25 },
-    { minFloor: 7, ratePerHelper: 35 },
-    { minFloor: 10, ratePerHelper: 50 },
-  ]);
 
 /** One `RouteAllowance` row: an unordered city pair, stored with cityA < cityB. */
 export type RouteAllowanceValues = {
@@ -352,42 +339,24 @@ export function commissionRateFor(
 /* ------------------------------------------------------------------------- */
 
 /**
- * The per-helper rate for a floor: the band with the greatest `minFloor` not
- * above `floor`. Bands need not be sorted. A floor below every band (only
- * possible if admin deleted the 0 band) uses the lowest band.
- */
-export function helperFloorRate(
-  floor: number,
-  bands: readonly HelperFloorBandValues[] = DEFAULT_HELPER_FLOOR_BANDS,
-): number {
-  const effective = bands.length > 0 ? bands : DEFAULT_HELPER_FLOOR_BANDS;
-  const sorted = [...effective].sort((a, b) => a.minFloor - b.minFloor);
-  let rate = sorted[0]?.ratePerHelper ?? 0;
-  for (const band of sorted) {
-    if (band.minFloor <= floor) {
-      rate = band.ratePerHelper;
-    }
-  }
-  return rate;
-}
-
-/**
  * The quoted (standard, first `helperIncludedMinutes`) helper charge at one
- * location: helpers * floorRate * (1 - elevatorDiscount when a cargo or a
- * passenger elevator is available).
+ * location: helpers * floor * ratePerFloor * (1 - elevatorDiscount when a
+ * cargo or a passenger elevator is available). The ground floor (0) costs
+ * nothing; a negative floor is treated as the ground floor.
  */
 export function helperStandardFee(
   location: LocationHelp,
-  bands: readonly HelperFloorBandValues[] = DEFAULT_HELPER_FLOOR_BANDS,
+  ratePerFloor: number = DEFAULT_PRICING_CONFIG.helperRatePerFloor,
   elevatorDiscount: number = DEFAULT_PRICING_CONFIG.elevatorDiscount,
 ): number {
-  if (location.helpers <= 0) {
+  const floor = Math.max(0, location.floor);
+  if (location.helpers <= 0 || floor === 0) {
     return 0;
   }
   const discount =
     location.cargoElevator || location.passengerElevator ? elevatorDiscount : 0;
   return roundCurrency(
-    location.helpers * helperFloorRate(location.floor, bands) * (1 - discount),
+    location.helpers * floor * ratePerFloor * (1 - discount),
   );
 }
 
@@ -565,12 +534,10 @@ export function computeQuote(
   {
     rates,
     config = DEFAULT_PRICING_CONFIG,
-    bands = DEFAULT_HELPER_FLOOR_BANDS,
     routes = [],
   }: {
     rates: VehicleRates;
     config?: PricingConfigValues;
-    bands?: readonly HelperFloorBandValues[];
     routes?: readonly RouteAllowanceValues[];
   },
 ): PriceBreakdown {
@@ -591,12 +558,12 @@ export function computeQuote(
   );
   const pickupHelperFee = helperStandardFee(
     input.pickupHelp,
-    bands,
+    config.helperRatePerFloor,
     config.elevatorDiscount,
   );
   const dropoffHelperFee = helperStandardFee(
     input.dropoffHelp,
-    bands,
+    config.helperRatePerFloor,
     config.elevatorDiscount,
   );
   const helperFee = roundCurrency(pickupHelperFee + dropoffHelperFee);

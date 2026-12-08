@@ -8,8 +8,8 @@
  * Pricing model v1: the formulas are pure functions in
  * `src/lib/pricing-engine.ts` (re-exported below where callers already
  * imported them from here). This module is the Prisma-reading half: it loads
- * the vehicle's `PricingRule`, the `PricingConfig` singleton, the
- * `HelperFloorBand` rows and the `RouteAllowance` for the trip's city pair,
+ * the vehicle's `PricingRule`, the `PricingConfig` singleton and the
+ * `RouteAllowance` for the trip's city pair,
  * places both endpoints (the client's own coordinates where it sent them,
  * geocoding otherwise) and routes, then hands everything to `computeQuote`.
  *
@@ -40,7 +40,6 @@ import {
   commissionRateFor,
   computeQuote,
   crewHelperCount,
-  DEFAULT_HELPER_FLOOR_BANDS,
   DEFAULT_PRICING_CONFIG,
   hasUsableRates,
   isManualQuoteRequired,
@@ -49,7 +48,6 @@ import {
   quoteExpiresAt,
   roundCurrency,
   serviceLevelAdjustment,
-  type HelperFloorBandValues,
   type LocationHelp,
   type PriceBreakdown,
   type PricingConfigValues,
@@ -231,12 +229,6 @@ export function quoteFailureStatus(
 /* Tariff data                                                               */
 /* ------------------------------------------------------------------------- */
 
-/** The platform-wide tariff: config singleton plus helper floor bands. */
-export type PricingTariff = {
-  config: PricingConfigValues;
-  bands: HelperFloorBandValues[];
-};
-
 /**
  * Read the `PricingConfig` singleton, falling back to `DEFAULT_PRICING_CONFIG`
  * when the row is missing (so an unseeded database still quotes).
@@ -257,21 +249,7 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
     helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
-  };
-}
-
-/** Config plus floor bands (defaults when the band table is empty). */
-export async function loadPricingTariff(): Promise<PricingTariff> {
-  const [config, bandRows] = await Promise.all([
-    loadPricingConfig(),
-    prisma.helperFloorBand.findMany({
-      select: { minFloor: true, ratePerHelper: true },
-      orderBy: { minFloor: "asc" },
-    }),
-  ]);
-  return {
-    config,
-    bands: bandRows.length > 0 ? bandRows : [...DEFAULT_HELPER_FLOOR_BANDS],
+    helperRatePerFloor: row.helperRatePerFloor,
   };
 }
 
@@ -620,12 +598,12 @@ export async function estimateDelivery(
   }: QuoteInput,
   now: Date = new Date(),
 ): Promise<DeliveryEstimateResult> {
-  const [spec, tariff] = await Promise.all([
+  const [spec, config] = await Promise.all([
     prisma.vehicleTypeSpec.findUnique({
       where: { code: vehicleTypeCode },
       include: { pricingRule: true },
     }),
-    loadPricingTariff(),
+    loadPricingConfig(),
   ]);
 
   // A type with no pricing rule cannot be quoted at all. The seed always creates
@@ -648,7 +626,6 @@ export async function estimateDelivery(
     };
   }
 
-  const { config, bands } = tariff;
   if (
     pickupHelp.helpers > config.maxHelpers ||
     dropoffHelp.helpers > config.maxHelpers
@@ -725,7 +702,7 @@ export async function estimateDelivery(
       pickupHelp,
       dropoffHelp,
     },
-    { rates: rule, config, bands, routes },
+    { rates: rule, config, routes },
   );
   const tripType: TripType = breakdown.tripType;
 

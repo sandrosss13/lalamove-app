@@ -38,7 +38,7 @@ const K = "admin.pricingValidation";
  * before it reaches every quote on the platform.
  */
 export const PRICING_BOUNDS = Object.freeze({
-  /** Any single GEL figure: a fare, a per-km or per-minute rate, a band rate. */
+  /** Any single GEL figure: a fare, a per-km or per-minute rate. */
   maxMoney: 10_000,
   /** Free waiting minutes / helper included minutes / increments. */
   maxMinutes: 1_440,
@@ -51,8 +51,12 @@ export const PRICING_BOUNDS = Object.freeze({
   maxHelpers: 4,
   /** Mirrors `MAX_FLOOR` in `src/lib/pricing.ts`. */
   maxFloor: 100,
-  /** Most floor bands — far more than any sane tariff needs. */
-  maxBands: 20,
+  /**
+   * The helper rate per floor, per helper, GEL. Tighter than `maxMoney`: it
+   * is multiplied by helpers and floor (4 helpers on floor 100 at 1000 is
+   * already 400 000 per stop), so a slipped digit here costs far more.
+   */
+  maxHelperRatePerFloor: 1_000,
   /** Distance thresholds, km. */
   maxKm: 5_000,
   /** Quote validity, minutes (one day). */
@@ -342,8 +346,6 @@ export function parseVehicleTariffBody(
 /* Helper tariffs                                                             */
 /* -------------------------------------------------------------------------- */
 
-export type HelperBandInput = { minFloor: number; ratePerHelper: number };
-
 /** The helper columns of the `PricingConfig` singleton. */
 export type HelperRulesInput = {
   maxHelpers: number;
@@ -351,75 +353,18 @@ export type HelperRulesInput = {
   helperOvertimeIncrementMinutes: number;
   helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
+  /** GEL per floor, per helper (ground floor = 0). */
+  helperRatePerFloor: number;
 };
 
 export type HelperTariffInput = {
-  /** Sorted by `minFloor`, first one always 0. */
-  bands: HelperBandInput[];
   rules: HelperRulesInput;
 };
 
 /**
- * The floor bands, replaced wholesale. Rules:
- *
- * - 1..`maxBands` bands, each `{ minFloor: whole 0..maxFloor, ratePerHelper:
- *   0..maxMoney }`;
- * - no two bands share a `minFloor` (it is `@unique` in the table);
- * - a band at floor 0 must exist — without it a ground-floor job would fall
- *   through to whatever the lowest band is, which is never what an admin
- *   deleting "0" meant.
- *
- * Rates are NOT required to rise with the floor: an unusual tariff is the
- * owner's call, not a validation error.
+ * The helper rules: the per-floor rate, crew size, included time, overtime and
+ * elevator discount.
  */
-export function parseHelperBands(
-  value: unknown,
-): ParseResult<HelperBandInput[]> {
-  if (!Array.isArray(value) || value.length === 0) {
-    return { error: { key: `${K}.bandsRequired` } };
-  }
-  if (value.length > PRICING_BOUNDS.maxBands) {
-    return {
-      error: {
-        key: `${K}.tooManyBands`,
-        values: { max: PRICING_BOUNDS.maxBands },
-      },
-    };
-  }
-
-  const bands: HelperBandInput[] = [];
-  const seen = new Set<number>();
-
-  for (const entry of value) {
-    const record = asRecord(entry);
-    if (!record) return { error: { key: `${K}.bandMalformed` } };
-
-    const minFloor = readWhole(record, "minFloor", 0, PRICING_BOUNDS.maxFloor);
-    if ("error" in minFloor) return minFloor;
-    const rate = readAmount(record, "ratePerHelper", PRICING_BOUNDS.maxMoney);
-    if ("error" in rate) return rate;
-
-    if (seen.has(minFloor.value)) {
-      return {
-        error: {
-          key: `${K}.duplicateBandFloor`,
-          values: { floor: minFloor.value },
-        },
-      };
-    }
-    seen.add(minFloor.value);
-    bands.push({ minFloor: minFloor.value, ratePerHelper: rate.value });
-  }
-
-  if (!seen.has(0)) {
-    return { error: { key: `${K}.groundFloorBandRequired` } };
-  }
-
-  bands.sort((a, b) => a.minFloor - b.minFloor);
-  return { data: bands };
-}
-
-/** The helper rules: crew size, included time, overtime and elevator discount. */
 export function parseHelperRules(
   value: unknown,
 ): ParseResult<HelperRulesInput> {
@@ -456,6 +401,12 @@ export function parseHelperRules(
   if ("error" in fee) return fee;
   const discount = readRate(record, "elevatorDiscount");
   if ("error" in discount) return discount;
+  const ratePerFloor = readAmount(
+    record,
+    "helperRatePerFloor",
+    PRICING_BOUNDS.maxHelperRatePerFloor,
+  );
+  if ("error" in ratePerFloor) return ratePerFloor;
 
   return {
     data: {
@@ -464,23 +415,22 @@ export function parseHelperRules(
       helperOvertimeIncrementMinutes: increment.value,
       helperOvertimeFeePerIncrement: fee.value,
       elevatorDiscount: discount.value,
+      helperRatePerFloor: ratePerFloor.value,
     },
   };
 }
 
-/** `{ bands, rules }` — what `PUT /api/admin/pricing/helpers` accepts. */
+/** `{ rules }` — what `PUT /api/admin/pricing/helpers` accepts. */
 export function parseHelperTariffBody(
   body: unknown,
 ): ParseResult<HelperTariffInput> {
   const record = asRecord(body);
   if (!record) return { error: BODY_NOT_OBJECT };
 
-  const bands = parseHelperBands(record.bands);
-  if ("error" in bands) return bands;
   const rules = parseHelperRules(record.rules);
   if ("error" in rules) return rules;
 
-  return { data: { bands: bands.data, rules: rules.data } };
+  return { data: { rules: rules.data } };
 }
 
 /* -------------------------------------------------------------------------- */

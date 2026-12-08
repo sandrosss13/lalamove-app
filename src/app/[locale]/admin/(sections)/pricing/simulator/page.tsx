@@ -220,7 +220,6 @@ function QuoteSimulator({ snapshot }: { snapshot: AdminPricingResponse }) {
                     intercityThresholdKm: Number.POSITIVE_INFINITY,
                   }
                 : snapshot.config,
-            bands: snapshot.bands,
             routes: route ? [route] : [],
           },
         )

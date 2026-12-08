@@ -21,18 +21,15 @@ import { prisma } from "@/lib/prisma";
 const ALLOWED_ROLES: readonly AdminRole[] = ["SUPER_ADMIN", "FINANCE_MANAGER"];
 
 /**
- * PUT /api/admin/pricing/helpers — replace the helper tariff: the floor bands
- * (`HelperFloorBand`, wholesale) and the helper rules on the `PricingConfig`
- * singleton (max helpers per location, included minutes, overtime increment
- * and fee, elevator discount).
+ * PUT /api/admin/pricing/helpers — replace the helper tariff: the helper rules
+ * on the `PricingConfig` singleton (rate per floor per helper, max helpers per
+ * location, included minutes, overtime increment and fee, elevator discount).
  *
- * The bands are replaced rather than patched one by one because their meaning
- * is collective — a band runs up to the next one's floor — and the validator
- * can only guarantee "a band at floor 0 exists, no duplicates" over the whole
- * set. Delete-then-create inside the transaction means the table is never
- * observed half-edited.
+ * The rules, the `tariffVersion` bump and the audit row commit together.
  *
- * Bands, rules, the `tariffVersion` bump and the audit row commit together.
+ * (The legacy `HelperFloorBand` table is no longer read or written: helper
+ * pricing is `helpers × floor × helperRatePerFloor` since the per-floor rate
+ * replaced the floor bands.)
  */
 export async function PUT(request: Request): Promise<NextResponse> {
   const authorized = await authorizeAdminApi(ALLOWED_ROLES);
@@ -60,19 +57,10 @@ export async function PUT(request: Request): Promise<NextResponse> {
     );
   }
 
-  const { bands, rules } = parsed.data;
+  const { rules } = parsed.data;
 
   await prisma.$transaction(async (tx) => {
-    const [beforeBands, { config: beforeConfig }] = await Promise.all([
-      tx.helperFloorBand.findMany({
-        select: { minFloor: true, ratePerHelper: true },
-        orderBy: { minFloor: "asc" },
-      }),
-      readPricingConfig(tx),
-    ]);
-
-    await tx.helperFloorBand.deleteMany({});
-    await tx.helperFloorBand.createMany({ data: bands });
+    const { config: beforeConfig } = await readPricingConfig(tx);
 
     const tariffVersion = await bumpTariffVersion(tx, rules);
 
@@ -80,11 +68,11 @@ export async function PUT(request: Request): Promise<NextResponse> {
       {
         actorId: authorized.context.actorId,
         action: "helper_tariff.update",
-        entityType: "HelperFloorBand",
+        entityType: "PricingConfig",
+        entityId: "1",
         metadata: {
           tariffVersion,
           before: {
-            bands: beforeBands,
             rules: {
               maxHelpers: beforeConfig.maxHelpers,
               helperIncludedMinutes: beforeConfig.helperIncludedMinutes,
@@ -93,9 +81,10 @@ export async function PUT(request: Request): Promise<NextResponse> {
               helperOvertimeFeePerIncrement:
                 beforeConfig.helperOvertimeFeePerIncrement,
               elevatorDiscount: beforeConfig.elevatorDiscount,
+              helperRatePerFloor: beforeConfig.helperRatePerFloor,
             },
           },
-          after: { bands, rules },
+          after: { rules },
         },
       },
       tx,
