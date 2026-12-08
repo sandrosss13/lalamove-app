@@ -3,6 +3,7 @@ import {
   HOME_SECTION_HEADING,
   HOME_SECTION_SPACING,
 } from "@/components/landing/landing-home-styles";
+import { LandingLink } from "@/components/landing/landing-link";
 import { type HowItWorksContent } from "@/lib/admin/home-page-content";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,14 @@ import { cn } from "@/lib/utils";
  * slab on the grey dark page read as a hole, not a panel — with the heading and a row of numbered steps. The number is the
  * step's position, not authored. Renders nothing without steps.
  */
-export function LandingStepsPanel({ content }: { content: HowItWorksContent }) {
+export function LandingStepsPanel({
+  content,
+  seeMore,
+}: {
+  content: HowItWorksContent;
+  /** Link to this section's full page; the homepage passes it, the page itself does not. */
+  seeMore?: { label: string; href: string };
+}) {
   if (content.steps.length === 0) {
     return null;
   }
@@ -47,6 +55,14 @@ export function LandingStepsPanel({ content }: { content: HowItWorksContent }) {
             </li>
           ))}
         </ol>
+        {seeMore ? (
+          <LandingLink
+            href={seeMore.href}
+            className="mt-[clamp(24px,3vw,36px)] inline-block text-[14.5px] font-semibold text-home-accent transition-colors hover:text-home-on-night"
+          >
+            {seeMore.label} →
+          </LandingLink>
+        ) : null}
       </div>
     </section>
   );

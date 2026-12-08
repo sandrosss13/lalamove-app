@@ -195,11 +195,19 @@ export const ADMIN_NAV: AdminNavSection[] = [
         adminRoles: ["SUPER_ADMIN", "CONTENT_MANAGER"],
       },
       {
-        // The marketing photo on each `VehicleTypeSpec`, and nothing else about
-        // one: payload and dimensions are operational data that drives order
-        // matching, so they stay out of the back office entirely. Its tariff
-        // is edited under Pricing, by the finance role, not here.
-        label: "Vehicle Photos",
+        // The pages the public header opens (How it works, Drivers, Vehicles,
+        // Coverage, FAQ): their own copy, and the homepage section content
+        // they share.
+        label: "Site Pages",
+        labelKey: "admin.adminNav.sitePages",
+        href: "/admin/content/site-pages",
+        adminRoles: ["SUPER_ADMIN", "CONTENT_MANAGER"],
+      },
+      {
+        // Per vehicle type: homepage photo, order and visibility, the
+        // `/vehicles` page fields, and (super admin only) the physical
+        // specification. Its tariff is edited under Pricing, not here.
+        label: "Vehicles",
         labelKey: "admin.adminNav.vehiclePhotos",
         href: "/admin/content/vehicle-photos",
         adminRoles: ["SUPER_ADMIN", "CONTENT_MANAGER"],

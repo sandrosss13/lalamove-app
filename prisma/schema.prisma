@@ -558,17 +558,17 @@ enum GeorgianCity {
 /// pricing are data (seeded), not hardcoded UI constants, so they can be tuned without
 /// a code change. `code` is the stable identifier other tables and UI option lists key on.
 model VehicleTypeSpec {
-  id                String            @id @default(cuid())
-  code              String            @unique
-  label             String
-  category          VehicleCategory
-  maxPayloadKg      Float
-  cargoLengthM      Float
-  cargoWidthM       Float
+  id                 String            @id @default(cuid())
+  code               String            @unique
+  label              String
+  category           VehicleCategory
+  maxPayloadKg       Float
+  cargoLengthM       Float
+  cargoWidthM        Float
   /// `0` means "open / no height limit" (an open flatbed has no cargo box), not a
   /// literal zero-height constraint.
-  cargoHeightM      Float
-  loadingAccessType LoadingAccessType
+  cargoHeightM       Float
+  loadingAccessType  LoadingAccessType
   /// Which load spaces this vehicle type offers. Drives the client-facing body
   /// filter on the booking form, so the taxonomy owns the mapping rather than a
   /// literal table inside a component — a new vehicle type is filterable the
@@ -578,7 +578,7 @@ model VehicleTypeSpec {
   /// one body: a reefer can run its box dry, and a curtainsider opens along both
   /// sides. Empty by default, which reads as "offers no body the filter knows
   /// about" and simply hides the type from every filtered grid until seeded.
-  bodyTypes         ChassisType[]
+  bodyTypes          ChassisType[]
   /// Public Supabase Storage URL of a marketing photo for this vehicle class,
   /// set by a content manager from the back office (never by a driver, and
   /// never by the seed). It lives in the public `site-media` bucket, so the
@@ -594,7 +594,7 @@ model VehicleTypeSpec {
   /// Not to be confused with `Vehicle.photoUrls`, which holds the photos a
   /// driver uploads of their own specific vehicle into the separate
   /// `vehicle-photos` bucket. This one is a picture of the *class*.
-  imageUrl          String?
+  imageUrl           String?
   /// Whether this type appears on the public marketing surfaces built from
   /// `useLandingVehicleTypes` (homepage vehicle catalogue, homepage booking
   /// card, category tiles, city landing pages). Set by a content manager from
@@ -604,17 +604,30 @@ model VehicleTypeSpec {
   /// onboarding, vehicle forms, pricing, orders and the load board never read
   /// it, and it is unrelated to `visibleVehicleTypeWhere()`, which withholds a
   /// type from *every* surface until the fleet can serve it.
-  showOnHomepage    Boolean           @default(true)
+  showOnHomepage     Boolean           @default(true)
   /// Position of this type among the homepage cards of its own `category`
   /// (Medium / Heavy tab), ascending; ties fall back to `label`. Rewritten
   /// densely to `0..n-1` per category by the admin reorder endpoint. Marketing
   /// only — the booking form keeps its own cheapest-first order.
-  homepageSortOrder Int               @default(0)
-  pricingRule       PricingRule?
-  vehicles          Vehicle[]
-  orders            Order[]
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  homepageSortOrder  Int               @default(0)
+  /// Whether this type is listed on the public `/vehicles` page. Set from
+  /// Admin → Content → Vehicles. Marketing-only, independent of
+  /// `showOnHomepage`, and never read by booking, pricing or dispatch.
+  showOnVehiclesPage Boolean           @default(true)
+  /// Optional short marketing blurb for the `/vehicles` page, per language.
+  /// Display-only; null shows nothing.
+  descriptionEn      String?
+  descriptionKa      String?
+  /// Cooling temperature range in °C a refrigerated body holds, shown on the
+  /// `/vehicles` page. Either bound may be null (open-ended); both null means
+  /// "not stated". Display-only: cargo-fit and dispatch never read these.
+  minTempC           Float?
+  maxTempC           Float?
+  pricingRule        PricingRule?
+  vehicles           Vehicle[]
+  orders             Order[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 }
 
 /// The admin-editable catalogue of everyday items a client picks from in the

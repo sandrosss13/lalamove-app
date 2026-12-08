@@ -10,6 +10,7 @@ import {
 import { audienceForHost, clientOrigin, merchantOrigin } from "@/lib/host";
 import { prisma } from "@/lib/prisma";
 import {
+  CLIENT_UNGATED_PATHS,
   clientLandingPaths,
   isIndexableDeployment,
   requestHost,
@@ -25,7 +26,8 @@ import { IS_CLIENT_UNDER_CONSTRUCTION } from "@/lib/under-construction";
  * - Client host: the landing page and every city and service landing page in
  *   both languages, plus — once the pre-launch gate is off — every published
  *   static page. The city and service pages are exempt from the gate, so they
- *   are listed (with no database read) either way.
+ *   are listed (with no database read) either way. The vehicles page joins
+ *   them once the gate is off.
  * - Merchant host: driver sign-up in both languages.
  * - Admin host, unknown hosts, non-public deployments: empty.
  */
@@ -143,7 +145,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       // only, and while it is on every page but the root and the (exempt) city
       // and service pages is a duplicate of the "coming soon" page.
       const gated = IS_CLIENT_UNDER_CONSTRUCTION && audience === "CLIENT";
-      return gated ? pages : [...pages, ...(await staticPageEntries(origin))];
+      if (gated) {
+        return pages;
+      }
+      const ungatedPages = CLIENT_UNGATED_PATHS.flatMap((path) =>
+        localizedEntries(origin, path, LOCALES),
+      );
+      return [...pages, ...ungatedPages, ...(await staticPageEntries(origin))];
     }
     case "MERCHANT": {
       const origin = merchantOrigin();

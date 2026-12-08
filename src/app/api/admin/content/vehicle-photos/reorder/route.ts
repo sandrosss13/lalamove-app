@@ -7,7 +7,10 @@ import type { AdminVehiclePhotoListResponse } from "@/app/api/admin/content/vehi
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { writeAuditLog } from "@/lib/admin/audit";
 import { revalidateHomePage } from "@/lib/admin/home-page-data";
-import { listAdminVehiclePhotoRows } from "@/lib/admin/vehicle-photos";
+import {
+  SPEC_EDIT_ROLES,
+  listAdminVehiclePhotoRows,
+} from "@/lib/admin/vehicle-photos";
 import { prisma } from "@/lib/prisma";
 import { planVehicleReorder } from "@/lib/vehicle-homepage-display";
 
@@ -149,6 +152,9 @@ export async function PUT(request: Request): Promise<NextResponse> {
 
   const body: AdminVehiclePhotoListResponse = {
     items: await listAdminVehiclePhotoRows(),
+    canEditSpecs: SPEC_EDIT_ROLES.includes(
+      authorized.context.systemUserProfile.adminRole,
+    ),
   };
 
   return NextResponse.json(body, { status: 200 });

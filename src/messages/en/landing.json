@@ -36,5 +36,45 @@
   },
   "landingVehicleTypes": {
     "couldNotLoadTheVehicleTypes": "Could not load the vehicle types. Please refresh and try again."
+  },
+  "sitePageLinks": {
+    "seeMore": "Learn more"
+  },
+  "vehiclesPage": {
+    "jumpTo": "Jump to a duty class",
+    "categories": {
+      "MEDIUM_DUTY": "Medium duty",
+      "HEAVY_DUTY": "Heavy duty"
+    },
+    "payload": "Max payload",
+    "payloadValue": "{kg} kg",
+    "dimensions": "Cargo space (L × W × H)",
+    "dimensionsValue": "{length} × {width} × {height} m",
+    "dimensionsOpenValue": "{length} × {width} m, open top",
+    "volume": "Volume",
+    "volumeValue": "{volume} m³",
+    "body": "Body",
+    "bodyTypes": {
+      "DRY_BOX": "Dry box",
+      "REFRIGERATED": "Refrigerated",
+      "OPEN_CHASSIS": "Open chassis"
+    },
+    "cooling": "Cooling",
+    "coolingRange": "{min} to {max}",
+    "coolingFrom": "from {min}",
+    "coolingUpTo": "up to {max}",
+    "coolingRefrigerated": "Refrigerated",
+    "coolingNone": "No cooling",
+    "loading": "Loading",
+    "loadingAccess": {
+      "REAR_DOOR": "Rear doors",
+      "SIDE_DOOR": "Side door",
+      "RAMP": "Ramp",
+      "TAIL_LIFT": "Tail lift",
+      "OPEN_FLATBED": "Open flatbed, any side"
+    },
+    "book": "Book",
+    "bookVehicle": "Book a {vehicle}",
+    "empty": "No vehicles to show right now. Please check back soon."
   }
 }

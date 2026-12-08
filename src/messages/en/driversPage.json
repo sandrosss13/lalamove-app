@@ -1,0 +1,82 @@
+{
+  "hero": {
+    "companyCta": "Register a logistics company"
+  },
+  "jobOffer": {
+    "label": "Example of a job offer in the zomo Driver app: pickup in Tbilisi, drop-off in Kutaisi, the cargo, a fixed payout, and Decline and Accept buttons.",
+    "newOffer": "New job offer",
+    "pickup": "Pickup",
+    "pickupPlace": "Tbilisi",
+    "dropOff": "Drop-off",
+    "dropOffPlace": "Kutaisi",
+    "cargo": "Cargo type and weight",
+    "fixedPayout": "Fixed payout",
+    "decline": "Decline",
+    "accept": "Accept"
+  },
+  "app": {
+    "eyebrow": "The zomo Driver app",
+    "title": "Your whole job, in one app",
+    "intro": "We built a mobile app just for drivers, for Android and iPhone, in Georgian and English. Sign up, get job offers, drive the job, prove the delivery and get paid — all from your phone.",
+    "featuresLabel": "What the app does",
+    "features": {
+      "offers": {
+        "title": "Job offers pushed to you",
+        "body": "New jobs that fit your vehicle arrive as a notification, with the route, the cargo and the payout."
+      },
+      "loadBoard": {
+        "title": "Load board and map",
+        "body": "Browse open loads as a list or on the map and claim the ones you want."
+      },
+      "returnTrips": {
+        "title": "Return trips and route alerts",
+        "body": "Find a load for the way back, and get alerted when a job matches your usual route."
+      },
+      "proof": {
+        "title": "Proof of delivery",
+        "body": "Mark the job delivered in the app with a photo or the recipient's signature, saved to the order."
+      },
+      "orders": {
+        "title": "Orders and calendar",
+        "body": "Upcoming jobs on a calendar, past jobs with their receipts, and a way to report a problem."
+      },
+      "wallet": {
+        "title": "Earnings and wallet",
+        "body": "See what you have earned, keep it in your zomo wallet and withdraw it to your bank account."
+      },
+      "documents": {
+        "title": "Documents and vehicles",
+        "body": "Keep your licence, ID and vehicle documents up to date in your account."
+      },
+      "support": {
+        "title": "Support in the app",
+        "body": "Reach the zomo team from the app whenever something comes up on a job."
+      }
+    },
+    "storesLabel": "Download the zomo Driver app",
+    "getItOn": "Get it on",
+    "downloadOn": "Download on the",
+    "comingSoon": "Coming soon"
+  },
+  "walletPhone": {
+    "label": "Example of the earnings screen in the zomo Driver app: the wallet balance with a Withdraw to bank button, this week's earnings by day, and recent jobs.",
+    "earnings": "Earnings",
+    "online": "Online",
+    "balance": "Wallet balance",
+    "withdraw": "Withdraw to bank",
+    "thisWeek": "This week",
+    "tripOne": "Tbilisi → Gori",
+    "tripTwo": "Rustavi → Tbilisi"
+  },
+  "payouts": {
+    "eyebrow": "Fixed payouts",
+    "stepsLabel": "How a payout reaches you",
+    "seePayout": "See the payout",
+    "deliver": "Deliver the job",
+    "paid": "Paid to your wallet"
+  },
+  "ctaBand": {
+    "title": "Your van. Your hours. Fixed payouts.",
+    "text": "Sign up with your phone number in a couple of minutes."
+  }
+}

@@ -125,7 +125,17 @@ const NOT_FOUND_PATH = "/__not-found";
  * bare root is special-cased to the dashboard before this list is consulted
  * (see `MERCHANT_HOME`).
  */
-const CLIENT_ONLY_EXACT = ["/", "/home", "/orders"];
+const CLIENT_ONLY_EXACT = [
+  "/",
+  "/home",
+  "/orders",
+  // The site pages the header opens (`SITE_PAGE_PATHS`): customer marketing.
+  "/how-it-works",
+  "/drivers",
+  "/vehicles",
+  "/coverage",
+  "/faq",
+];
 
 /**
  * Paths that only make sense on the client host, matched as a prefix (the

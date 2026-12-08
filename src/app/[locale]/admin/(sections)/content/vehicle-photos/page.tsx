@@ -15,6 +15,8 @@ import type {
 } from "@/app/api/admin/content/vehicle-photos/route";
 import { AdminImageUpload } from "@/components/admin/content/admin-image-upload";
 import { moveAt } from "@/components/admin/content/home-page-cms/shared";
+import { VehicleTypeDetailsEditor } from "@/components/admin/content/vehicle-type-details-editor";
+import { SitePageCopyEditor } from "@/components/admin/content/site-pages/site-page-copy-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -82,6 +84,10 @@ type VehiclePhotoCardProps = {
   onMove: (direction: -1 | 1) => void;
   /** Shows (`true`) or hides (`false`) this type on the homepage. */
   onToggleVisibility: (showOnHomepage: boolean) => void;
+  /** Whether the caller may edit the physical specification. */
+  canEditSpecs: boolean;
+  /** Reloads the list after a `/vehicles` page or spec save. */
+  onDetailsSaved: () => void;
 };
 
 /**
@@ -103,6 +109,8 @@ function VehiclePhotoCard({
   moveDisabled,
   onMove,
   onToggleVisibility,
+  canEditSpecs,
+  onDetailsSaved,
 }: VehiclePhotoCardProps) {
   const t = useTranslations("admin.adminContentVehiclePhotos");
   const tShared = useTranslations("common.shared");
@@ -293,14 +301,23 @@ function VehiclePhotoCard({
           {error}
         </p>
       ) : null}
+
+      <VehicleTypeDetailsEditor
+        vehicleType={vehicleType}
+        canEditSpecs={canEditSpecs}
+        onSaved={onDetailsSaved}
+      />
     </div>
   );
 }
 
 /**
- * `/admin/content/vehicle-photos` — how each vehicle type is presented on the
- * public homepage: its marketing photo, its position within its duty class
- * (Medium / Heavy), and whether the homepage shows it at all.
+ * `/admin/content/vehicle-photos` (labelled "Vehicles" in the nav) — the
+ * `/vehicles` page's own copy, and for each vehicle type: how it is presented
+ * on the public homepage (its marketing photo, its position within its duty
+ * class, whether the homepage shows it), its `/vehicles` page fields (listed
+ * or not, blurbs, cooling range) and — for a super admin — its physical
+ * specification.
  *
  * Order and visibility save immediately and optimistically: each arrow press
  * sends the duty class's whole new order to
@@ -319,11 +336,12 @@ function VehiclePhotoCard({
  * endpoints re-check the `adminRole` on every request, which is the real
  * boundary.
  *
- * **Only presentation is editable here, by design.** Payload ratings, cargo
- * dimensions, loading access and pricing all drive order matching and are not
- * content; `PATCH /api/admin/content/vehicle-photos/[id]` refuses a request
- * that so much as mentions them. Vehicle types are never created or deleted
- * here either — they come from the seed.
+ * **The physical specification is the one operational part.** Payload,
+ * cargo dimensions, loading access and bodies drive cargo-fit, dispatch
+ * matching and the load board; the `PATCH` accepts them from `SPEC_EDIT_ROLES`
+ * only, and the form says that a change applies at once. Pricing, `label`,
+ * `category` and `code` are not editable here, and vehicle types are never
+ * created or deleted here — they come from the seed.
  */
 export default function AdminVehiclePhotosPage() {
   const t = useTranslations("admin.adminContentVehiclePhotos");
@@ -331,6 +349,7 @@ export default function AdminVehiclePhotosPage() {
   const [vehicleTypes, setVehicleTypes] = useState<
     AdminVehiclePhotoRow[] | null
   >(null);
+  const [canEditSpecs, setCanEditSpecs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /** The row whose save is currently in flight — per row, not per page. */
@@ -370,6 +389,7 @@ export default function AdminVehiclePhotosPage() {
 
         const body = (await response.json()) as AdminVehiclePhotoListResponse;
         setVehicleTypes(body.items);
+        setCanEditSpecs(body.canEditSpecs);
         setLoading(false);
       } catch {
         // An abort is this effect being cleaned up (a newer load is already in
@@ -555,8 +575,11 @@ export default function AdminVehiclePhotosPage() {
   const items = vehicleTypes ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <SitePageCopyEditor page="vehicles" />
+
       <div className="flex flex-col gap-1">
+        <h2 className="text-sm font-semibold">{t("vehicleTypesSection")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("photosForTheVehicleCatalogueOn")}
         </p>
@@ -635,6 +658,8 @@ export default function AdminVehiclePhotosPage() {
                     onToggleVisibility={(showOnHomepage) =>
                       void handleToggleVisibility(vehicleType, showOnHomepage)
                     }
+                    canEditSpecs={canEditSpecs}
+                    onDetailsSaved={() => setReloadToken((token) => token + 1)}
                   />
                 ))}
               </div>

@@ -11,7 +11,10 @@ import { LandingThemeToggle } from "@/components/landing/landing-theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { Link } from "@/i18n/navigation";
 import {
+  homepageAnchorHref,
   migrateLegacyBrandCopy,
+  migrateLegacyNavHref,
+  type LegacyHrefContext,
   type NavContent,
 } from "@/lib/admin/home-page-content";
 import { useSession } from "@/lib/auth-client";
@@ -23,6 +26,19 @@ import { cn } from "@/lib/utils";
  */
 const NAV_LINK =
   "rounded-lg px-3.5 py-2.5 text-[14.5px] font-medium whitespace-nowrap text-home-ink transition-colors hover:bg-home-chip [&:lang(ka)]:px-2.5 [&:lang(ka)]:text-[13px]";
+
+/**
+ * The nav link for the page being shown (site pages only): an orange
+ * underline. Padding drops by the border's 2px so the label does not move.
+ */
+const NAV_LINK_ACTIVE =
+  "rounded-b-none border-b-2 border-home-accent pb-2 font-semibold";
+
+/** Compares hrefs ignoring surrounding whitespace and a trailing slash. */
+function normalizeNavHref(href: string): string {
+  const trimmed = href.trim();
+  return trimmed.length > 1 ? trimmed.replace(/\/+$/, "") : trimmed;
+}
 
 const OUTLINE_BUTTON =
   "inline-flex items-center justify-center rounded-full border border-home-line px-[18px] py-[10px] text-[14.5px] font-semibold whitespace-nowrap text-home-ink transition-colors hover:bg-home-chip";
@@ -52,7 +68,32 @@ const SOLID_BUTTON =
  * or a cached `/` — so that visitor still gets their account link and Sign
  * out instead of Sign in / Sign up.
  */
-export function LandingSiteHeader({ content }: { content: NavContent }) {
+export function LandingSiteHeader({
+  content,
+  onSubpage = false,
+  activeHref,
+}: {
+  content: NavContent;
+  /**
+   * Rendered on a page other than the homepage: a remaining in-page anchor
+   * then points at that section of the homepage (see `homepageAnchorHref`).
+   */
+  onSubpage?: boolean;
+  /**
+   * The path of the page being shown (`/how-it-works`). The main nav link
+   * resolving to it is marked `aria-current="page"` and underlined. Left out
+   * on the homepage, which renders exactly as before.
+   */
+  activeHref?: string;
+}) {
+  const resolveHref = (href: string, context: LegacyHrefContext) => {
+    const migrated = migrateLegacyNavHref(href, context);
+    return onSubpage ? homepageAnchorHref(migrated) : migrated;
+  };
+  const activeNavHref =
+    activeHref === undefined ? undefined : normalizeNavHref(activeHref);
+  const isActiveNavHref = (resolved: string) =>
+    activeNavHref !== undefined && normalizeNavHref(resolved) === activeNavHref;
   const t = useTranslations("landing.landingNavPill");
   const tShared = useTranslations("common.shared");
 
@@ -167,7 +208,7 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
               {utilityLinks.map((link) => (
                 <LandingLink
                   key={`${link.label}-${link.href}`}
-                  href={link.href}
+                  href={resolveHref(link.href, "footer")}
                   className="text-inherit transition-colors hover:text-home-on-night"
                 >
                   {link.label}
@@ -203,15 +244,22 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
             aria-label={t("primaryNavigation")}
             className="hidden flex-auto gap-1 xl:flex [&:lang(ka)]:gap-0"
           >
-            {content.links.map((link) => (
-              <LandingLink
-                key={`${link.label}-${link.href}`}
-                href={link.href}
-                className={NAV_LINK}
-              >
-                {link.label}
-              </LandingLink>
-            ))}
+            {content.links.map((link) => {
+              const href = resolveHref(link.href, "nav");
+              const isActive = isActiveNavHref(href);
+              return (
+                <LandingLink
+                  key={`${link.label}-${link.href}`}
+                  href={href}
+                  ariaCurrent={isActive ? "page" : undefined}
+                  className={
+                    isActive ? cn(NAV_LINK, NAV_LINK_ACTIVE) : NAV_LINK
+                  }
+                >
+                  {link.label}
+                </LandingLink>
+              );
+            })}
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
@@ -250,16 +298,26 @@ export function LandingSiteHeader({ content }: { content: NavContent }) {
             className="border-t border-home-line bg-home-surface xl:hidden"
           >
             <div className={cn(HOME_CONTAINER, "flex flex-col gap-1 py-3")}>
-              {content.links.map((link) => (
-                <LandingLink
-                  key={`${link.label}-${link.href}`}
-                  href={link.href}
-                  onClick={closeMenu}
-                  className={cn(NAV_LINK, "flex min-h-11 items-center")}
-                >
-                  {link.label}
-                </LandingLink>
-              ))}
+              {content.links.map((link) => {
+                const href = resolveHref(link.href, "nav");
+                const isActive = isActiveNavHref(href);
+                return (
+                  <LandingLink
+                    key={`${link.label}-${link.href}`}
+                    href={href}
+                    onClick={closeMenu}
+                    ariaCurrent={isActive ? "page" : undefined}
+                    className={cn(
+                      NAV_LINK,
+                      "flex min-h-11 items-center",
+                      isActive && NAV_LINK_ACTIVE,
+                      isActive && "self-start",
+                    )}
+                  >
+                    {link.label}
+                  </LandingLink>
+                );
+              })}
               <div className="mt-2 flex gap-2 border-t border-home-line pt-3 [&>*]:flex-1">
                 {accountActions("panel")}
               </div>
