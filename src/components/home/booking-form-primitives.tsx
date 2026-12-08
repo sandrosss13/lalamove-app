@@ -174,10 +174,26 @@ const BREAKDOWN_VALUE_CLASSES = "font-price text-[0.8125rem] text-paper";
 export function BreakdownRow({
   label,
   value,
+  emphasized = false,
 }: {
   label: string;
   value: string;
+  /**
+   * The total: heavier, larger and ruled off from the lines above it, so the
+   * figure the client pays never reads as just another line.
+   */
+  emphasized?: boolean;
 }) {
+  if (emphasized) {
+    return (
+      <div className="mt-1.5 flex items-baseline justify-between gap-4 border-t border-line pt-3">
+        <dt className="text-sm font-semibold text-paper">{label}</dt>
+        <dd className="font-price text-lg font-semibold text-paper tabular-nums">
+          {value}
+        </dd>
+      </div>
+    );
+  }
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className={BREAKDOWN_TERM_CLASSES}>{label}</dt>
