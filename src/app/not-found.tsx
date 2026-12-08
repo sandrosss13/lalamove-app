@@ -1,6 +1,18 @@
+import type { Metadata } from "next";
+
 import { LOCALE_LABELS, LOCALES, withLocalePrefix } from "@/i18n/routing";
+import { BRAND_NAME } from "@/lib/brand";
 
 import "./globals.css";
+
+/**
+ * Both languages in one title, for the same reason the page body carries both:
+ * there is no locale to pick one by. Without it the tab (and any crawler
+ * report) shows a bare URL.
+ */
+export const metadata: Metadata = {
+  title: `გვერდი ვერ მოიძებნა · Page not found | ${BRAND_NAME}`,
+};
 
 /**
  * The 404 for a URL that never reached a locale.
