@@ -90,6 +90,7 @@ export default async function AdminOrdersPage({
         dropoffAddress: true,
         price: true,
         serviceLevelAdjustment: true,
+        vatAmount: true,
         overtimeFee: true,
         helperOvertimeFee: true,
         client: { select: { name: true, email: true, phoneNumber: true } },

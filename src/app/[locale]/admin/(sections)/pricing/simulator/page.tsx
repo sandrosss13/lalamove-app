@@ -17,6 +17,7 @@ import {
   computeQuote,
   isManualQuoteRequired,
   serviceLevelAdjustment,
+  withVat,
   type LocationHelp,
 } from "@/lib/pricing-engine";
 import { PricingPageFrame } from "@/components/admin/pricing/pricing-page-frame";
@@ -421,6 +422,14 @@ function QuoteSimulator({ snapshot }: { snapshot: AdminPricingResponse }) {
                     {tp("simClientTotal")}
                   </TableHead>
                   <TableHead className="text-right">
+                    {tp("simVat", {
+                      percent: fractionToPercent(snapshot.config.vatRate),
+                    })}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {tp("simClientTotalInclVat")}
+                  </TableHead>
+                  <TableHead className="text-right">
                     {tp("simCommission", {
                       percent: fractionToPercent(commissionRate),
                     })}
@@ -442,13 +451,23 @@ function QuoteSimulator({ snapshot }: { snapshot: AdminPricingResponse }) {
                     helperFee: quote.helperFee,
                     commissionRate,
                   });
+                  // VAT on top of the client's subtotal; commission and
+                  // payout above are computed before it.
+                  const charge = withVat(
+                    payout.commissionBasis + payout.helperPayout,
+                    snapshot.config.vatRate,
+                  );
                   return (
                     <TableRow key={level}>
                       <TableCell>{tp(`serviceLevels.${level}`)}</TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {formatGel(
-                          payout.commissionBasis + payout.helperPayout,
-                        )}
+                        {formatGel(charge.subtotal)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatGel(charge.vatAmount)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-semibold">
+                        {formatGel(charge.total)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatGel(payout.commission)}

@@ -78,6 +78,8 @@ const ORDER_EMAIL_SELECT = {
   payment: { select: { status: true } },
   price: true,
   serviceLevelAdjustment: true,
+  vatRate: true,
+  vatAmount: true,
   overtimeFee: true,
   helperOvertimeFee: true,
   assemblyFee: true,

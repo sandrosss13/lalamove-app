@@ -1362,7 +1362,7 @@
     "simDropoffHelpers": "Dropoff helpers",
     "simPrice": "Quoted total (Regular)",
     "simServiceLevel": "Service level",
-    "simClientTotal": "Client pays",
+    "simClientTotal": "Client pays (excl. VAT)",
     "simCommission": "Commission ({percent}%)",
     "simDriverPayout": "Driver payout",
     "serviceLevels": {
@@ -1387,7 +1387,8 @@
       "intercityThresholdKm": "Intercity threshold (km)",
       "manualQuoteThresholdKm": "Manual quote threshold (km)",
       "quoteValidityMinutes": "Quote validity (minutes)",
-      "defaultReturnAllowance": "Default return allowance"
+      "defaultReturnAllowance": "Default return allowance",
+      "vatRate": "VAT rate (%)"
     },
     "columns": {
       "cityBaseFare": "Base",
@@ -1405,8 +1406,11 @@
       "elevatorDiscount": "Taken off the helper fee when a cargo or passenger elevator can be used.",
       "intercityThresholdKm": "When a pickup or dropoff city cannot be recognised, trips shorter than this count as city trips.",
       "manualQuoteThresholdKm": "Above this distance no automatic price is given; the client is asked to contact support.",
-      "quoteValidityMinutes": "How long a quoted price is honoured before the client must re-quote."
-    }
+      "quoteValidityMinutes": "How long a quoted price is honoured before the client must re-quote.",
+      "vatRate": "Added on top of everything the client pays (transport incl. service level, helpers, assembly). Commission and driver payout are computed before VAT."
+    },
+    "simVat": "VAT {percent}%",
+    "simClientTotalInclVat": "Client pays incl. VAT"
   },
   "pricingValidation": {
     "bodyMustBeObject": "The request body must be a JSON object.",

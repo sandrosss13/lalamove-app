@@ -59,6 +59,32 @@ function formatGel(amountGel: number): string {
   return `₾${GEL_FORMAT.format(amountGel)}`;
 }
 
+/**
+ * The VAT line (when the order carries VAT) and the total — labelled
+ * "Total incl. VAT" then. A pre-VAT order (vatGel 0/absent) gets the plain
+ * "Total" row it always had.
+ */
+function pushVatRows(
+  rows: EmailRow[],
+  data: { totalGel: number; vatGel?: number; vatRate?: number },
+  t: Translator,
+): void {
+  const vat = data.vatGel ?? 0;
+  if (vat > 0) {
+    rows.push({
+      label: t("details.vat", {
+        rate: Math.round((data.vatRate ?? 0) * 1000) / 10,
+      }),
+      value: formatGel(vat),
+    });
+  }
+  rows.push({
+    label: vat > 0 ? t("details.totalInclVat") : t("details.total"),
+    value: formatGel(data.totalGel),
+    strong: true,
+  });
+}
+
 function intlLocale(locale: OrderEmailBase["locale"]): string {
   return locale === "ka" ? "ka-GE" : "en-GB";
 }
@@ -292,11 +318,7 @@ function confirmedBlocks(
   if (payment) {
     rows.push({ label: t("details.payment"), value: payment });
   }
-  rows.push({
-    label: t("details.total"),
-    value: formatGel(data.totalGel),
-    strong: true,
-  });
+  pushVatRows(rows, data, t);
 
   return compact([
     { kind: "paragraph", text: t("confirmed.intro") },
@@ -382,11 +404,7 @@ function deliveredBlocks(
       value: formatGel(data.overtimeGel),
     });
   }
-  rows.push({
-    label: t("details.total"),
-    value: formatGel(data.totalGel),
-    strong: true,
-  });
+  pushVatRows(rows, data, t);
 
   return compact([
     introText ? { kind: "paragraph", text: introText } : null,

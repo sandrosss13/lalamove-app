@@ -94,7 +94,7 @@ export type CheckoutPaymentPanelProps = BookingPaymentOptions & {
    */
   guest?: boolean;
   /**
-   * What the client owes, in GEL — `price + serviceLevelAdjustment`, computed by
+   * What the client owes, in GEL — `orderChargeTotal` (VAT included), computed by
    * the page from the persisted order row. Named on the Pay button so the figure
    * on the control matches the total in the breakdown beside it. The server
    * recomputes it from the same columns when it writes the `Payment` row; this

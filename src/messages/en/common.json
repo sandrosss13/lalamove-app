@@ -472,7 +472,11 @@
       "DISASSEMBLY": "Disassembly",
       "ASSEMBLY": "Assembly",
       "DISASSEMBLY_REASSEMBLY": "Disassembly & reassembly"
-    }
+    },
+    "vatLine": "VAT {rate}%",
+    "subtotalExclVat": "Subtotal (excl. VAT)",
+    "totalInclVat": "Total incl. VAT",
+    "inclVat": "incl. VAT"
   },
   "stopInfo": {
     "building": "Building",

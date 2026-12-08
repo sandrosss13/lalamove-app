@@ -19,6 +19,7 @@ import { OrderPhotoGallery } from "@/components/order-photo-gallery";
 import { OrderDocumentDownload } from "@/components/orders/order-document-download";
 import { Badge } from "@/components/ui/badge";
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
+import { orderSubtotal, vatPercent } from "@/lib/pricing-engine";
 import { cargoCategoryLabel, cargoHandlingTagLabel } from "@/lib/cargo";
 import { loadOrderPhotoViews } from "@/lib/order-photos/views";
 import {
@@ -161,6 +162,9 @@ export default async function AdminOrderDetailPage({
       dropoffHelperFee: true,
       helperOvertimeFee: true,
       assemblyFee: true,
+      // VAT on top of the client's subtotal; 0 on a pre-VAT order.
+      vatRate: true,
+      vatAmount: true,
       // Lines with a furniture service booked, for the "Assembly" field.
       items: {
         where: { assemblyService: { not: null } },
@@ -699,8 +703,28 @@ export default async function AdminOrderDetailPage({
                 value={formatGel(order.helperOvertimeFee)}
               />
             ) : null}
+            {/* VAT (ZOMO's, never in the driver payout); absent on a
+                pre-VAT order. */}
+            {order.vatAmount !== 0 ? (
+              <>
+                <Field
+                  label={tShared("subtotalExclVat")}
+                  value={formatGel(orderSubtotal(order))}
+                />
+                <Field
+                  label={tShared("vatLine", {
+                    rate: vatPercent(order.vatRate),
+                  })}
+                  value={formatGel(order.vatAmount)}
+                />
+              </>
+            ) : null}
             <Field
-              label={tShared("total")}
+              label={
+                order.vatAmount !== 0
+                  ? tShared("totalInclVat")
+                  : tShared("total")
+              }
               value={<span className="font-semibold">{formatGel(total)}</span>}
             />
             <Field

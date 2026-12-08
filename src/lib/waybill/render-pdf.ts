@@ -484,7 +484,8 @@ export type VatLine = {
 };
 
 /**
- * "Amount excl. VAT" and "VAT 18%": a breakdown of the VAT-inclusive total, not
+ * "Amount excl. VAT" and "VAT 18%": a breakdown of the VAT-inclusive total (VAT
+ * stamped on top at booking, or backed out of a pre-VAT order's total), not
  * extra charges. Net is `total − vat` (both from `view.finance`), so the two
  * printed lines add up to the printed total to the tetri.
  */

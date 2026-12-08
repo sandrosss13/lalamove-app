@@ -80,7 +80,9 @@ import {
   quoteFailureMessage,
   quoteFailureStatus,
   serviceLevelAdjustment,
+  withVat,
 } from "@/lib/pricing";
+import { roundCurrency } from "@/lib/pricing-engine";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 
 /**
@@ -136,6 +138,9 @@ export type OrderDetailColumns = {
   price: number;
   serviceLevel: CreateOrderInput["serviceLevel"];
   serviceLevelAdjustment: number;
+  /** VAT on top of `price + serviceLevelAdjustment` — see `Order.vatAmount`. */
+  vatRate: number;
+  vatAmount: number;
   commissionRate: number;
   driverPayout: number;
   /** Pricing model v1 columns — see the `Order` model. */
@@ -716,6 +721,7 @@ export async function prepareOrderWrite(
     vehicleTypeSpecId,
     breakdown,
     commissionRate,
+    vatRate,
     tariffVersion,
     quotedAt,
   } = result.estimate;
@@ -743,6 +749,12 @@ export async function prepareOrderWrite(
     serviceLevel,
     breakdown.transportFare,
   );
+
+  // VAT on top of everything the client pays (transport incl. the tier,
+  // helpers, assembly). Stamped with its rate so the order's breakdown keeps
+  // reading "VAT 18%" even if the rate is retuned. NOT an input to the payout
+  // below: commission and driver payout are computed before VAT.
+  const charge = withVat(roundCurrency(breakdown.price + adjustment), vatRate);
 
   // The platform's cut and the driver's share — see `quotedOrderPayout` in
   // `src/lib/orders/payout.ts`: commission on round(transport + adjustment) at
@@ -802,6 +814,8 @@ export async function prepareOrderWrite(
         price: breakdown.price,
         serviceLevel,
         serviceLevelAdjustment: adjustment,
+        vatRate: charge.vatRate,
+        vatAmount: charge.vatAmount,
         commissionRate,
         driverPayout: payout.driverPayout,
         tripType: breakdown.tripType,

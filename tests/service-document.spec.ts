@@ -85,6 +85,8 @@ test.describe("helpers", () => {
 const V1_ORDER: DocumentFinanceInput = {
   price: 150,
   serviceLevelAdjustment: 0,
+  vatAmount: 0,
+  vatRate: 0,
   overtimeFee: 0,
   helperOvertimeFee: 0,
   helperFee: 50,
@@ -131,6 +133,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       ...V1_ORDER,
       serviceLevelAdjustment: -10,
+      vatAmount: 0,
+      vatRate: 0,
     });
     expect(finance.total).toBe(140);
     expect(finance.discount).toBe(-10);
@@ -145,6 +149,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       ...V1_ORDER,
       serviceLevelAdjustment: 25,
+      vatAmount: 0,
+      vatRate: 0,
     });
     expect(finance.total).toBe(175);
     expect(finance.transport).toBe(125);
@@ -192,6 +198,8 @@ test.describe("computeDocumentFinance", () => {
     const finance = computeDocumentFinance({
       price: 80,
       serviceLevelAdjustment: -8,
+      vatAmount: 0,
+      vatRate: 0,
       overtimeFee: 0,
       helperOvertimeFee: 0,
       helperFee: 20,
@@ -223,6 +231,8 @@ test.describe("computeDocumentFinance", () => {
         dropoffHelperFee: dropoff,
         helperFee: pickup + dropoff,
         serviceLevelAdjustment: adj,
+        vatAmount: 0,
+        vatRate: 0,
         overtimeFee: overtime,
       });
       expectReconciles(finance);

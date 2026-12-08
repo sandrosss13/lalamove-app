@@ -799,7 +799,7 @@ model PricingConfig {
   /// Fallback when a city cannot be resolved: below this many km is CITY.
   intercityThresholdKm           Float    @default(40)
   /// Above this many km no automatic quote is given (`manual_quote_required`).
-  manualQuoteThresholdKm         Float    @default(600)
+  manualQuoteThresholdKm         Float    @default(1200)
   /// Return allowance for an intercity pair with no `RouteAllowance` row.
   defaultReturnAllowance         Float    @default(0.35)
   /// How long a quote is honoured — the estimate's `quoteExpiresAt`.
@@ -819,7 +819,10 @@ model PricingConfig {
   elevatorDiscount               Float    @default(0.3)
   /// GEL per floor, per helper, at each location: a stop's helper fee is
   /// helpers x floor x this (less the elevator discount). Ground floor = 0.
-  helperRatePerFloor             Float    @default(17)
+  helperRatePerFloor             Float    @default(10)
+  /// VAT added on top of everything the client pays (0..1; 0.18 = 18%). It
+  /// belongs to ZOMO: commission and driver payout are computed before it.
+  vatRate                        Float    @default(0.18)
   /// Fraction off (disassembly + assembly) when both are booked on one item.
   reassemblyDiscount             Float    @default(0.1)
   /// Per-unit assembly prices for a custom "Other item" the client placed in
@@ -1717,6 +1720,7 @@ model Order {
   //   assemblyFee   furniture disassembly/assembly charge (pass-through)
   //   price         transportFare + helperFee + assemblyFee  (quoted total BEFORE the tier)
   //   serviceLevelAdjustment  tier % of transportFare ONLY
+  //   vatAmount     round((price + adj) * vatRate) — added on top; client pays price + adj + vatAmount
   //   commissionRate  per vehicle & trip type (PricingRule.city/intercityCommissionRate)
   //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout + assemblyPayout
   //   overtimeDriverPayout  HISTORIC ONLY (overtime removed): was the
@@ -1780,6 +1784,15 @@ model Order {
   /// uncommissioned and already INCLUDED in `driverPayout` (so the transport
   /// part is `driverPayout - helperPayout - assemblyPayout`).
   assemblyPayout Float @default(0)
+
+  /// VAT added on top of the client's pre-VAT subtotal
+  /// (`price + serviceLevelAdjustment`), stamped at booking from
+  /// `PricingConfig.vatRate`: `vatAmount = round(subtotal * vatRate)`. The
+  /// client is charged `price + serviceLevelAdjustment + vatAmount`. VAT is
+  /// ZOMO's — never commissioned, never in `driverPayout`. Both 0 on orders
+  /// booked before VAT, which total exactly as they always did.
+  vatRate   Float @default(0)
+  vatAmount Float @default(0)
 
   /// `PricingConfig.tariffVersion` the order was priced at, and when the quote
   /// was computed. Null on pre-v1 orders.

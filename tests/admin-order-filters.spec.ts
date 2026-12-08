@@ -133,6 +133,7 @@ test("the total adds the tier adjustment and overtime, rounded to tetri", () => 
     adminOrderTotalGel({
       price: 100.1,
       serviceLevelAdjustment: 25.2,
+      vatAmount: 0,
       overtimeFee: 0,
     }),
   ).toBe(125.3);
@@ -140,6 +141,7 @@ test("the total adds the tier adjustment and overtime, rounded to tetri", () => 
     adminOrderTotalGel({
       price: 80,
       serviceLevelAdjustment: -8,
+      vatAmount: 0,
       overtimeFee: 12.5,
     }),
   ).toBe(84.5);

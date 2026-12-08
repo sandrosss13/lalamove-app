@@ -17,6 +17,11 @@ import { useCargoCategoryLabel } from "@/lib/cargo";
 import { loadBookingPaymentOptions } from "@/lib/home/booking-payment-options";
 import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
+import {
+  orderChargeTotal,
+  orderSubtotal,
+  vatPercent,
+} from "@/lib/pricing-engine";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import { BreakdownRow } from "@/components/home/booking-form-primitives";
 import { minimumFareApplied } from "@/components/home/booking-pricing";
@@ -100,6 +105,9 @@ const CHECKOUT_ORDER_SELECT = {
   price: true,
   serviceLevel: true,
   serviceLevelAdjustment: true,
+  // VAT stamped at booking; both 0 on an order booked before VAT.
+  vatRate: true,
+  vatAmount: true,
   // Pricing model v1: the transport charge and its trip type (intercity
   // carries the return-trip allowance), the fare components the minimum-fare
   // note is judged from, and the helpers/floor/elevator at each end. All the
@@ -188,11 +196,12 @@ export default async function CheckoutPage({
     redirect(await localeHref(`/checkout/${order.id}/success`));
   }
 
-  // What the client owes: the quoted fare plus whatever the tier did to it.
+  // What the client owes: the quoted fare plus whatever the tier did to it,
+  // plus VAT — the same `orderChargeTotal` the pay endpoint bills.
   // There is no after-the-fact time charge: helper and waiting overtime were
   // removed, so this is the whole bill. (`overtimeFee` is only ever non-zero on
   // historic orders, which never reach checkout again.)
-  const total = order.price + order.serviceLevelAdjustment;
+  const total = orderChargeTotal(order);
 
   // Which methods admin has switched on, the client's saved cards and their
   // account type — all three resolved server-side, because none is a decision
@@ -291,6 +300,8 @@ type CheckoutOrder = {
   price: number;
   serviceLevel: ServiceLevel;
   serviceLevelAdjustment: number;
+  vatRate: number;
+  vatAmount: number;
   vehicleTypeSpec: { code: string; label: string };
   baseFare: number;
   distanceFare: number;
@@ -432,7 +443,8 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
  * What it costs, itemised from the stored row.
  *
  * The lines reconcile exactly: transportation cost plus helper fee is the quoted
- * fare, and the tier's adjustment on top of that is the total.
+ * fare, the tier's adjustment on top of that is the subtotal, and VAT on top of
+ * that (when the order carries any) is the total.
  */
 function PriceBreakdownPanel({
   order,
@@ -530,11 +542,26 @@ function PriceBreakdownPanel({
           />
         ) : null}
 
+        {/* VAT on top of everything above; absent on an order booked before
+            VAT (vatAmount 0), which reads exactly as it always did. */}
+        {order.vatAmount > 0 ? (
+          <>
+            <BreakdownRow
+              label={tShared("subtotalExclVat")}
+              value={formatGel(orderSubtotal(order))}
+            />
+            <BreakdownRow
+              label={tShared("vatLine", { rate: vatPercent(order.vatRate) })}
+              value={formatGel(order.vatAmount)}
+            />
+          </>
+        ) : null}
+
         {/* Not a `BreakdownRow`: that primitive gives every line the same
             weight, and this is the figure the button beside it commits to. */}
         <div className="mt-1.5 flex items-baseline justify-between gap-4 border-t border-line pt-3">
           <dt className="text-sm font-semibold text-paper">
-            {tShared("total")}
+            {order.vatAmount > 0 ? tShared("totalInclVat") : tShared("total")}
           </dt>
           <dd className="font-price text-lg font-semibold text-paper tabular-nums">
             {formatGel(total)}

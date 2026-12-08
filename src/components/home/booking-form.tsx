@@ -127,6 +127,7 @@ import {
   type LoadPlan,
 } from "@/lib/orders/load-plan";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
+import { vatPercent, type ClientCharge } from "@/lib/pricing-engine";
 import {
   GOODS_SHORTCUTS,
   isGoodsShortcutCode,
@@ -230,7 +231,16 @@ type ServiceLevelPrices = Record<ServiceLevel, number>;
  * persisted row records the tier the order was booked at and what that tier
  * adjusted the fare by, not the three prices that were on offer at the time.
  */
-type Estimate = Quote & { serviceLevels: ServiceLevelPrices };
+type Estimate = Quote & {
+  serviceLevels: ServiceLevelPrices;
+  /**
+   * Each tier's figure itemised: pre-VAT subtotal, VAT and the VAT-inclusive
+   * total (= `serviceLevels`). Absent on an older response (read as no VAT).
+   */
+  serviceLevelCharges?: Record<ServiceLevel, ClientCharge>;
+  /** `PricingConfig.vatRate` the quote was computed at. */
+  vatRate?: number;
+};
 
 /**
  * The one field of the created order this form reads back: its id.
@@ -2588,9 +2598,13 @@ export function BookingForm({
    * than by applying a percentage here: both figures are the server's, so the
    * line can never disagree with the total printed under it.
    */
+  const serviceLevelCharge = estimate?.serviceLevelCharges?.[serviceLevel];
   const serviceLevelDelta = estimate
-    ? estimate.serviceLevels[serviceLevel] - estimate.price
+    ? (serviceLevelCharge?.subtotal ?? estimate.serviceLevels[serviceLevel]) -
+      estimate.price
     : 0;
+  /** The VAT on the selected tier; 0 (no VAT lines) on an older response. */
+  const serviceLevelVat = serviceLevelCharge?.vatAmount ?? 0;
 
   /**
    * The line under the bottom bar's total, naming what that figure is for.
@@ -2598,6 +2612,8 @@ export function BookingForm({
    * is only settled once the taxonomy has loaded and filtered.
    */
   const totalCaption = [
+    // The bar's figure is VAT-inclusive; say so where it is printed.
+    serviceLevelVat > 0 ? tShared("inclVat") : undefined,
     selectedServiceLevelOption
       ? t(selectedServiceLevelOption.titleKey)
       : undefined,
@@ -3777,8 +3793,29 @@ export function BookingForm({
                         value={`−${formatGel(Math.abs(serviceLevelDelta))}`}
                       />
                     ) : null}
+                    {/* VAT on top of everything above (transport incl.
+                        the tier, helpers, assembly): the pre-VAT subtotal,
+                        the VAT line, then the VAT-inclusive total. */}
+                    {serviceLevelCharge && serviceLevelVat > 0 ? (
+                      <>
+                        <BreakdownRow
+                          label={tShared("subtotalExclVat")}
+                          value={formatGel(serviceLevelCharge.subtotal)}
+                        />
+                        <BreakdownRow
+                          label={tShared("vatLine", {
+                            rate: vatPercent(serviceLevelCharge.vatRate),
+                          })}
+                          value={formatGel(serviceLevelVat)}
+                        />
+                      </>
+                    ) : null}
                     <BreakdownRow
-                      label={tShared("total")}
+                      label={
+                        serviceLevelVat > 0
+                          ? tShared("totalInclVat")
+                          : tShared("total")
+                      }
                       value={formatGel(estimate.serviceLevels[serviceLevel])}
                     />
                   </dl>

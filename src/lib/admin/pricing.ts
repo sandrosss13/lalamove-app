@@ -72,6 +72,7 @@ function configValues(row: PricingConfigValues | null): PricingConfigValues {
     maxHelpers: row.maxHelpers,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
+    vatRate: row.vatRate,
     reassemblyDiscount: row.reassemblyDiscount,
     customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
     customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,

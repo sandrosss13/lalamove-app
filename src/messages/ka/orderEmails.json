@@ -55,7 +55,9 @@
       "DISASSEMBLY": "დაშლა",
       "ASSEMBLY": "აწყობა",
       "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
-    }
+    },
+    "vat": "დღგ {rate}%",
+    "totalInclVat": "ჯამი დღგ-ს ჩათვლით"
   },
   "confirmed": {
     "heading": "თქვენი შეკვეთა დაჯავშნილია",

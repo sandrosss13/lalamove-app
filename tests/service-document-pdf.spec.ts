@@ -168,6 +168,8 @@ function businessView(
     finance: computeDocumentFinance({
       price: 240,
       serviceLevelAdjustment: -18,
+      vatAmount: 0,
+      vatRate: 0,
       overtimeFee: 15,
       helperOvertimeFee: 0,
       helperFee: 60,
@@ -237,6 +239,8 @@ function individualView(): ServiceDocumentView {
     finance: computeDocumentFinance({
       price: 150,
       serviceLevelAdjustment: 0,
+      vatAmount: 0,
+      vatRate: 0,
       overtimeFee: 0,
       helperOvertimeFee: 0,
       helperFee: 25,
@@ -374,6 +378,8 @@ function vatOf(total: number) {
   const { vat } = computeDocumentFinance({
     price: total,
     serviceLevelAdjustment: 0,
+    vatAmount: 0,
+    vatRate: 0,
     overtimeFee: 0,
     helperOvertimeFee: 0,
     helperFee: 0,

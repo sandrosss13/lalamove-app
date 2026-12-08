@@ -472,7 +472,11 @@
       "DISASSEMBLY": "დაშლა",
       "ASSEMBLY": "აწყობა",
       "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
-    }
+    },
+    "vatLine": "დღგ {rate}%",
+    "subtotalExclVat": "ჯამი დღგ-ს გარეშე",
+    "totalInclVat": "ჯამი დღგ-ს ჩათვლით",
+    "inclVat": "დღგ-ს ჩათვლით"
   },
   "stopInfo": {
     "building": "შენობა",

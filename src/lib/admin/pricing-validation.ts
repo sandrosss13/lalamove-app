@@ -19,7 +19,7 @@
  * route translates them into the request's language and a page into the
  * reader's, from the same `admin.pricingValidation.*` keys.
  *
- * Rates (commission, return allowance, elevator discount) are FRACTIONS 0..1
+ * Rates (commission, return allowance, elevator discount, VAT) are FRACTIONS 0..1
  * on the wire and in the database; the pages show and accept them as
  * percentages and convert at the edge (`percentToFraction`).
  */
@@ -456,6 +456,8 @@ export type GeneralConfigInput = {
   manualQuoteThresholdKm: number;
   quoteValidityMinutes: number;
   defaultReturnAllowance: number;
+  /** VAT added on top of the client's subtotal, a fraction 0..1 (0.18). */
+  vatRate: number;
 };
 
 export const GENERAL_CONFIG_FIELDS: readonly (keyof GeneralConfigInput)[] = [
@@ -463,12 +465,13 @@ export const GENERAL_CONFIG_FIELDS: readonly (keyof GeneralConfigInput)[] = [
   "manualQuoteThresholdKm",
   "quoteValidityMinutes",
   "defaultReturnAllowance",
+  "vatRate",
 ];
 
 /**
- * A PATCH of the general config: any non-empty subset of its four fields
+ * A PATCH of the general config: any non-empty subset of its five fields
  * (the Routes tab saves only `defaultReturnAllowance`, the General tab the
- * other three). `current` is the stored row, so the cross-field rule — the
+ * other four, VAT rate included). `current` is the stored row, so the cross-field rule — the
  * manual-quote threshold must lie above the intercity threshold, or every
  * intercity trip would need a manual quote — is checked against the values
  * that will be in force after the save, not just the ones this patch carries.
@@ -514,6 +517,11 @@ export function parseGeneralConfigBody(
     const result = readRate(record, "defaultReturnAllowance");
     if ("error" in result) return result;
     data.defaultReturnAllowance = result.value;
+  }
+  if (record.vatRate !== undefined) {
+    const result = readRate(record, "vatRate");
+    if ("error" in result) return result;
+    data.vatRate = result.value;
   }
 
   if (Object.keys(data).length === 0) {
