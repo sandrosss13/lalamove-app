@@ -340,11 +340,11 @@ For a pickup from a shop or warehouse, set it as the pickup address and add the 
     category: "Support",
     sortOrder: 160,
     titleEn: "Contacting zomo support",
-    bodyEn: `Email support@zomo.ge. Include your order reference (it starts with GE-) if your question is about an order.
+    bodyEn: `Write to zomo's team on Facebook Messenger (https://m.me/61595019787280) or Instagram Direct (https://ig.me/m/zomo.ge): the buttons under the support chat open them. You can also email support@zomo.ge. Include your order reference (it starts with GE-) if your question is about an order.
 
 zomo has no customer support phone line. Requests the chat assistant can't answer are also passed to the support team for review.`,
     titleKa: "ზომოს მხარდაჭერასთან დაკავშირება",
-    bodyKa: `მოგვწერეთ support@zomo.ge-ზე. თუ კითხვა შეკვეთას ეხება, მიუთითეთ შეკვეთის ნომერი (იწყება GE-ით).
+    bodyKa: `მოგვწერეთ Facebook Messenger-ში (https://m.me/61595019787280) ან Instagram Direct-ში (https://ig.me/m/zomo.ge): ორივე იხსნება მხარდაჭერის ჩატის ქვემოთ არსებული ღილაკებით. ასევე შეგიძლიათ მოგვწეროთ support@zomo.ge-ზე. თუ კითხვა შეკვეთას ეხება, მიუთითეთ შეკვეთის ნომერი (იწყება GE-ით).
 
 ზომოს კლიენტების მხარდაჭერის სატელეფონო ხაზი არ აქვს. კითხვები, რომლებსაც ჩატის ასისტენტი ვერ პასუხობს, განსახილველად მხარდაჭერის გუნდს გადაეცემა.`,
   },
