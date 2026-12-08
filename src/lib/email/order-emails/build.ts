@@ -21,6 +21,7 @@ import type {
 } from "@/lib/email/order-emails/types";
 import type { EmailMessage } from "@/lib/email/sender";
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
+import { isAssemblyServiceKind } from "@/lib/orders/assembly";
 import { isPhonePlaceholderEmail } from "@/lib/phone-placeholder-email";
 
 /**
@@ -57,7 +58,12 @@ export type OrderEmailSource = {
   dropoffCargoElevator: boolean;
 
   helperCount: number;
-  items: { label: string; quantity: number }[];
+  items: {
+    label: string;
+    quantity: number;
+    /** Furniture service booked on the line (`AssemblyServiceKind`). */
+    assemblyService?: string | null;
+  }[];
   paymentMethodType: "CARD" | "CASH" | "BANK_TRANSFER" | null;
   payment: { status: string } | null;
 
@@ -65,6 +71,8 @@ export type OrderEmailSource = {
   serviceLevelAdjustment: number;
   overtimeFee: number;
   helperOvertimeFee: number;
+  /** Furniture disassembly / assembly, part of `price`; absent = 0. */
+  assemblyFee?: number;
 
   completedAt: Date | null;
   receivedBy: string | null;
@@ -294,7 +302,14 @@ export function buildOrderEmailData(
         kind: "ORDER_CONFIRMED",
         vehicleLabel: input.vehicleLabel,
         helperCount: source.helperCount,
-        items: source.items.map(({ label, quantity }) => ({ label, quantity })),
+        items: source.items.map(({ label, quantity, assemblyService }) => ({
+          label,
+          quantity,
+          assemblyService: isAssemblyServiceKind(assemblyService)
+            ? assemblyService
+            : null,
+        })),
+        assemblyFeeGel: roundGel(source.assemblyFee ?? 0),
         paymentMethod: source.paymentMethodType,
         paid: source.payment?.status === "PAID",
         totalGel: confirmedTotalGel(source),

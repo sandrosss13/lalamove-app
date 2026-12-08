@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getRequestTranslations } from "@/i18n/request-locale";
+import { quoteAssemblyFee } from "@/lib/orders/assembly-server";
 import {
   clientTotalForServiceLevel,
   estimateDelivery,
@@ -65,7 +66,8 @@ function getCallerKey(request: Request): string {
  * It also returns the price at each of the three service levels, so the booking
  * form can show the tiers side by side without re-quoting per tier, plus the
  * pricing model v1 fields: `tripType`, `returnAllowance`, `returnFare`,
- * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, the resolved cities,
+ * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, `assemblyFee` (the
+ * optional `assembly` list of serviced item lines, priced server-side), the resolved cities,
  * `tariffVersion`, `quoteExpiresAt` and the live `helperRules`
  * (`includedMinutes`, `overtimeIncrementMinutes`, `overtimeFeePerIncrement`).
  * A route over the manual-quote
@@ -109,7 +111,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const result = await estimateDelivery(parsed.data);
+  // Optional furniture assembly (`assembly`: the item lines carrying a
+  // service). Priced from the catalogue and config here, never from the body,
+  // and added to `price` exactly like the helper fee.
+  const assembly = await quoteAssemblyFee(
+    (rawBody as Record<string, unknown>).assembly,
+    t,
+  );
+  if ("error" in assembly) {
+    return NextResponse.json({ error: assembly.error }, { status: 400 });
+  }
+
+  const result = await estimateDelivery({
+    ...parsed.data,
+    assemblyFee: assembly.assemblyFee,
+  });
   if (!result.ok) {
     // 422 for an unplaceable address or a route over the manual-quote
     // threshold (`manual_quote_required`); 400 for bad input.

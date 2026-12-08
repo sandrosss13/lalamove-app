@@ -160,6 +160,18 @@ export default async function AdminOrderDetailPage({
       pickupHelperFee: true,
       dropoffHelperFee: true,
       helperOvertimeFee: true,
+      assemblyFee: true,
+      // Lines with a furniture service booked, for the "Assembly" field.
+      items: {
+        where: { assemblyService: { not: null } },
+        orderBy: { id: "asc" },
+        select: {
+          label: true,
+          quantity: true,
+          assemblyService: true,
+          assemblyUnitPrice: true,
+        },
+      },
       price: true,
       serviceLevelAdjustment: true,
       commissionRate: true,
@@ -530,6 +542,24 @@ export default async function AdminOrderDetailPage({
             />
             <Field label={t("packaging")} value={order.packagingDescription} />
             <Field label={t("itemQuantity")} value={order.itemQuantity} />
+            {order.items.length > 0 ? (
+              <Field
+                label={t("assemblyServices")}
+                value={order.items.map((item, index) => (
+                  <span key={index} className="block">
+                    {`${item.label} × ${format.number(item.quantity)} — ${
+                      item.assemblyService
+                        ? tShared(`assemblyKind.${item.assemblyService}`)
+                        : ""
+                    }${
+                      item.assemblyUnitPrice !== null
+                        ? ` (${formatGel(item.assemblyUnitPrice)})`
+                        : ""
+                    }`}
+                  </span>
+                ))}
+              />
+            ) : null}
             <Field
               label={t("handling")}
               value={order.handlingTags
@@ -642,6 +672,12 @@ export default async function AdminOrderDetailPage({
               <Field
                 label={tShared("helperFee")}
                 value={formatGel(order.helperFee)}
+              />
+            ) : null}
+            {order.assemblyFee !== 0 ? (
+              <Field
+                label={tShared("assemblyFee")}
+                value={formatGel(order.assemblyFee)}
               />
             ) : null}
             <Field label={t("quotedPrice")} value={formatGel(order.price)} />

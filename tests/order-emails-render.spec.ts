@@ -271,6 +271,39 @@ test.describe("English copy", () => {
     );
   });
 
+  test("ORDER_CONFIRMED names each item's furniture service and its total", () => {
+    const en = render({
+      ...confirmed("en"),
+      items: [
+        {
+          label: "Double bed frame",
+          quantity: 1,
+          assemblyService: "DISASSEMBLY_REASSEMBLY",
+        },
+        { label: "Boxes", quantity: 8, assemblyService: null },
+      ],
+      assemblyFeeGel: 144,
+    });
+    expect(en.text).toContain(
+      "- Double bed frame — disassembly & reassembly — 1 pcs",
+    );
+    expect(en.text).toContain("- Boxes — 8 pcs");
+    expect(en.text).toContain("Furniture assembly: ₾144.00");
+
+    const ka = render({
+      ...confirmed("ka"),
+      items: [
+        { label: "საწერი მაგიდა", quantity: 2, assemblyService: "ASSEMBLY" },
+      ],
+      assemblyFeeGel: 140,
+    });
+    expect(ka.text).toContain("საწერი მაგიდა — აწყობა");
+    expect(ka.text).toContain("ავეჯის დაშლა / აწყობა");
+
+    // No fee, no line.
+    expect(render(confirmed("en")).text).not.toContain("Furniture assembly");
+  });
+
   test("ORDER_CONFIRMED caps the item list at 20 with a +N more row", () => {
     const items = Array.from({ length: 23 }, (_, i) => ({
       label: `Thing ${i + 1}`,

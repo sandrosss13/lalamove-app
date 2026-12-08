@@ -17,6 +17,7 @@ import {
   offersBodyType,
   type BookedClass,
 } from "@/lib/orders/class-substitution";
+import type { AssemblyItem } from "@/lib/orders/assembly-items";
 import type { StopWork } from "@/lib/orders/stop-work";
 import {
   capabilityOf,
@@ -201,6 +202,13 @@ export type HubLoad = {
    * on top). 0 when no helpers were booked.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (included in
+   * it). Optional: an older response omits it (read as 0).
+   */
+  assemblyPayout?: number;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: AssemblyItem[];
   /** Pricing model v1: helpers, floor and cargo elevator at each stop. */
   pickupWork: StopWork;
   dropoffWork: StopWork;

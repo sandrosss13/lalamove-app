@@ -13,6 +13,7 @@
  */
 
 import type { AppLocale } from "@/i18n/routing";
+import type { AssemblyServiceKind } from "@/lib/orders/assembly";
 
 export type OrderEmailKind =
   "ORDER_CONFIRMED" | "DRIVER_ASSIGNED" | "ORDER_DELIVERED" | "ORDER_CANCELLED";
@@ -69,7 +70,14 @@ export type OrderConfirmedData = OrderEmailBase & {
   vehicleLabel: string | null;
   /** Extra helpers beyond the driver (Order.helperCount), 0–3. */
   helperCount: number;
-  items: { label: string; quantity: number }[];
+  items: {
+    label: string;
+    quantity: number;
+    /** Furniture service booked on the line; null/absent for none. */
+    assemblyService?: AssemblyServiceKind | null;
+  }[];
+  /** Furniture disassembly / assembly in the total, GEL; 0/absent = none. */
+  assemblyFeeGel?: number;
   paymentMethod: "CARD" | "CASH" | "BANK_TRANSFER" | null;
   paid: boolean;
   /** Amount charged at checkout, GEL. */

@@ -114,6 +114,12 @@ export type QuoteInput = {
   pickupLocation?: LatLng | null;
   /** The dropoff's counterpart of `pickupLocation`. */
   dropoffLocation?: LatLng | null;
+  /**
+   * Furniture assembly charge, priced on the SERVER from catalogue / config
+   * prices (`priceAssemblyLines`) — never parsed from a request body.
+   * Omitted = 0. Added to `price` like the helper fee.
+   */
+  assemblyFee?: number;
 };
 
 /** Re-exported tier type: an alias of the generated `ServiceLevel` enum. */
@@ -250,6 +256,11 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
+    reassemblyDiscount: row.reassemblyDiscount,
+    customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
+    customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
+    customBedroomDisassemblyPrice: row.customBedroomDisassemblyPrice,
+    customBedroomAssemblyPrice: row.customBedroomAssemblyPrice,
   };
 }
 
@@ -595,6 +606,7 @@ export async function estimateDelivery(
     dropoffHelp,
     pickupLocation,
     dropoffLocation,
+    assemblyFee = 0,
   }: QuoteInput,
   now: Date = new Date(),
 ): Promise<DeliveryEstimateResult> {
@@ -701,6 +713,7 @@ export async function estimateDelivery(
       dropoffCity,
       pickupHelp,
       dropoffHelp,
+      assemblyFee,
     },
     { rates: rule, config, routes },
   );

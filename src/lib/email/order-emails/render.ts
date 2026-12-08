@@ -195,7 +195,9 @@ function itemsBlock(
   const lines: { label: string; quantity: string; muted?: boolean }[] = listed
     .slice(0, MAX_ITEMS_LISTED)
     .map((item) => ({
-      label: item.label.trim(),
+      label: item.assemblyService
+        ? `${item.label.trim()} — ${t(`details.assemblyKind.${item.assemblyService}`)}`
+        : item.label.trim(),
       quantity: t("details.quantityValue", { quantity: item.quantity }),
     }));
   const rest = listed.length - lines.length;
@@ -278,6 +280,12 @@ function confirmedBlocks(
     rows.push({
       label: t("details.helpers"),
       value: t("details.helperCount", { count: data.helperCount }),
+    });
+  }
+  if ((data.assemblyFeeGel ?? 0) > 0) {
+    rows.push({
+      label: t("details.assembly"),
+      value: formatGel(data.assemblyFeeGel ?? 0),
     });
   }
   const payment = paymentSummary(data, t);

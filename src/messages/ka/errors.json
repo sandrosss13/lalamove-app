@@ -498,7 +498,10 @@
         "dryBox": "მშრალი",
         "refrigerated": "გაგრილებადი",
         "openChassis": "ღია შასიის"
-      }
+      },
+      "assemblyServiceInvalid": "{field} უნდა იყოს ერთ-ერთი: {allowed}.",
+      "customGroupInvalid": "{field} უნდა იყოს ერთ-ერთი: {allowed}.",
+      "assemblyNotOffered": "ამ ნივთზე ({field}) დაშლა / აწყობა ხელმისაწვდომი არ არის. მოხსენით მომსახურება და სცადეთ თავიდან."
     },
     "paymentMethodTypeMustBeOneOf": "paymentMethodType უნდა იყოს ერთ-ერთი შემდეგიდან: {allowed}.",
     "pickupwindowendMustBeAfterPickupwindowstart": "pickupWindowEnd უნდა იყოს pickupWindowStart-ის შემდეგ.",

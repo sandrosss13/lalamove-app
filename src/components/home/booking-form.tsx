@@ -46,6 +46,7 @@ import {
   TruckGlyph,
   VanGlyph,
 } from "@/components/home/booking-form-primitives";
+import { AssemblyField } from "@/components/home/assembly-field";
 import {
   CargoPhotosField,
   MAX_CARGO_PHOTOS,
@@ -54,11 +55,16 @@ import {
 import {
   addPalletLine,
   activeLines,
+  assemblyEligibleLines,
   effectiveMode,
   inferPalletContents,
   linesFromOrderItems,
+  setLineAssembly,
+  toAssemblyPayload,
   toItemsPayload,
   toLoadLines,
+  withEligibleAssemblyOnly,
+  type AssemblyPreviewConfig,
   type PickerLine,
   type PickerMode,
   type StoredOrderItem,
@@ -193,6 +199,11 @@ type Quote = {
   pickupHelperFee?: number;
   dropoffHelperFee?: number;
   helperFee: number;
+  /**
+   * Furniture disassembly / assembly on the listed items, priced by the
+   * server. Absent on an older response (read as 0).
+   */
+  assemblyFee?: number;
   price: number;
   /**
    * The tariff version this quote was computed at — sent back with the
@@ -1605,6 +1616,73 @@ export function BookingForm({
     return null;
   }, [plan, catalogue, itemLines, activeMode]);
 
+  /**
+   * The furniture assembly knobs (reassembly discount, custom-room prices)
+   * the step-7 block previews option prices with. The engine defaults until
+   * `/api/pricing/assembly` answers; the quote is always the server's figure.
+   */
+  const [assemblyConfig, setAssemblyConfig] =
+    useState<AssemblyPreviewConfig | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/pricing/assembly")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => {
+        if (!active || typeof payload !== "object" || payload === null) {
+          return;
+        }
+        const { reassemblyDiscount, custom } = payload as {
+          reassemblyDiscount?: unknown;
+          custom?: Record<
+            string,
+            { disassemblyPrice?: unknown; assemblyPrice?: unknown }
+          >;
+        };
+        const num = (value: unknown, fallback: number) =>
+          typeof value === "number" && Number.isFinite(value)
+            ? value
+            : fallback;
+        setAssemblyConfig({
+          reassemblyDiscount: num(reassemblyDiscount, 0.1),
+          customLivingRoomDisassemblyPrice: num(
+            custom?.LIVING_ROOM?.disassemblyPrice,
+            50,
+          ),
+          customLivingRoomAssemblyPrice: num(
+            custom?.LIVING_ROOM?.assemblyPrice,
+            60,
+          ),
+          customBedroomDisassemblyPrice: num(
+            custom?.BEDROOM?.disassemblyPrice,
+            70,
+          ),
+          customBedroomAssemblyPrice: num(custom?.BEDROOM?.assemblyPrice, 90),
+        });
+      })
+      .catch(() => {
+        // The defaults stand; the server prices the booking either way.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** The listed lines offering furniture disassembly / assembly (step 7). */
+  const assemblyLines = useMemo(
+    () =>
+      assemblyEligibleLines(
+        itemLines,
+        activeMode,
+        catalogue,
+        assemblyConfig ?? undefined,
+      ),
+    [itemLines, activeMode, catalogue, assemblyConfig],
+  );
+  const assemblyLineIds = useMemo(
+    () => new Set(assemblyLines.map((line) => line.id)),
+    [assemblyLines],
+  );
+
   const {
     vehicleTypes,
     loading: loadingVehicleTypes,
@@ -2122,6 +2200,9 @@ export function BookingForm({
           vehicleTypeCode: pricedVehicleTypeCode,
           cargoCategory,
           ...locationHelpBody(pickupHelp, dropoffHelp),
+          // Furniture assembly picked in step 7: the serviced lines only,
+          // without prices — the server prices them from the catalogue.
+          assembly: toAssemblyPayload(itemLines, activeMode, assemblyLineIds),
           // The exact points the user picked, so the route and the price are
           // computed between the pins they see rather than wherever the
           // server's geocoder would put the address text. `null` (no pick
@@ -2374,7 +2455,12 @@ export function BookingForm({
             // resolves them against the catalogue, re-runs `planLoad` and
             // writes the derived weight, envelope, volume, category and body
             // itself — which is why no cargo figure is sent.
-            items: toItemsPayload(itemLines, activeMode),
+            // A service left on a line that is no longer eligible (its room
+            // cleared) is dropped, exactly as the quote above dropped it.
+            items: toItemsPayload(
+              withEligibleAssemblyOnly(itemLines, assemblyLineIds),
+              activeMode,
+            ),
             // Still required by the shared `parseQuoteFields` the route parses
             // with, so still sent — as the plan's derivation, which the route
             // overwrites with its own from the same function.
@@ -3471,6 +3557,16 @@ export function BookingForm({
                   }
                 />
 
+                <AssemblyField
+                  lines={assemblyLines}
+                  disabled={submitting}
+                  onChange={(lineId, service) =>
+                    setItemLines((current) =>
+                      setLineAssembly(current, lineId, service),
+                    )
+                  }
+                />
+
                 <div className="flex flex-col gap-1.5">
                   <Label
                     htmlFor={descriptionId}
@@ -3664,6 +3760,12 @@ export function BookingForm({
                         ) : null}
                       </>
                     )}
+                    {(estimate.assemblyFee ?? 0) > 0 ? (
+                      <BreakdownRow
+                        label={tShared("assemblyFee")}
+                        value={formatGel(estimate.assemblyFee ?? 0)}
+                      />
+                    ) : null}
                     {/* What those lines add up to, and then what the chosen
                         tier does to it. The quoted fare has to be named before
                         an uplift or a discount can be shown against it, and the

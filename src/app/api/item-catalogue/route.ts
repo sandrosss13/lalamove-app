@@ -51,6 +51,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       requiredBody: true,
       handlingTags: true,
       cargoCategory: true,
+      assemblyService: true,
+      disassemblyPrice: true,
+      assemblyPrice: true,
     },
   });
 

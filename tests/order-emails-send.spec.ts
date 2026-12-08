@@ -342,9 +342,10 @@ test.describe("buildOrderEmailData", () => {
       vehicleLabel: "Cargo van",
       helperCount: 2,
       items: [
-        { label: "Sofa", quantity: 1 },
-        { label: "Box", quantity: 12 },
+        { label: "Sofa", quantity: 1, assemblyService: null },
+        { label: "Box", quantity: 12, assemblyService: null },
       ],
+      assemblyFeeGel: 0,
       paymentMethod: "CARD",
       paid: true,
       totalGel: 120.3,

@@ -131,6 +131,10 @@ export type DocumentCargoRow = {
   weightKg: number | null;
   /** Per unit, centimetres, [length, width, height]. */
   dimensionsCm: [number, number, number] | null;
+  /** Furniture disassembly / assembly booked on the line (mirrors
+   *  `AssemblyServiceKind`); absent or `null` for none. */
+  assemblyService?:
+    "DISASSEMBLY" | "ASSEMBLY" | "DISASSEMBLY_REASSEMBLY" | null;
 };
 
 /**
@@ -142,10 +146,13 @@ export type DocumentFinance = {
   /** Transport fare, including a PRIORITY surcharge (never the POOLING
    *  discount, which is `discount`). */
   transport: number;
-  /** Helpers + vehicle-waiting overtime + helper overtime. */
+  /** Helpers + furniture assembly + vehicle-waiting overtime + helper
+   *  overtime. */
   services: number;
   servicesBreakdown: {
     helpers: number;
+    /** Furniture disassembly / assembly (part of `price`). */
+    assembly: number;
     overtime: number;
   };
   /** ≤ 0. The POOLING service-level discount; 0 when there is none (the
@@ -300,6 +307,8 @@ export type DocumentFinanceInput = {
   helperFee: number;
   pickupHelperFee: number;
   dropoffHelperFee: number;
+  /** Furniture disassembly / assembly, part of `price`; omitted = 0. */
+  assemblyFee?: number;
   /** v1 transport charge (the tier's basis); `null` on pre-v1 orders. */
   transportFare: number | null;
   /** `null` = pre-v1 order. */
@@ -313,7 +322,7 @@ export type DocumentFinanceInput = {
  *
  * - `total` is `adminOrderTotalGel` — `price + serviceLevelAdjustment +
  *   overtimeFee + helperOvertimeFee`, the amount the client is charged.
- * - `services` = helpers + overtime. Helpers are `pickupHelperFee +
+ * - `services` = helpers + furniture assembly + overtime. Helpers are `pickupHelperFee +
  *   dropoffHelperFee` on a v1 order and `helperFee` on a pre-v1 one — never
  *   both, since on v1 `helperFee` *is* that sum. Both are already inside
  *   `price`; overtime (vehicle waiting + helper) is on top of it.
@@ -337,8 +346,9 @@ export function computeDocumentFinance(
       ? input.helperFee
       : input.pickupHelperFee + input.dropoffHelperFee,
   );
+  const assembly = roundCurrency(input.assemblyFee ?? 0);
   const overtime = roundCurrency(input.overtimeFee + input.helperOvertimeFee);
-  const services = roundCurrency(helpers + overtime);
+  const services = roundCurrency(helpers + assembly + overtime);
   // `+ 0` folds a `-0` (from `roundCurrency(-0)`) into a plain 0.
   const discount = roundCurrency(Math.min(input.serviceLevelAdjustment, 0)) + 0;
   const transport = roundCurrency(total - services - discount);
@@ -355,7 +365,7 @@ export function computeDocumentFinance(
   return {
     transport,
     services,
-    servicesBreakdown: { helpers, overtime },
+    servicesBreakdown: { helpers, assembly, overtime },
     discount,
     discountPercent,
     total,

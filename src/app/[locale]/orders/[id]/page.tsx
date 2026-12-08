@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type {
+  AssemblyServiceKind,
   CargoCategory,
   ChassisType,
   OrderStatus,
@@ -13,6 +14,7 @@ import { Link } from "@/i18n/navigation";
 import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { useCargoCategoryLabel } from "@/lib/cargo";
+import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { prisma } from "@/lib/prisma";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import {
@@ -100,6 +102,13 @@ const ORDER_DETAIL_SELECT = {
   helperFee: true,
   pickupHelperFee: true,
   dropoffHelperFee: true,
+  // Furniture disassembly / assembly: the charge and the serviced lines.
+  assemblyFee: true,
+  items: {
+    where: { assemblyService: { not: null } },
+    orderBy: { id: "asc" },
+    select: { label: true, quantity: true, assemblyService: true },
+  },
   description: true,
   distanceKm: true,
   price: true,
@@ -278,6 +287,12 @@ type OrderDetail = {
   helperFee: number;
   pickupHelperFee: number;
   dropoffHelperFee: number;
+  assemblyFee: number;
+  items: {
+    label: string;
+    quantity: number;
+    assemblyService: AssemblyServiceKind | null;
+  }[];
   description: string | null;
   distanceKm: number;
   price: number;
@@ -448,6 +463,21 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
             value={labels.helperCount(order.helperCount)}
           />
         )}
+        {/* The furniture services booked, one line per item, then their
+            total (a pass-through like the helpers). */}
+        {order.assemblyFee > 0 ||
+        order.items.some((item) => item.assemblyService !== null) ? (
+          <DetailRow
+            label={tShared("assemblyFee")}
+            value={[
+              ...assemblyLineTexts(order.items, (kind) =>
+                tShared(`assemblyKind.${kind}`),
+              ),
+              ...(order.assemblyFee > 0 ? [formatGel(order.assemblyFee)] : []),
+            ].join("\n")}
+            className="whitespace-pre-line sm:col-span-2"
+          />
+        ) : null}
         <DetailRow
           label={tShared("serviceLevel")}
           value={serviceLevelLabel(order.serviceLevel)}

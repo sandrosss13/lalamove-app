@@ -448,6 +448,7 @@ export async function buildServiceDocumentView(
           lengthM: true,
           widthM: true,
           heightM: true,
+          assemblyService: true,
         },
       },
 
@@ -468,6 +469,7 @@ export async function buildServiceDocumentView(
       // Pricing model v1: helper overtime is billed exactly like `overtimeFee`.
       helperOvertimeFee: true,
       helperFee: true,
+      assemblyFee: true,
       pickupHelperFee: true,
       dropoffHelperFee: true,
       transportFare: true,
@@ -577,6 +579,7 @@ export async function buildServiceDocumentView(
       unit: item.kind === OrderItemKind.PALLET ? "PALLET" : "PIECE",
       weightKg: roundCurrency(item.unitWeightKg * item.quantity),
       dimensionsCm: [toCm(item.lengthM), toCm(item.widthM), toCm(item.heightM)],
+      assemblyService: item.assemblyService,
     }));
     totalWeightKg = roundCurrency(
       cargo.reduce((sum, row) => sum + (row.weightKg ?? 0), 0),
@@ -700,6 +703,7 @@ export async function buildServiceDocumentView(
       overtimeFee: order.overtimeFee,
       helperOvertimeFee: order.helperOvertimeFee,
       helperFee: order.helperFee,
+      assemblyFee: order.assemblyFee,
       pickupHelperFee: order.pickupHelperFee,
       dropoffHelperFee: order.dropoffHelperFee,
       transportFare: order.transportFare,

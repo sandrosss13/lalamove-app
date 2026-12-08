@@ -345,7 +345,8 @@
       "refunded": "დაბრუნებული"
     },
     "guestClient": "სტუმარი (ანგარიშის გარეშე)",
-    "guestContactPending": "სტუმარი — საკონტაქტო მონაცემები ჯერ არ არის მითითებული"
+    "guestContactPending": "სტუმარი — საკონტაქტო მონაცემები ჯერ არ არის მითითებული",
+    "assemblyServices": "დაშლა / აწყობა (ნივთების მიხედვით)"
   },
   "adminRoles": {
     "analytics": "ანალიტიკა",
@@ -1174,7 +1175,12 @@
     "synonymsHint": "საძიებო სიტყვები, მძიმით გამოყოფილი.",
     "synonymsKa": "სინონიმები (ქართული)",
     "weightKg": "წონა (კგ)",
-    "widthM": "სიგანე (მ)"
+    "widthM": "სიგანე (მ)",
+    "assemblyLegend": "ავეჯის დაშლა / აწყობა",
+    "assemblyService": "დაშლა / აწყობის შეთავაზება",
+    "disassemblyPrice": "დაშლის ფასი (ლარი ერთ ნივთზე)",
+    "assemblyPrice": "აწყობის ფასი (ლარი ერთ ნივთზე)",
+    "assemblyHint": "შეთავაზება ჩანს მხოლოდ მისაღები ოთახის, საძინებლის, სამზარეულოსა და ტექნიკის და ოფისის ნივთებზე. ორივე ერთად ღირს ჯამს გამოკლებული ხელახალი აწყობის ფასდაკლება (10%)."
   },
   "itemCatalogueValidation": {
     "bodyMustBeObject": "მოთხოვნის სხეული უნდა იყოს JSON ობიექტი.",
@@ -1195,7 +1201,8 @@
     "sortOrderRange": "თანმიმდევრობა უნდა იყოს მთელი რიცხვი {min}-დან {max}-მდე.",
     "synonymTooLong": "{field}-ში თითოეული სინონიმი უნდა იყოს მაქსიმუმ {max} სიმბოლო.",
     "synonymsMustBeList": "{field} უნდა იყოს საძიებო სიტყვების სია.",
-    "tooManySynonyms": "{field} შეიძლება შეიცავდეს მაქსიმუმ {max} სინონიმს."
+    "tooManySynonyms": "{field} შეიძლება შეიცავდეს მაქსიმუმ {max} სინონიმს.",
+    "assemblyPriceRange": "{field} უნდა იყოს რიცხვი 0-დან {max} ლარამდე."
   },
   "messagingTemplateFormDialog": {
     "aSubjectIsRequiredForEmail": "ელფოსტის შაბლონებისთვის აუცილებელია თემის მითითება.",

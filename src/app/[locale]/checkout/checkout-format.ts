@@ -141,6 +141,8 @@ export function helperCountLabel(helperCount: number): string {
 export function transportationCost(order: {
   price: number;
   helperFee: number;
+  /** Furniture assembly, part of `price` like the helper fee. */
+  assemblyFee?: number;
   /**
    * Pricing model v1's stored transport charge (base + distance + time +
    * return allowance, floored for a city trip). Null on a pre-v1 order, which
@@ -151,7 +153,7 @@ export function transportationCost(order: {
   if (typeof order.transportFare === "number") {
     return order.transportFare;
   }
-  return order.price - order.helperFee;
+  return order.price - order.helperFee - (order.assemblyFee ?? 0);
 }
 
 /**

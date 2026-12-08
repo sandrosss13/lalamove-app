@@ -12,6 +12,11 @@ import {
   secondsRemaining,
   type OfferState,
 } from "@/lib/offers/rules";
+import {
+  ASSEMBLY_ITEMS_SELECT,
+  assemblyItemsOf,
+  type AssemblyItem,
+} from "@/lib/orders/assembly-items";
 import { stopWorkOf, type StopWork } from "@/lib/orders/stop-work";
 import { prisma } from "@/lib/prisma";
 
@@ -46,6 +51,10 @@ const CURRENT_OFFER_SELECT = {
       driverPayout: true,
       // The helpers' part of `driverPayout` (pricing model v1), included in it.
       helperPayout: true,
+      // Furniture assembly: its part of `driverPayout`, and the items (no
+      // prices) so the driver knows the job involves it before accepting.
+      assemblyPayout: true,
+      items: ASSEMBLY_ITEMS_SELECT,
       distanceKm: true,
       pickupAddress: true,
       pickupCity: true,
@@ -103,6 +112,10 @@ export type DriverOfferRecord = {
   driverPayout: number;
   /** The helpers' part of `driverPayout` — included in it, not on top. */
   helperPayout: number;
+  /** The furniture assembly part of `driverPayout` — included in it. */
+  assemblyPayout: number;
+  /** The items with a furniture service booked. */
+  assemblyItems: AssemblyItem[];
   distanceKm: number;
   pickupDistanceKm: number | null;
   pickupAddress: string;
@@ -168,6 +181,8 @@ function toDriverOfferRecord(
     lifetimeSeconds: OFFER_LIFETIME_SECONDS,
     driverPayout: order.driverPayout,
     helperPayout: order.helperPayout,
+    assemblyPayout: order.assemblyPayout,
+    assemblyItems: assemblyItemsOf(order.items),
     distanceKm: order.distanceKm,
     pickupDistanceKm,
     pickupAddress: order.pickupAddress,

@@ -498,7 +498,10 @@
         "dryBox": "dry box",
         "refrigerated": "refrigerated",
         "openChassis": "open chassis"
-      }
+      },
+      "assemblyServiceInvalid": "{field} must be one of: {allowed}.",
+      "customGroupInvalid": "{field} must be one of: {allowed}.",
+      "assemblyNotOffered": "Disassembly / assembly is not available for this item ({field}). Remove the service and try again."
     },
     "paymentMethodTypeMustBeOneOf": "paymentMethodType must be one of: {allowed}.",
     "pickupwindowendMustBeAfterPickupwindowstart": "pickupWindowEnd must be after pickupWindowStart.",

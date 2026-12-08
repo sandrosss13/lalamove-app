@@ -77,6 +77,11 @@ function configValues(row: PricingConfigValues | null): PricingConfigValues {
     helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
+    reassemblyDiscount: row.reassemblyDiscount,
+    customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
+    customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
+    customBedroomDisassemblyPrice: row.customBedroomDisassemblyPrice,
+    customBedroomAssemblyPrice: row.customBedroomAssemblyPrice,
   };
 }
 

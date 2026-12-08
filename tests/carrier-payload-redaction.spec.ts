@@ -85,6 +85,8 @@ const CLIENT_MONEY_COLUMNS = [
 const CARRIER_MONEY_COLUMNS = [
   "driverPayout",
   "helperPayout",
+  // Furniture assembly's pass-through share of `driverPayout`.
+  "assemblyPayout",
   "overtimeDriverPayout",
 ] as const;
 
@@ -275,7 +277,11 @@ test.describe("LOADS_SELECT", () => {
       /fare|price|fee|payout|adjustment/i.test(key),
     );
 
-    expect(moneyish.sort()).toEqual(["driverPayout", "helperPayout"]);
+    expect(moneyish.sort()).toEqual([
+      "assemblyPayout",
+      "driverPayout",
+      "helperPayout",
+    ]);
   });
 
   test("carries the work at each stop", () => {

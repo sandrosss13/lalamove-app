@@ -470,6 +470,16 @@ enum OrderItemKind {
   PALLET
 }
 
+/// A furniture service booked on an order line (see `src/lib/orders/assembly.ts`).
+enum AssemblyServiceKind {
+  /// Take the item apart at the pickup.
+  DISASSEMBLY
+  /// Put the item together at the drop-off.
+  ASSEMBLY
+  /// Both, at (disassembly + assembly) x (1 - PricingConfig.reassemblyDiscount).
+  DISASSEMBLY_REASSEMBLY
+}
+
 /// Cities a driver or logistics company can be based in.
 enum GeorgianCity {
   TBILISI
@@ -651,6 +661,13 @@ model ItemCatalogEntry {
   /// Inactive entries are hidden from the booking form. Deactivate, never
   /// delete.
   active         Boolean            @default(true)
+  /// Furniture disassembly / assembly offered on this item (furniture groups
+  /// only: LIVING_ROOM, BEDROOM, KITCHEN_APPLIANCES, OFFICE). Prices are GEL
+  /// per unit; "disassembly & reassembly" costs both less
+  /// `PricingConfig.reassemblyDiscount`. See `src/lib/orders/assembly.ts`.
+  assemblyService  Boolean        @default(false)
+  disassemblyPrice Float          @default(0)
+  assemblyPrice    Float          @default(0)
   orderItems     OrderItem[]
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
@@ -691,6 +708,14 @@ model OrderItem {
   /// `EUR` or `INDUSTRIAL` for PALLET lines; null for every other kind. Plain
   /// text rather than an enum so a new pallet size needs no migration.
   palletType     String?
+  /// Furniture service booked on this line, or null for none. The price is
+  /// locked at booking in `assemblyUnitPrice` (GEL per unit; the line's charge
+  /// is unit price x quantity, summed into `Order.assemblyFee`).
+  assemblyService   AssemblyServiceKind?
+  assemblyUnitPrice Float?
+  /// CUSTOM lines only: the room the client said the "Other item" belongs to
+  /// (LIVING_ROOM or BEDROOM), which decides its assembly prices. Null otherwise.
+  customGroup       ItemGroup?
 
   @@index([orderId])
   // Indexed because of `onDelete: SetNull`, for the same reason as
@@ -792,6 +817,14 @@ model PricingConfig {
   /// GEL per floor, per helper, at each location: a stop's helper fee is
   /// helpers x floor x this (less the elevator discount). Ground floor = 0.
   helperRatePerFloor             Float    @default(17)
+  /// Fraction off (disassembly + assembly) when both are booked on one item.
+  reassemblyDiscount             Float    @default(0.1)
+  /// Per-unit assembly prices for a custom "Other item" the client placed in
+  /// the living room or the bedroom (catalogue items carry their own prices).
+  customLivingRoomDisassemblyPrice Float  @default(50)
+  customLivingRoomAssemblyPrice    Float  @default(60)
+  customBedroomDisassemblyPrice    Float  @default(70)
+  customBedroomAssemblyPrice       Float  @default(90)
   createdAt                      DateTime @default(now())
   updatedAt                      DateTime @updatedAt
 }
@@ -1672,10 +1705,11 @@ model Order {
   // v1 meaning of the existing columns:
   //   baseFare/distanceFare/timeFare  transport components (timeFare 0 intercity)
   //   helperFee     pickup + dropoff helper standard charge (pass-through)
-  //   price         transportFare + helperFee  (quoted total BEFORE the tier)
+  //   assemblyFee   furniture disassembly/assembly charge (pass-through)
+  //   price         transportFare + helperFee + assemblyFee  (quoted total BEFORE the tier)
   //   serviceLevelAdjustment  tier % of transportFare ONLY
   //   commissionRate  per vehicle & trip type (PricingRule.city/intercityCommissionRate)
-  //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout
+  //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout + assemblyPayout
   //   overtimeDriverPayout  vehicle-waiting overtime share (commissioned) PLUS
   //                 100% of `helperOvertimeFee` — helper overtime is folded in
   //                 here (not a separate column) so every earnings surface and
@@ -1728,6 +1762,15 @@ model Order {
   /// `helperOvertimeFeeFor`). Its driver share (100%) is folded into
   /// `overtimeDriverPayout`.
   helperOvertimeFee Float @default(0)
+
+  /// Furniture disassembly / assembly booked on the order's lines: the sum of
+  /// `OrderItem.assemblyUnitPrice x quantity`. Part of `price`, but — exactly
+  /// like `helperFee` — never tiered and never commissioned.
+  assemblyFee    Float @default(0)
+  /// The driver's assembly money: equal to `assemblyFee`, passed through
+  /// uncommissioned and already INCLUDED in `driverPayout` (so the transport
+  /// part is `driverPayout - helperPayout - assemblyPayout`).
+  assemblyPayout Float @default(0)
 
   /// `PricingConfig.tariffVersion` the order was priced at, and when the quote
   /// was computed. Null on pre-v1 orders.

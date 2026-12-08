@@ -345,7 +345,8 @@
       "refunded": "Refunded"
     },
     "guestClient": "Guest (no account)",
-    "guestContactPending": "Guest — contact not given yet"
+    "guestContactPending": "Guest — contact not given yet",
+    "assemblyServices": "Assembly services (per item)"
   },
   "adminRoles": {
     "analytics": "Analytics",
@@ -1174,7 +1175,12 @@
     "synonymsHint": "Comma-separated search terms.",
     "synonymsKa": "Synonyms (Georgian)",
     "weightKg": "Weight (kg)",
-    "widthM": "Width (m)"
+    "widthM": "Width (m)",
+    "assemblyLegend": "Furniture disassembly / assembly",
+    "assemblyService": "Offer disassembly / assembly",
+    "disassemblyPrice": "Disassembly price (GEL per item)",
+    "assemblyPrice": "Assembly price (GEL per item)",
+    "assemblyHint": "Offered only for living room, bedroom, kitchen & appliances and office items. Both together cost the sum less the reassembly discount (10%)."
   },
   "itemCatalogueValidation": {
     "bodyMustBeObject": "The request body must be a JSON object.",
@@ -1195,7 +1201,8 @@
     "sortOrderRange": "Sort order must be a whole number between {min} and {max}.",
     "synonymTooLong": "Each synonym in {field} must be at most {max} characters.",
     "synonymsMustBeList": "{field} must be a list of search terms.",
-    "tooManySynonyms": "{field} can hold at most {max} synonyms."
+    "tooManySynonyms": "{field} can hold at most {max} synonyms.",
+    "assemblyPriceRange": "{field} must be a number from 0 to {max} GEL."
   },
   "messagingTemplateFormDialog": {
     "aSubjectIsRequiredForEmail": "A subject is required for email templates.",

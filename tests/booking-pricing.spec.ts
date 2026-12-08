@@ -233,6 +233,23 @@ test.describe("reading a quote back", () => {
     expect(transportationCost({ ...legacy, transportFare: null })).toBe(35);
   });
 
+  test("the fallback also leaves furniture assembly out of transport", () => {
+    const withAssembly = {
+      baseFare: 20,
+      distanceFare: 10,
+      timeFare: 5,
+      helperFee: 30,
+      assemblyFee: 58.5,
+      price: 123.5,
+    };
+    expect(transportCharge(withAssembly)).toBe(35);
+    expect(transportationCost({ ...withAssembly, transportFare: null })).toBe(
+      35,
+    );
+    // The stored transport charge is never touched by it.
+    expect(transportCharge({ ...withAssembly, transportFare: 35 })).toBe(35);
+  });
+
   test("intercity never shows the minimum-fare note", () => {
     expect(minimumFareApplied(intercity)).toBe(false);
   });

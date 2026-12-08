@@ -29,6 +29,7 @@ import {
 } from "@/lib/orders/service-document";
 import {
   PDF_DASH,
+  cargoRowDescription,
   financeLines,
   formatPdfDateTime,
   formatPdfDimensions,
@@ -511,6 +512,43 @@ test.describe("order-details PDF formatting", () => {
     expect(lines[2]!.amount).toBe("−18.00 ₾");
     expect(lines[2]!.note).toBe("Pooling · 10%");
     expect(formatPdfMoney(view.finance.total)).toBe("237.00 ₾");
+  });
+
+  test("finance lines: furniture assembly is noted under services", () => {
+    const view = businessView();
+    const lines = financeLines(
+      {
+        ...view,
+        finance: {
+          ...view.finance,
+          services: view.finance.services + 99,
+          servicesBreakdown: {
+            ...view.finance.servicesBreakdown,
+            assembly: 99,
+          },
+        },
+      },
+      LABELS.en,
+    );
+    expect(lines[1]!.note).toBe(
+      "Helpers 60.00 ₾ · Assembly 99.00 ₾ · Extra time 15.00 ₾",
+    );
+  });
+
+  test("cargo rows name the furniture service booked on them", () => {
+    expect(
+      cargoRowDescription(
+        { description: "Desk", assemblyService: "ASSEMBLY" },
+        LABELS.en,
+      ),
+    ).toBe("Desk — assembly");
+    expect(
+      cargoRowDescription(
+        { description: "Cot", assemblyService: "DISASSEMBLY_REASSEMBLY" },
+        LABELS.ka,
+      ),
+    ).toBe("Cot — დაშლა-აწყობა");
+    expect(cargoRowDescription({ description: "Box" }, LABELS.en)).toBe("Box");
   });
 
   test("VAT breakdown: amount excl. VAT + VAT add up to the total", () => {

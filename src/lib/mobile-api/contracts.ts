@@ -361,6 +361,20 @@ export type HubJobStopContact = {
  * something (a helper, a floor above ground or an elevator) and fall back to
  * `helperCount` otherwise.
  */
+/**
+ * A furniture service the client booked on one item line (furniture
+ * disassembly / assembly), e.g. "Double bed frame × 1 — Disassembly &
+ * reassembly". `label` is the line's snapshot label in the client's booking
+ * language. No money: what the service pays the driver is `assemblyPayout`,
+ * already inside `driverPayout`.
+ */
+export type HubAssemblyItem = {
+  label: string;
+  quantity: number;
+  /** Take it apart at the pickup / put it together at the drop-off / both. */
+  assemblyService: "DISASSEMBLY" | "ASSEMBLY" | "DISASSEMBLY_REASSEMBLY";
+};
+
 export type HubStopWork = {
   /** Helpers booked at this stop, 0–4. */
   helpers: number;
@@ -513,6 +527,15 @@ export type HubJobSheetResponse = {
    * when `status` is `CANCELLED` — see `driverPayout`.
    */
   helperPayout: number | null;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (already
+   * included in it): the transport part is `driverPayout - helperPayout -
+   * assemblyPayout`. 0 when none was booked; null when `CANCELLED`. Optional
+   * (added later): an older server omits it, read as 0.
+   */
+  assemblyPayout?: number | null;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
   /**
    * Null when `status` is `CANCELLED` — see `driverPayout`. Includes the
    * driver's share of the vehicle waiting overtime AND all of the helper
@@ -1539,6 +1562,14 @@ export type LoadBoardItem = {
    * transport part is `driverPayout - helperPayout`. 0 when no helpers.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (included in
+   * it, not on top); the transport part is then `driverPayout - helperPayout
+   * - assemblyPayout`. Optional (added later): absent = 0.
+   */
+  assemblyPayout?: number;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
   /** `driverPayout` per kilometre, or null when the trip has no distance. */
   ratePerKm: number | null;
   serviceLevel: string;
@@ -2407,6 +2438,14 @@ export type HubOffer = {
    * transport part is `driverPayout - helperPayout`. 0 when no helpers.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (included in
+   * it, not on top); the transport part is then `driverPayout - helperPayout
+   * - assemblyPayout`. Optional (added later): absent = 0.
+   */
+  assemblyPayout?: number;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
   /** The route's length, pickup to drop-off. */
   distanceKm: number;
   /** How far the driver is from the pickup; null when either is unknown. */

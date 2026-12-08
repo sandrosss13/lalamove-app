@@ -17,7 +17,8 @@
  * Since v1 (`src/lib/pricing-engine.ts`) the platform's cut comes off the
  * **transport charge plus its tier adjustment only**. Helpers are a flat
  * pass-through service: the client pays `helperFee`, the driver receives all
- * of it as `helperPayout`.
+ * of it as `helperPayout`. Furniture assembly (`assemblyFee`) is treated the
+ * same way and lands in `assemblyPayout`.
  *
  * ```ts
  * // 1. At creation — `quotedOrderPayout` below:
@@ -169,7 +170,9 @@ export type QuotedOrderPayout = {
   driverTransportPayout: number;
   /** = `helperFee`, passed through uncommissioned. `Order.helperPayout`. */
   helperPayout: number;
-  /** `driverTransportPayout + helperPayout` — `Order.driverPayout`. */
+  /** = `assemblyFee`, passed through uncommissioned. `Order.assemblyPayout`. */
+  assemblyPayout: number;
+  /** `driverTransportPayout + helperPayout + assemblyPayout` — `Order.driverPayout`. */
   driverPayout: number;
 };
 
@@ -185,11 +188,14 @@ export function quotedOrderPayout({
   transportFare,
   serviceLevelAdjustment,
   helperFee,
+  assemblyFee = 0,
   commissionRate,
 }: {
   transportFare: number;
   serviceLevelAdjustment: number;
   helperFee: number;
+  /** Furniture assembly — passed through exactly like `helperFee`. */
+  assemblyFee?: number;
   commissionRate: number;
 }): QuotedOrderPayout {
   const commissionBasis = roundCurrency(transportFare + serviceLevelAdjustment);
@@ -198,12 +204,16 @@ export function quotedOrderPayout({
     commissionRate,
   );
   const helperPayout = roundCurrency(helperFee);
+  const assemblyPayout = roundCurrency(assemblyFee);
   return {
     commissionBasis,
     commission: roundCurrency(commissionBasis - driverTransportPayout),
     driverTransportPayout,
     helperPayout,
-    driverPayout: roundCurrency(driverTransportPayout + helperPayout),
+    assemblyPayout,
+    driverPayout: roundCurrency(
+      driverTransportPayout + helperPayout + assemblyPayout,
+    ),
   };
 }
 

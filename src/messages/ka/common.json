@@ -466,7 +466,13 @@
     "yourDriverProfileIsnTSet": "მძღოლის პროფილი ჯერ არ არის შევსებული.",
     "yourFleetIsStillUnderReview": "თქვენი ავტოპარკი გადამოწმების პროცესშია. შეკვეთების აღებამდე ოპერაციების გუნდმა უნდა გაააქტიუროს კომპანია.",
     "yourFleetIsStillUnderReview2": "თქვენი ავტოპარკი გადამოწმების პროცესშია. შეკვეთების გადანაწილებამდე ოპერაციების გუნდმა უნდა გაააქტიუროს კომპანია.",
-    "zone": "ზონა"
+    "zone": "ზონა",
+    "assemblyFee": "ავეჯის დაშლა / აწყობა",
+    "assemblyKind": {
+      "DISASSEMBLY": "დაშლა",
+      "ASSEMBLY": "აწყობა",
+      "DISASSEMBLY_REASSEMBLY": "დაშლა-აწყობა"
+    }
   },
   "stopInfo": {
     "building": "შენობა",

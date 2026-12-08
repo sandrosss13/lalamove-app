@@ -191,7 +191,14 @@
     "manualQuoteFallback": "This route is too long to price online. Please contact our support team for a quote.",
     "manualQuoteCall": "Call support: {phone}",
     "priceUpdatedReviewAndBook": "The price has been updated. Please review the new total and press Book again.",
-    "commercialKindLegend": "What kind of products?"
+    "commercialKindLegend": "What kind of products?",
+    "assemblyTitle": "Furniture disassembly / assembly",
+    "assemblyHint": "Prices are per item and are paid to the driver in full. Disassembly is done at the pickup, assembly at the drop-off.",
+    "assemblyNone": "None",
+    "assemblyDisassembly": "Disassembly",
+    "assemblyAssembly": "Assembly",
+    "assemblyBoth": "Disassembly & reassembly",
+    "assemblyPerItem": "{price} / item"
   },
   "homeEntry": {
     "loading": "Loading…"
@@ -302,7 +309,10 @@
     "units": {
       "m": "m",
       "kg": "kg"
-    }
+    },
+    "customRoomLegend": "Which room is it from? (optional)",
+    "customRoomNone": "Not specified",
+    "customRoomHint": "Furniture from the living room or the bedroom can be booked for disassembly and assembly in step 7."
   },
   "routePreviewMap": {
     "dropoffAddressNotSet": "Dropoff address not set",

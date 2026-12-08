@@ -29,10 +29,14 @@
  * helpers       per location: helpers * max(0, floor) * helperRatePerFloor
  *               (17) * (1 - elevatorDiscount if a cargo or passenger elevator
  *               is available); ground floor = 0; helperFee = pickup + dropoff
- * price         transport + helperFee  (the quoted total BEFORE the tier)
- * tier          serviceLevelAdjustment = tier% * transport (helpers excluded)
+ * assembly      per furniture line: unit price (disassembly, assembly, or
+ *               both at (dis + asm) * (1 - reassemblyDiscount)) * quantity;
+ *               assemblyFee = sum (src/lib/orders/assembly.ts)
+ * price         transport + helperFee + assemblyFee  (quoted total BEFORE the tier)
+ * tier          serviceLevelAdjustment = tier% * transport (helpers and
+ *               assembly excluded)
  * commission    round(transport + adj) * commissionRate(vehicle, tripType)
- * driverPayout  (transport + adj - commission) + helperFee
+ * driverPayout  (transport + adj - commission) + helperFee + assemblyFee
  * helper OT     per location, at completion: helpers * ceil(max(0, actualMin -
  *               60) / 30) * 10, never elevator-discounted, 100% to the driver
  * manual quote  distanceKm > manualQuoteThresholdKm (600) -> no automatic price;
@@ -42,6 +46,11 @@
  */
 
 import type { GeorgianCity, ServiceLevel, TripType } from "@prisma/client";
+
+import {
+  DEFAULT_ASSEMBLY_CONFIG,
+  type AssemblyConfig,
+} from "@/lib/orders/assembly";
 
 /** Round a currency amount to whole tetri — the same arithmetic as every other copy. */
 export function roundCurrency(value: number): number {
@@ -69,7 +78,7 @@ export type PricingConfigValues = {
   elevatorDiscount: number;
   /** GEL per floor, per helper, at each location (ground floor = 0). */
   helperRatePerFloor: number;
-};
+} & AssemblyConfig;
 
 /**
  * The defaults the migration seeds. Used when the `PricingConfig` row is
@@ -88,6 +97,7 @@ export const DEFAULT_PRICING_CONFIG: Readonly<PricingConfigValues> =
     helperOvertimeFeePerIncrement: 10,
     elevatorDiscount: 0.3,
     helperRatePerFloor: 17,
+    ...DEFAULT_ASSEMBLY_CONFIG,
   });
 
 /** One `RouteAllowance` row: an unordered city pair, stored with cityA < cityB. */
@@ -482,15 +492,22 @@ export function serviceLevelAdjustment(
 
 /**
  * What the client pays at `level` for a quote: transport + its tier
- * adjustment + helpers. The figure `POST /api/orders/[id]/pay` bills
- * (`price + serviceLevelAdjustment`).
+ * adjustment + helpers + furniture assembly. The figure
+ * `POST /api/orders/[id]/pay` bills (`price + serviceLevelAdjustment`).
  */
 export function clientTotalForServiceLevel(
   level: ServiceLevel,
-  { transportFare, helperFee }: { transportFare: number; helperFee: number },
+  {
+    transportFare,
+    helperFee,
+    assemblyFee = 0,
+  }: { transportFare: number; helperFee: number; assemblyFee?: number },
 ): number {
   return roundCurrency(
-    transportFare + serviceLevelAdjustment(level, transportFare) + helperFee,
+    transportFare +
+      serviceLevelAdjustment(level, transportFare) +
+      helperFee +
+      assemblyFee,
   );
 }
 
@@ -510,7 +527,12 @@ export type PriceBreakdown = TransportBreakdown & {
   dropoffHelperFee: number;
   /** pickupHelperFee + dropoffHelperFee — the pass-through helper charge. */
   helperFee: number;
-  /** transportFare + helperFee — the quoted total before the tier. */
+  /**
+   * Furniture disassembly / assembly on the listed items — a pass-through
+   * like `helperFee` (never tiered, never commissioned). 0 when none.
+   */
+  assemblyFee: number;
+  /** transportFare + helperFee + assemblyFee — the quoted total before the tier. */
   price: number;
 };
 
@@ -522,6 +544,11 @@ export type QuoteComputationInput = {
   dropoffCity: GeorgianCity | null;
   pickupHelp: LocationHelp;
   dropoffHelp: LocationHelp;
+  /**
+   * The furniture assembly charge, already priced from server-side data
+   * (`priceAssemblyLines`). Omitted = 0.
+   */
+  assemblyFee?: number;
 };
 
 /**
@@ -567,6 +594,7 @@ export function computeQuote(
     config.elevatorDiscount,
   );
   const helperFee = roundCurrency(pickupHelperFee + dropoffHelperFee);
+  const assemblyFee = roundCurrency(Math.max(0, input.assemblyFee ?? 0));
 
   return {
     tripType,
@@ -575,7 +603,8 @@ export function computeQuote(
     pickupHelperFee,
     dropoffHelperFee,
     helperFee,
-    price: roundCurrency(transport.transportFare + helperFee),
+    assemblyFee,
+    price: roundCurrency(transport.transportFare + helperFee + assemblyFee),
   };
 }
 

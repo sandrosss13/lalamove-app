@@ -51,6 +51,9 @@ export type AdminItemCatalogueRow = {
   cargoCategory: CargoCategory;
   sortOrder: number;
   active: boolean;
+  assemblyService: boolean;
+  disassemblyPrice: number;
+  assemblyPrice: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -91,6 +94,9 @@ function toItemRow(entry: ItemCatalogEntry): AdminItemCatalogueRow {
     cargoCategory: entry.cargoCategory,
     sortOrder: entry.sortOrder,
     active: entry.active,
+    assemblyService: entry.assemblyService,
+    disassemblyPrice: entry.disassemblyPrice,
+    assemblyPrice: entry.assemblyPrice,
     createdAt: entry.createdAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
   };

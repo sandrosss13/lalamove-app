@@ -84,6 +84,11 @@ import {
   toOrderProof,
   type OrderProof,
 } from "@/lib/orders/pod";
+import {
+  ASSEMBLY_ITEMS_SELECT,
+  assemblyItemsOf,
+  type AssemblyItem,
+} from "@/lib/orders/assembly-items";
 import { stopWorkOf, type StopWork } from "@/lib/orders/stop-work";
 import { prisma } from "@/lib/prisma";
 
@@ -203,6 +208,10 @@ const JOB_SHEET_SELECT = {
   driverPayout: true,
   // The helpers' part of `driverPayout` (pricing model v1) — included in it.
   helperPayout: true,
+  // The furniture assembly part of `driverPayout` — included in it — and the
+  // items it is for (label, quantity, service; never a price).
+  assemblyPayout: true,
+  items: ASSEMBLY_ITEMS_SELECT,
   overtimeDriverPayout: true,
   waitingMinutes: true,
   pickupHelperMinutes: true,
@@ -360,6 +369,14 @@ export type HubJobSheet = {
    * were booked and on every pre-v1 order.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` — included
+   * in it: the transport part is `driverPayout - helperPayout -
+   * assemblyPayout`. 0 when none was booked.
+   */
+  assemblyPayout: number;
+  /** The items with a furniture service booked, e.g. a bed to reassemble. */
+  assemblyItems: AssemblyItem[];
   /**
    * The carrier's share of `Order.overtimeFee`, written at completion at the
    * order's own stored rate — plus, on a pricing model v1 order, all of the
@@ -583,6 +600,8 @@ export async function getHubJobSheet(
 
     driverPayout: order.driverPayout,
     helperPayout: order.helperPayout,
+    assemblyPayout: order.assemblyPayout,
+    assemblyItems: assemblyItemsOf(order.items),
     overtimeDriverPayout: order.overtimeDriverPayout,
     waitingMinutes: order.waitingMinutes,
     pickupHelperMinutes: order.pickupHelperMinutes,

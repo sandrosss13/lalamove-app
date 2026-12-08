@@ -466,7 +466,13 @@
     "yourDriverProfileIsnTSet": "Your driver profile isn't set up yet.",
     "yourFleetIsStillUnderReview": "Your fleet is still under review. Operations must activate the company before you can claim deliveries.",
     "yourFleetIsStillUnderReview2": "Your fleet is still under review. Operations must activate the company before you can dispatch deliveries.",
-    "zone": "Zone"
+    "zone": "Zone",
+    "assemblyFee": "Furniture assembly",
+    "assemblyKind": {
+      "DISASSEMBLY": "Disassembly",
+      "ASSEMBLY": "Assembly",
+      "DISASSEMBLY_REASSEMBLY": "Disassembly & reassembly"
+    }
   },
   "stopInfo": {
     "building": "Building",

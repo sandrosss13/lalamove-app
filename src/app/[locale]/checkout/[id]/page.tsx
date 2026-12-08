@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OrderStatus } from "@prisma/client";
 import type {
+  AssemblyServiceKind,
   CargoCategory,
   ChassisType,
   ServiceLevel,
@@ -14,6 +15,7 @@ import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { useCargoCategoryLabel } from "@/lib/cargo";
 import { loadBookingPaymentOptions } from "@/lib/home/booking-payment-options";
+import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
 import { helperTimeRulesOf, loadPricingConfig } from "@/lib/pricing";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
@@ -92,6 +94,14 @@ const CHECKOUT_ORDER_SELECT = {
   // which keeps its one helper line — see `helperFeeSplit`).
   pickupHelperFee: true,
   dropoffHelperFee: true,
+  // Furniture disassembly / assembly — a pass-through line like the helpers.
+  assemblyFee: true,
+  // The serviced lines, named in the summary ("Desk × 1 — Assembly").
+  items: {
+    where: { assemblyService: { not: null } },
+    orderBy: { id: "asc" },
+    select: { label: true, quantity: true, assemblyService: true },
+  },
   price: true,
   serviceLevel: true,
   serviceLevelAdjustment: true,
@@ -288,6 +298,12 @@ type CheckoutOrder = {
   helperFee: number;
   pickupHelperFee: number;
   dropoffHelperFee: number;
+  assemblyFee: number;
+  items: {
+    label: string;
+    quantity: number;
+    assemblyService: AssemblyServiceKind | null;
+  }[];
   price: number;
   serviceLevel: ServiceLevel;
   serviceLevelAdjustment: number;
@@ -391,6 +407,16 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
             value={labels.helperCount(order.helperCount)}
           />
         )}
+        {/* The furniture services booked, one line per item. */}
+        {order.items.some((item) => item.assemblyService !== null) ? (
+          <DetailRow
+            label={tShared("assemblyFee")}
+            value={assemblyLineTexts(order.items, (kind) =>
+              tShared(`assemblyKind.${kind}`),
+            ).join("\n")}
+            className="sm:col-span-2 whitespace-pre-line"
+          />
+        ) : null}
         {/* Also nullable, and for the same reason as the schedule. */}
         {order.bodyType ? (
           <DetailRow
@@ -496,6 +522,12 @@ function PriceBreakdownPanel({
                 : t("helperServices")
             }
             value={formatGel(order.helperFee)}
+          />
+        ) : null}
+        {order.assemblyFee > 0 ? (
+          <BreakdownRow
+            label={tShared("assemblyFee")}
+            value={formatGel(order.assemblyFee)}
           />
         ) : null}
         {/* Exactly one of these, or neither: Regular is the tier the quote is

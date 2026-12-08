@@ -243,6 +243,8 @@ export type QuoteFigures = {
   transportFare?: number | null;
   tripType?: "CITY" | "INTERCITY" | null;
   helperFee: number;
+  /** Furniture disassembly / assembly, part of `price`; absent = 0. */
+  assemblyFee?: number | null;
   price: number;
 };
 
@@ -252,14 +254,14 @@ const CURRENCY_EPSILON = 0.005;
 /**
  * The transport charge — everything billed for moving the load. The server's
  * own `transportFare` when it sent one; for a pre-v1 order, the quoted total
- * less the helper fee, which is what that order's "Transportation" line has
+ * less the helper fee (and any assembly fee), which is what that order's "Transportation" line has
  * always shown.
  */
 export function transportCharge(quote: QuoteFigures): number {
   if (typeof quote.transportFare === "number") {
     return quote.transportFare;
   }
-  return quote.price - quote.helperFee;
+  return quote.price - quote.helperFee - (quote.assemblyFee ?? 0);
 }
 
 /**

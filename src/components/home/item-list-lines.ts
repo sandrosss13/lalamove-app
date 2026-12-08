@@ -38,6 +38,17 @@
 
 import { toLoadLine, type CatalogueItem } from "@/lib/item-catalogue";
 import {
+  assemblyOptionPrices,
+  customAssemblyPrices,
+  DEFAULT_ASSEMBLY_CONFIG,
+  isAssemblyServiceKind,
+  isCustomAssemblyGroup,
+  type AssemblyConfig,
+  type AssemblyLineRequest,
+  type AssemblyServiceKind,
+  type CustomAssemblyGroup,
+} from "@/lib/orders/assembly";
+import {
   CUSTOM_SIZE_PRESETS,
   customLine,
   MAX_LINE_QUANTITY,
@@ -80,12 +91,18 @@ export type PickerLine =
       kind: "CATALOGUE";
       code: string;
       quantity: number;
+      /** Furniture service picked in step 7; absent/null = none. */
+      assemblyService?: AssemblyServiceKind | null;
     }
   | {
       id: string;
       kind: "CUSTOM";
       label: string;
       quantity: number;
+      /** Living room / bedroom, or absent/null for no room. */
+      customGroup?: CustomAssemblyGroup | null;
+      /** Furniture service picked in step 7 (needs a room). */
+      assemblyService?: AssemblyServiceKind | null;
       /**
        * The size button the client picked, kept only to label the line
        * ("Size L"); `null` when exact figures were typed. The figures below
@@ -234,6 +251,8 @@ export function removeLine(
 export type CustomItemDraft = {
   label: string;
   quantity: number;
+  /** The room the item belongs to, which makes it eligible for assembly. */
+  customGroup?: CustomAssemblyGroup | null;
 } & (
   | { preset: CustomSizePreset }
   | {
@@ -268,6 +287,7 @@ export function addCustomItem(
       label: draft.label.trim(),
       quantity: clampQuantity(draft.quantity, MAX_LINE_QUANTITY),
       preset: "preset" in draft ? draft.preset : null,
+      ...(draft.customGroup ? { customGroup: draft.customGroup } : {}),
       lengthM: figures.lengthM,
       widthM: figures.widthM,
       heightM: figures.heightM,
@@ -356,7 +376,14 @@ export function toItemsPayload(
   return activeLines(lines, mode).map((line): OrderItemRequest => {
     switch (line.kind) {
       case "CATALOGUE":
-        return { kind: "CATALOGUE", code: line.code, quantity: line.quantity };
+        return {
+          kind: "CATALOGUE",
+          code: line.code,
+          quantity: line.quantity,
+          ...(line.assemblyService
+            ? { assemblyService: line.assemblyService }
+            : {}),
+        };
       case "CUSTOM":
         return {
           kind: "CUSTOM",
@@ -366,6 +393,10 @@ export function toItemsPayload(
           lengthM: line.lengthM,
           widthM: line.widthM,
           heightM: line.heightM,
+          ...(line.customGroup ? { customGroup: line.customGroup } : {}),
+          ...(line.customGroup && line.assemblyService
+            ? { assemblyService: line.assemblyService }
+            : {}),
         };
       case "PALLET":
         return {
@@ -435,6 +466,153 @@ export function toLoadLines(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Furniture assembly                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** The client-side preview of the assembly knobs (`/api/pricing/assembly`). */
+export type AssemblyPreviewConfig = Pick<
+  AssemblyConfig,
+  | "reassemblyDiscount"
+  | "customLivingRoomDisassemblyPrice"
+  | "customLivingRoomAssemblyPrice"
+  | "customBedroomDisassemblyPrice"
+  | "customBedroomAssemblyPrice"
+>;
+
+/** One line the step-7 Assembly block offers the service on. */
+export type AssemblyEligibleLine = {
+  id: string;
+  label: string;
+  quantity: number;
+  selected: AssemblyServiceKind | null;
+  /** Per-unit price of each option (a preview; the server re-prices). */
+  prices: Record<AssemblyServiceKind, number>;
+};
+
+/**
+ * The active lines eligible for the furniture service, with each option's
+ * per-unit price: catalogue lines whose entry carries prices (`assembly`),
+ * and custom lines placed in the living room or the bedroom. `labelOf` names
+ * a catalogue line (the picker's own lookup).
+ */
+export function assemblyEligibleLines(
+  lines: readonly PickerLine[],
+  mode: PickerMode,
+  catalogue: readonly CatalogueItem[],
+  config: AssemblyPreviewConfig = DEFAULT_ASSEMBLY_CONFIG,
+): AssemblyEligibleLine[] {
+  const byCode = new Map(catalogue.map((item) => [item.code, item]));
+  const out: AssemblyEligibleLine[] = [];
+  for (const line of activeLines(lines, mode)) {
+    if (line.kind === "CATALOGUE") {
+      const item = byCode.get(line.code);
+      if (item?.assembly) {
+        out.push({
+          id: line.id,
+          label: item.label,
+          quantity: line.quantity,
+          selected: line.assemblyService ?? null,
+          prices: assemblyOptionPrices(
+            item.assembly,
+            config.reassemblyDiscount,
+          ),
+        });
+      }
+    } else if (line.kind === "CUSTOM" && line.customGroup) {
+      out.push({
+        id: line.id,
+        label: line.label,
+        quantity: line.quantity,
+        selected: line.assemblyService ?? null,
+        prices: assemblyOptionPrices(
+          customAssemblyPrices(line.customGroup, {
+            ...DEFAULT_ASSEMBLY_CONFIG,
+            ...config,
+          }),
+          config.reassemblyDiscount,
+        ),
+      });
+    }
+  }
+  return out;
+}
+
+/** The previewed assembly total: each selected option's price × quantity. */
+export function assemblyPreviewTotal(
+  eligible: readonly AssemblyEligibleLine[],
+): number {
+  let total = 0;
+  for (const line of eligible) {
+    if (line.selected) {
+      total +=
+        Math.round(line.prices[line.selected] * line.quantity * 100) / 100;
+    }
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/** Pick (or clear, with `null`) the furniture service on one line. */
+export function setLineAssembly(
+  lines: readonly PickerLine[],
+  id: string,
+  service: AssemblyServiceKind | null,
+): PickerLine[] {
+  return lines.map((line) =>
+    line.id === id && line.kind !== "PALLET"
+      ? { ...line, assemblyService: service }
+      : line,
+  );
+}
+
+/**
+ * The `assembly` body for `/api/pricing/estimate`: the serviced lines among
+ * the eligible ones only (a service left on a line that has since become
+ * ineligible — its room cleared — is not sent), with no prices.
+ */
+export function toAssemblyPayload(
+  lines: readonly PickerLine[],
+  mode: PickerMode,
+  eligibleIds: ReadonlySet<string>,
+): AssemblyLineRequest[] {
+  const out: AssemblyLineRequest[] = [];
+  for (const line of activeLines(lines, mode)) {
+    if (!eligibleIds.has(line.id) || line.kind === "PALLET") continue;
+    if (!line.assemblyService) continue;
+    if (line.kind === "CATALOGUE") {
+      out.push({
+        kind: "CATALOGUE",
+        code: line.code,
+        quantity: line.quantity,
+        assemblyService: line.assemblyService,
+      });
+    } else if (line.customGroup) {
+      out.push({
+        kind: "CUSTOM",
+        customGroup: line.customGroup,
+        quantity: line.quantity,
+        assemblyService: line.assemblyService,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Drop the service from every line that is not (or no longer) eligible, so
+ * the order body never asks the server for one it would refuse.
+ */
+export function withEligibleAssemblyOnly(
+  lines: readonly PickerLine[],
+  eligibleIds: ReadonlySet<string>,
+): PickerLine[] {
+  return lines.map((line) =>
+    line.kind !== "PALLET" && line.assemblyService && !eligibleIds.has(line.id)
+      ? { ...line, assemblyService: null }
+      : line,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Re-opening a booked order (edit mode)                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -456,6 +634,10 @@ export type StoredOrderItem = {
   widthM: number;
   heightM: number;
   palletType: string | null;
+  /** The furniture service booked on the line, when there was one. */
+  assemblyService?: string | null;
+  /** CUSTOM lines: the room the client placed the item in. */
+  customGroup?: string | null;
 };
 
 /**
@@ -510,12 +692,16 @@ export function linesFromOrderItems(
 
   for (const item of items) {
     const id = nextLineId(lines);
+    const assemblyService = isAssemblyServiceKind(item.assemblyService)
+      ? item.assemblyService
+      : null;
     if (item.kind === "CATALOGUE" && item.catalogueCode !== null) {
       lines.push({
         id,
         kind: "CATALOGUE",
         code: item.catalogueCode,
         quantity: clampQuantity(item.quantity, MAX_LINE_QUANTITY),
+        ...(assemblyService ? { assemblyService } : {}),
       });
     } else if (item.kind === "PALLET") {
       const palletType: PalletType =
@@ -547,6 +733,12 @@ export function linesFromOrderItems(
         widthM: item.widthM,
         heightM: item.heightM,
         weightKg: item.unitWeightKg,
+        ...(item.kind === "CUSTOM" && isCustomAssemblyGroup(item.customGroup)
+          ? {
+              customGroup: item.customGroup,
+              ...(assemblyService ? { assemblyService } : {}),
+            }
+          : {}),
       });
     }
   }

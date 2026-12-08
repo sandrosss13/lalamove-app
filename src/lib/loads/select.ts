@@ -39,6 +39,13 @@
  * the photos themselves (signed URLs) are served per load, on demand, by
  * `GET /api/loads/[id]/photos`, so the board's 10-second poll never signs a
  * URL.
+ *
+ * A second exception, also money-free: `items`, narrowed to the lines that
+ * carry a furniture service (`assemblyService` not null) and to their label,
+ * quantity and service — so a driver sees what disassembly / assembly the job
+ * involves before taking it. Never `assemblyUnitPrice`: the driver's assembly
+ * money is `assemblyPayout`. (Inlined rather than imported from
+ * `src/lib/orders/assembly-items.ts` to keep this module import-free.)
  */
 export const LOADS_SELECT = {
   id: true,
@@ -99,6 +106,13 @@ export const LOADS_SELECT = {
   // The helpers' part of `driverPayout` (included in it) — the driver's own
   // money, shown as the transport / helpers split. Never `helperFee`.
   helperPayout: true,
+  // The furniture assembly part of `driverPayout` (included in it).
+  assemblyPayout: true,
+  items: {
+    where: { assemblyService: { not: null } },
+    orderBy: { id: "asc" },
+    select: { label: true, quantity: true, assemblyService: true },
+  },
   serviceLevel: true,
   vehicleTypeSpecId: true,
   status: true,
