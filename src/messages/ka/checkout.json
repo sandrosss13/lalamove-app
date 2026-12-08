@@ -98,7 +98,7 @@
     "cash": "მოგვიანებით გადახდა"
   },
   "helperFloor": "სართული {floor}",
-  "groundFloor": "მიწის დონე",
+  "groundFloor": "სართული 0",
   "cargoElevator": "სატვირთო ლიფტი",
   "passengerElevator": "სამგზავრო ლიფტი"
 }

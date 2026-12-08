@@ -29,7 +29,7 @@
     "exact": "{date} · {time}",
     "from": "საიდან",
     "to": "სად",
-    "floor": "{floor, plural, =0 {მიწის დონე} =1 {1-ლი სართული} other {მე-# სართული}}",
+    "floor": "{floor, plural, =0 {სართული 0} =1 {1-ლი სართული} other {მე-# სართული}}",
     "passengerElevator": "სამგზავრო ლიფტი",
     "cargoElevator": "სატვირთო ლიფტი",
     "bothElevators": "სამგზავრო და სატვირთო ლიფტი",

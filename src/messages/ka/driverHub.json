@@ -622,7 +622,7 @@
     "stopWorkAtPickup": "აყვანისას: {work}",
     "stopWorkCargoElevator": "სატვირთო ლიფტი",
     "stopWorkFloor": "სართული {floor}",
-    "stopWorkGroundFloor": "მიწის დონე",
+    "stopWorkGroundFloor": "სართული 0",
     "stopWorkHelpers": "{count, plural, one {# დამხმარე} other {# დამხმარე}}",
     "stopWorkNoHelpers": "დამხმარეების გარეშე",
     "stopWorkPassengerElevator": "სამგზავრო ლიფტი",

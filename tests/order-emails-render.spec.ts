@@ -394,7 +394,7 @@ test.describe("Georgian copy", () => {
     expect(email.subject).toBe("შეკვეთა GE-48210 დაჯავშნილია");
     expect(email.text).toContain("6 ნოემბერი · 10:00–10:30");
     expect(email.text).toContain("მე-3 სართული");
-    expect(email.text).toContain("მიწის დონე");
+    expect(email.text).toContain("სართული 0");
     expect(email.text).toContain("₾185.00");
   });
 });
