@@ -14,11 +14,11 @@ import {
   Repeat,
   Tag,
   Truck,
-  Wallet,
+  Landmark,
 } from "lucide-react";
 
 import { DriverAppStoreBadges } from "@/components/site-pages/drivers/driver-app-stores";
-import { WalletPhone } from "@/components/site-pages/drivers/driver-phone-mocks";
+import { EarningsPhone } from "@/components/site-pages/drivers/driver-phone-mocks";
 import {
   SITE_BODY,
   SITE_CARD,
@@ -52,7 +52,7 @@ const APP_FEATURES = [
   { key: "returnTrips", icon: Repeat },
   { key: "proof", icon: Camera },
   { key: "orders", icon: CalendarDays },
-  { key: "wallet", icon: Wallet },
+  { key: "earnings", icon: Landmark },
   { key: "documents", icon: FileText },
   { key: "support", icon: MessageSquare },
 ] as const satisfies readonly { key: string; icon: Icon }[];
@@ -145,7 +145,7 @@ export async function DriversPageBody({
             <DriverAppStoreBadges className="mt-9" />
           </div>
           <div className="flex-[0_1_300px]">
-            <WalletPhone />
+            <EarningsPhone />
           </div>
         </div>
       </section>

@@ -93,9 +93,12 @@ export async function JobOfferPhone() {
 /** Relative bar heights of the decorative weekly chart (no values behind them). */
 const WEEK_BARS = ["40%", "70%", "55%", "90%", "30%"];
 
-/** The app panel's phone: the earnings screen with the wallet. */
-export async function WalletPhone() {
-  const t = await getTranslations("driversPage.walletPhone");
+/**
+ * The app panel's phone: the earnings screen. Payouts go straight to the
+ * driver's bank account, so there is no balance or withdraw button.
+ */
+export async function EarningsPhone() {
+  const t = await getTranslations("driversPage.earningsPhone");
 
   return (
     <PhoneFrame label={t("label")} className="w-[min(270px,100%)] p-3">
@@ -106,11 +109,9 @@ export async function WalletPhone() {
         </span>
       </div>
       <div className="rounded-[18px] bg-[#08090a] p-[18px] text-[#f4f4f2]">
-        <p className="m-0 text-[12px] text-[#a9aaa5]">{t("balance")}</p>
+        <p className="m-0 text-[12px] text-[#a9aaa5]">{t("paidOut")}</p>
         <p className="m-0 mt-1 text-[28px] font-bold">{NO_AMOUNT}</p>
-        <p className="m-0 mt-2.5 rounded-full bg-[#f4f4f2] p-2 text-center text-[12px] font-semibold text-[#08090a]">
-          {t("withdraw")}
-        </p>
+        <p className="m-0 mt-2.5 text-[12px] text-[#cfcfcb]">{t("bankNote")}</p>
       </div>
       <p className="m-0 mt-1 text-[12px] tracking-[0.06em] text-[#62665f] uppercase">
         {t("thisWeek")}

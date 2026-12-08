@@ -40,9 +40,9 @@
         "title": "Orders and calendar",
         "body": "Upcoming jobs on a calendar, past jobs with their receipts, and a way to report a problem."
       },
-      "wallet": {
-        "title": "Earnings and wallet",
-        "body": "See what you have earned, keep it in your zomo wallet and withdraw it to your bank account."
+      "earnings": {
+        "title": "Earnings and payouts",
+        "body": "See what you have earned on each job. Payouts go directly to your bank account."
       },
       "documents": {
         "title": "Documents and vehicles",
@@ -58,25 +58,25 @@
     "downloadOn": "Download on the",
     "comingSoon": "Coming soon"
   },
-  "walletPhone": {
-    "label": "Example of the earnings screen in the zomo Driver app: the wallet balance with a Withdraw to bank button, this week's earnings by day, and recent jobs.",
-    "earnings": "Earnings",
-    "online": "Online",
-    "balance": "Wallet balance",
-    "withdraw": "Withdraw to bank",
-    "thisWeek": "This week",
-    "tripOne": "Tbilisi → Gori",
-    "tripTwo": "Rustavi → Tbilisi"
-  },
   "payouts": {
     "eyebrow": "Fixed payouts",
     "stepsLabel": "How a payout reaches you",
     "seePayout": "See the payout",
     "deliver": "Deliver the job",
-    "paid": "Paid to your wallet"
+    "paid": "Paid to your bank account"
   },
   "ctaBand": {
     "title": "Your van. Your hours. Fixed payouts.",
     "text": "Sign up with your phone number in a couple of minutes."
+  },
+  "earningsPhone": {
+    "label": "Example of the earnings screen in the zomo Driver app: what was paid to your bank account, this week's earnings by day, and recent jobs.",
+    "earnings": "Earnings",
+    "online": "Online",
+    "paidOut": "Paid to your bank account",
+    "bankNote": "Straight to your bank — no balance to withdraw",
+    "thisWeek": "This week",
+    "tripOne": "Tbilisi → Gori",
+    "tripTwo": "Rustavi → Tbilisi"
   }
 }
