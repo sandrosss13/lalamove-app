@@ -1,10 +1,8 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import { LandingLink } from "@/components/landing/landing-link";
 import {
   SITE_BODY,
   SITE_CONTAINER,
-  SITE_H2,
   SITE_SECTION,
 } from "@/components/site-pages/site-page-styles";
 import {
@@ -24,13 +22,6 @@ import {
   formatKg,
   formatTemperatureC,
 } from "@/lib/vehicles-page";
-
-/**
- * Where a card's Book button goes: the guest-friendly booking form. Booking is
- * goods-first (the form recommends the vehicle from the items), so no vehicle
- * code travels with it.
- */
-const BOOK_HREF = "/book";
 
 type Translator = Awaited<ReturnType<typeof getTranslations>>;
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
@@ -220,38 +211,33 @@ export async function VehiclesCatalogue({
                       loading="lazy"
                       className="absolute inset-0 size-full object-cover"
                     />
-                    <span className="absolute top-4 left-4 rounded-full bg-home-surface px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
+                    <span className="absolute top-3 left-3 rounded-full bg-home-surface px-2.5 py-1 text-[11.5px] font-semibold text-home-ink">
                       {classTitle(vehicleType.category)}
                     </span>
                   </div>
                 ) : null}
-                <div className="flex flex-1 flex-col gap-[18px] p-6">
+                <div className="flex flex-1 flex-col gap-3.5 p-5">
                   <div>
-                    {vehicleType.imageUrl ? null : (
-                      <span className="mb-3 inline-block rounded-full bg-home-chip px-2.5 py-1.5 text-[12px] font-semibold text-home-ink">
-                        {classTitle(vehicleType.category)}
-                      </span>
-                    )}
-                    <h2 className="m-0 text-[24px] leading-tight font-semibold tracking-[-0.01em]">
+                    <h2 className="m-0 text-[18px] leading-tight font-semibold tracking-[-0.01em]">
                       {name}
                     </h2>
                     {description ? (
-                      <p className="m-0 mt-1.5 text-[15px] leading-normal text-pretty text-home-muted">
+                      <p className="m-0 mt-1 text-[14px] leading-normal text-pretty text-home-muted">
                         {description}
                       </p>
                     ) : null}
                   </div>
-                  <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3.5 text-[14px]">
+                  <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12.5px]">
                     <div>
                       <dt className="text-home-muted">{t("payload")}</dt>
-                      <dd className="m-0 mt-1 text-[17px] font-semibold">
+                      <dd className="m-0 mt-0.5 text-[15px] font-semibold">
                         {payload}
                       </dd>
                     </div>
                     {volume !== null ? (
                       <div>
                         <dt className="text-home-muted">{t("volume")}</dt>
-                        <dd className="m-0 mt-1 text-[17px] font-semibold">
+                        <dd className="m-0 mt-0.5 text-[15px] font-semibold">
                           {t("volumeValue", {
                             volume: format.number(volume, {
                               maximumFractionDigits: 1,
@@ -262,7 +248,7 @@ export async function VehiclesCatalogue({
                     ) : null}
                     <div className="col-span-2">
                       <dt className="text-home-muted">{t("dimensions")}</dt>
-                      <dd className="m-0 mt-1 text-[17px] font-semibold">
+                      <dd className="m-0 mt-0.5 text-[15px] font-semibold">
                         {cargoSpace}
                       </dd>
                     </div>
@@ -274,21 +260,12 @@ export async function VehiclesCatalogue({
                     {cardTags(vehicleType, t).map((tag) => (
                       <li
                         key={tag}
-                        className="rounded-full bg-home-chip px-3 py-1.5 text-[13px]"
+                        className="rounded-full bg-home-chip px-2.5 py-1 text-[12px]"
                       >
                         {tag}
                       </li>
                     ))}
                   </ul>
-                  <div className="mt-auto flex items-center justify-end gap-3 border-t border-home-line pt-[18px]">
-                    <LandingLink
-                      href={BOOK_HREF}
-                      ariaLabel={t("bookVehicle", { vehicle: name })}
-                      className="inline-flex min-h-11 items-center rounded-full bg-home-btn-bg px-6 py-3 text-center text-[15px] font-semibold text-home-btn-fg transition-opacity hover:opacity-90"
-                    >
-                      {t("book")}
-                    </LandingLink>
-                  </div>
                 </div>
               </VehicleCardFrame>
             ),
@@ -300,11 +277,14 @@ export async function VehiclesCatalogue({
         aria-labelledby="vehicles-compare-heading"
         className={cn(SITE_CONTAINER, SITE_SECTION)}
       >
-        <h2 id="vehicles-compare-heading" className={cn(SITE_H2, "mb-6")}>
+        <h2
+          id="vehicles-compare-heading"
+          className="m-0 mb-5 text-[clamp(22px,2.4vw,28px)] leading-tight font-bold tracking-[-0.02em]"
+        >
           {tPage("compare.title")}
         </h2>
         <div className="overflow-x-auto rounded-[20px] bg-home-surface">
-          <table className="w-full min-w-[760px] border-collapse text-left text-[15px]">
+          <table className="w-full min-w-[760px] border-collapse text-left text-[14px]">
             <thead>
               <tr className="text-[13px] text-home-muted">
                 <th scope="col" className="px-6 py-[18px] font-medium">

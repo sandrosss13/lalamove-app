@@ -149,7 +149,7 @@ export function SitePageShell({
               </nav>
               <h1
                 className={cn(
-                  "m-0 max-w-[900px] text-[clamp(44px,6vw,76px)] leading-[1.02] font-bold tracking-[-0.03em] text-balance",
+                  "m-0 max-w-[900px] text-[clamp(34px,4.6vw,56px)] leading-[1.05] font-bold tracking-[-0.03em] text-balance",
                   centered && "mx-auto",
                 )}
               >
@@ -158,7 +158,7 @@ export function SitePageShell({
               {copy.intro ? (
                 <p
                   className={cn(
-                    "m-0 mt-6 max-w-[640px] text-[clamp(18px,1.6vw,20px)] leading-normal text-pretty",
+                    "m-0 mt-5 max-w-[640px] text-[clamp(16px,1.3vw,18px)] leading-normal text-pretty",
                     SITE_ON_DARK_MUTED,
                     centered && "mx-auto",
                   )}

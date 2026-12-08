@@ -47,11 +47,16 @@ export default async function VehiclesRoute({
   params: LocaleRouteParams;
 }) {
   const locale = await resolveRouteLocale(params);
-  const [vehicleTypes, copy, context] = await Promise.all([
+  const [allVehicleTypes, copy, context] = await Promise.all([
     loadVehiclesPageTypes(),
     loadSitePageCopy("vehicles", locale),
     loadSitePageContext(locale),
   ]);
+  // Only vehicle types with a photo are shown (cards, table and helper); add
+  // a photo under Admin → Content → Vehicles to list a type here.
+  const vehicleTypes = allVehicleTypes.filter((vehicleType) =>
+    Boolean(vehicleType.imageUrl?.trim()),
+  );
   const [jsonLd, t, fitList] = await Promise.all([
     sitePageJsonLd("vehicles", locale, copy.heading),
     getTranslations({ locale, namespace: "vehiclesCatalogue" }),
