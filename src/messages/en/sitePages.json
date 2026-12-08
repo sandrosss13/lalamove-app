@@ -11,7 +11,7 @@
     "intro": "Take freight jobs that suit your vehicle and your day. Every job shows the route, the cargo and the payout before you accept — you decide which ones to take.",
     "ctaLabel": "Become a driver",
     "seoTitle": "Become a driver",
-    "seoDescription": "Drive with zomo: accept freight jobs in your van or truck across Georgia. See the route, cargo and payout before you accept, and get paid to your zomo wallet.",
+    "seoDescription": "Drive with zomo: accept freight jobs in your van or truck across Georgia. See the route, cargo and payout before you accept, and get paid directly to your bank account.",
     "whyTitle": "Why drive with zomo",
     "why": {
       "w1": {
@@ -59,7 +59,7 @@
       }
     },
     "earningsTitle": "How payouts work",
-    "earningsBody": "Each job shows its payout before you accept it, worked out from the route and the vehicle class. You never bid and the price is not negotiated with the client.\n\nWhen you complete a job, its payout is credited to your zomo wallet, and you can withdraw it to your bank account.",
+    "earningsBody": "Each job shows its payout before you accept it, worked out from the route and the vehicle class. You never bid and the price is not negotiated with the client.\n\nWhen you complete a job, its payout is paid directly to your bank account. There is no balance to keep or withdraw in zomo.",
     "faqTitle": "Questions from drivers",
     "faq": {
       "q1": {
