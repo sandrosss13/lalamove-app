@@ -46,17 +46,12 @@ function minivan(overrides: Record<string, unknown> = {}) {
     intercityPricePerKm: 1.1,
     cityCommissionRate: 0.15,
     intercityCommissionRate: 0.12,
-    freeLoadingMinutes: 30,
-    overtimeRatePerMinute: 0.5,
     ...overrides,
   };
 }
 
 const RULES = {
   maxHelpers: 4,
-  helperIncludedMinutes: 60,
-  helperOvertimeIncrementMinutes: 30,
-  helperOvertimeFeePerIncrement: 10,
   elevatorDiscount: 0.3,
   helperRatePerFloor: 17,
 };
@@ -113,7 +108,6 @@ test.describe("parseVehicleTariffBody", () => {
     ["cityPricePerKm", Number.NaN],
     ["cityMinimumFare", "25"],
     ["intercityPricePerKm", PRICING_BOUNDS.maxMoney + 1],
-    ["overtimeRatePerMinute", null],
   ] as const) {
     test(`rejects ${field} = ${String(value)}`, () => {
       const result = parseVehicleTariffBody(minivan({ [field]: value }));
@@ -157,17 +151,22 @@ test.describe("parseVehicleTariffBody", () => {
     ).toBe(`${K}.rateOutOfRange`);
   });
 
-  test("free waiting minutes are a whole number", () => {
-    expect(
-      errorKey(parseVehicleTariffBody(minivan({ freeLoadingMinutes: 12.5 }))),
-    ).toBe(`${K}.wholeOutOfRange`);
-    expect(
-      errorKey(
-        parseVehicleTariffBody(
-          minivan({ freeLoadingMinutes: PRICING_BOUNDS.maxMinutes + 1 }),
-        ),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
+  test("a body without the retired waiting-overtime fields saves", () => {
+    expect(parseVehicleTariffBody(minivan())).toEqual({ data: minivan() });
+  });
+
+  test("the retired waiting-overtime fields are accepted and ignored", () => {
+    // An older admin client may still send them — even malformed. They are
+    // dropped, never validated and never written.
+    for (const legacy of [
+      { freeLoadingMinutes: 30, overtimeRatePerMinute: 0.5 },
+      { freeLoadingMinutes: 12.5, overtimeRatePerMinute: null },
+      { freeLoadingMinutes: -1, overtimeRatePerMinute: "x" },
+    ]) {
+      expect(parseVehicleTariffBody(minivan(legacy))).toEqual({
+        data: minivan(),
+      });
+    }
   });
 
   test("rejects a non-object body", () => {
@@ -204,26 +203,32 @@ test.describe("parseHelperRules", () => {
     ).toBe(`${K}.wholeOutOfRange`);
   });
 
-  test("the overtime increment is at least one minute (it is a divisor)", () => {
-    expect(
-      errorKey(
-        parseHelperRules({ ...RULES, helperOvertimeIncrementMinutes: 0 }),
-      ),
-    ).toBe(`${K}.wholeOutOfRange`);
-  });
-
-  test("included minutes may be 0; the elevator discount is a fraction", () => {
-    expect(
-      errorKey(parseHelperRules({ ...RULES, helperIncludedMinutes: 0 })),
-    ).toBeNull();
+  test("the elevator discount is a fraction", () => {
     expect(errorKey(parseHelperRules({ ...RULES, elevatorDiscount: 30 }))).toBe(
       `${K}.rateOutOfRange`,
     );
-    expect(
-      errorKey(
-        parseHelperRules({ ...RULES, helperOvertimeFeePerIncrement: -1 }),
-      ),
-    ).toBe(`${K}.amountOutOfRange`);
+  });
+
+  test("the retired helper-overtime fields are accepted and ignored", () => {
+    // Absent (the current admin page) or present — even malformed — from an
+    // older client: the rules parse to the same thing either way.
+    expect(parseHelperRules(RULES)).toEqual({ data: RULES });
+    for (const legacy of [
+      {
+        helperIncludedMinutes: 60,
+        helperOvertimeIncrementMinutes: 30,
+        helperOvertimeFeePerIncrement: 10,
+      },
+      {
+        helperIncludedMinutes: -5,
+        helperOvertimeIncrementMinutes: 0,
+        helperOvertimeFeePerIncrement: "ten",
+      },
+    ]) {
+      expect(parseHelperRules({ ...RULES, ...legacy })).toEqual({
+        data: RULES,
+      });
+    }
   });
 
   test("the rate per floor is a finite GEL amount 0..maxHelperRatePerFloor", () => {

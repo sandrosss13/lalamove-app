@@ -189,9 +189,6 @@ const JOB_SHEET_SELECT = {
   dropoffFloor: true,
   dropoffCargoElevator: true,
   dropoffPassengerElevator: true,
-  // Read only to derive `StopWork.helperMinutesRequired` (`stopWorkOf`);
-  // the shaped output never carries it.
-  tariffVersion: true,
 
   // Timing. `createdAt`, `inTransitAt` and `completedAt` are the timeline; the
   // other three are the client's requested slot and its refinements.

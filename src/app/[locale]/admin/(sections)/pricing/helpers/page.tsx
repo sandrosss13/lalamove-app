@@ -23,9 +23,6 @@ type RulesDraft = {
   /** GEL per floor, per helper. */
   helperRatePerFloor: string;
   maxHelpers: string;
-  helperIncludedMinutes: string;
-  helperOvertimeIncrementMinutes: string;
-  helperOvertimeFeePerIncrement: string;
   /** Percent, 0-100. */
   elevatorDiscount: string;
 };
@@ -39,9 +36,6 @@ const RULE_FIELDS: readonly {
   step: string;
 }[] = [
   { field: "maxHelpers", step: "1" },
-  { field: "helperIncludedMinutes", step: "1" },
-  { field: "helperOvertimeIncrementMinutes", step: "1" },
-  { field: "helperOvertimeFeePerIncrement", step: "0.01" },
   { field: "elevatorDiscount", step: "0.1" },
 ];
 
@@ -50,11 +44,6 @@ function initialRules(snapshot: AdminPricingResponse): RulesDraft {
   return {
     helperRatePerFloor: String(config.helperRatePerFloor),
     maxHelpers: String(config.maxHelpers),
-    helperIncludedMinutes: String(config.helperIncludedMinutes),
-    helperOvertimeIncrementMinutes: String(
-      config.helperOvertimeIncrementMinutes,
-    ),
-    helperOvertimeFeePerIncrement: String(config.helperOvertimeFeePerIncrement),
     elevatorDiscount: fractionToPercent(config.elevatorDiscount),
   };
 }
@@ -87,13 +76,6 @@ function HelperTariffEditor({
       rules: {
         helperRatePerFloor: numberFromInput(rules.helperRatePerFloor),
         maxHelpers: numberFromInput(rules.maxHelpers),
-        helperIncludedMinutes: numberFromInput(rules.helperIncludedMinutes),
-        helperOvertimeIncrementMinutes: numberFromInput(
-          rules.helperOvertimeIncrementMinutes,
-        ),
-        helperOvertimeFeePerIncrement: numberFromInput(
-          rules.helperOvertimeFeePerIncrement,
-        ),
         elevatorDiscount: percentToFraction(rules.elevatorDiscount),
       },
     };
@@ -198,8 +180,8 @@ function HelperTariffEditor({
  * `/admin/pricing/helpers` — the helper tariff, all on `PricingConfig`: the
  * rate per floor, per helper (`helperRatePerFloor`; a stop's helper fee is
  * helpers × floor × rate, the ground floor free) and the helper rules (max
- * helpers per location, included minutes, overtime increment and fee,
- * elevator discount).
+ * helpers per location, elevator discount). There is no helper time limit
+ * and no helper overtime.
  *
  * Saved together in one `PUT /api/admin/pricing/helpers`, which bumps the
  * tariff version and is audit-logged.

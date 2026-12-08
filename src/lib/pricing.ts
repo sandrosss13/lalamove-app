@@ -167,34 +167,7 @@ export type DeliveryEstimate = {
   quotedAt: Date;
   /** `quotedAt + quoteValidityMinutes`. */
   quoteExpiresAt: Date;
-  /**
-   * The live helper-time rules (`PricingConfig`), so the booking form's
-   * "extra helper time" note quotes what completion will actually bill.
-   * Client-facing: they are published rates, not internal figures.
-   */
-  helperRules: HelperTimeRules;
 };
-
-/** The helper overtime rules a client is told about, from `PricingConfig`. */
-export type HelperTimeRules = {
-  /** Helper minutes per location included in the quoted helper fee. */
-  includedMinutes: number;
-  /** Overtime is charged per started increment of this many minutes... */
-  overtimeIncrementMinutes: number;
-  /** ...at this many GEL per helper per increment. */
-  overtimeFeePerIncrement: number;
-};
-
-/** `HelperTimeRules` off a config row (or the engine defaults). */
-export function helperTimeRulesOf(
-  config: PricingConfigValues,
-): HelperTimeRules {
-  return {
-    includedMinutes: config.helperIncludedMinutes,
-    overtimeIncrementMinutes: config.helperOvertimeIncrementMinutes,
-    overtimeFeePerIncrement: config.helperOvertimeFeePerIncrement,
-  };
-}
 
 /**
  * Either a resolved estimate, or why one could not be produced — so every caller
@@ -251,9 +224,6 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     quoteValidityMinutes: row.quoteValidityMinutes,
     tariffVersion: row.tariffVersion,
     maxHelpers: row.maxHelpers,
-    helperIncludedMinutes: row.helperIncludedMinutes,
-    helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
-    helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
     reassemblyDiscount: row.reassemblyDiscount,
@@ -735,7 +705,6 @@ export async function estimateDelivery(
       tariffVersion: config.tariffVersion,
       quotedAt: now,
       quoteExpiresAt: quoteExpiresAt(now, config.quoteValidityMinutes),
-      helperRules: helperTimeRulesOf(config),
     },
   };
 }

@@ -18,9 +18,7 @@ import {
 } from "@/components/home/booking-submit";
 import { formatDistanceKm, formatGel } from "@/components/home/booking-format";
 import {
-  HELPER_TIME_NOTE_VALUES,
   NO_LOCATION_HELP,
-  helperTimeNoteValues,
   isQuoteExpired,
   locationHelpBody,
   locationHelpFromOrder,
@@ -29,7 +27,6 @@ import {
   pricingRefusalOf,
   quotedTotalChanged,
   transportCharge,
-  type HelperTimeNoteValues,
   type LocationHelp,
 } from "@/components/home/booking-pricing";
 import {
@@ -212,15 +209,6 @@ type Quote = {
    */
   tariffVersion?: number;
   quoteExpiresAt?: string;
-  /**
-   * The live helper-time rules (`PricingConfig`) the "extra helper time" note
-   * quotes — see `helperTimeNoteValues`. Absent on an older response.
-   */
-  helperRules?: {
-    includedMinutes: number;
-    overtimeIncrementMinutes: number;
-    overtimeFeePerIncrement: number;
-  };
 };
 
 /**
@@ -1473,15 +1461,6 @@ export function BookingForm({
   );
 
   const [estimate, setEstimate] = useState<Estimate | null>(null);
-  /**
-   * The helper-time note's figures: the engine defaults until a quote lands,
-   * then the live rules that quote carried. Kept apart from `estimate` (which
-   * any input change clears) so the note under the helper inputs does not
-   * flicker back to the defaults while the next quote is on its way.
-   */
-  const [helperNote, setHelperNote] = useState<HelperTimeNoteValues>(
-    HELPER_TIME_NOTE_VALUES,
-  );
   const [estimating, setEstimating] = useState(false);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   /**
@@ -2243,7 +2222,6 @@ export function BookingForm({
 
       const quoted = payload as Estimate;
       setEstimate(quoted);
-      setHelperNote(helperTimeNoteValues(quoted.helperRules));
       return quoted;
     } catch {
       if (!controller.signal.aborted) {
@@ -3549,7 +3527,6 @@ export function BookingForm({
                   // a business keeps typing it here.
                   floorInContactInfo={!isBusiness}
                   onEditContactInfo={(end) => setContactModalFor(end)}
-                  timeNote={helperNote}
                   suggestion={
                     twoPersonItemLabel !== null
                       ? t("twoPeopleRecommended", { item: twoPersonItemLabel })
@@ -3818,15 +3795,6 @@ export function BookingForm({
                   {serviceLevelDelta !== 0 ? (
                     <p className="mt-1.5 text-xs text-muted">
                       {t("tierAppliesToTransport")}
-                    </p>
-                  ) : null}
-                  {estimate.helperFee > 0 ? (
-                    <p className="mt-1.5 text-xs text-muted">
-                      {t("helperOvertimeNote", {
-                        minutes: helperNote.includedMinutes,
-                        fee: helperNote.fee,
-                        increment: helperNote.incrementMinutes,
-                      })}
                     </p>
                   ) : null}
                 </>

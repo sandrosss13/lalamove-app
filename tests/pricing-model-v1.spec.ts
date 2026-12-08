@@ -10,10 +10,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import {
-  overtimeDriverPayoutFor,
-  quotedOrderPayout,
-} from "@/lib/orders/payout";
+import { quotedOrderPayout } from "@/lib/orders/payout";
 import { parseQuoteFields } from "@/lib/pricing";
 import {
   classifyTrip,
@@ -23,15 +20,12 @@ import {
   computeTransport,
   crewHelperCount,
   DEFAULT_PRICING_CONFIG,
-  helperOvertimeFeeFor,
-  helperOvertimeIncrements,
   helperStandardFee,
   hasUsableRates,
   isManualQuoteRequired,
   ROAD_DETOUR_FACTOR,
   NO_HELP,
   normaliseCityPair,
-  orderHelperOvertimeFee,
   quoteExpiresAt,
   returnAllowanceFor,
   serviceLevelAdjustment,
@@ -125,17 +119,6 @@ test.describe("the sheet's verification case", () => {
     expect(payout.driverTransportPayout).toBe(352.18);
     expect(payout.helperPayout).toBe(306);
     expect(payout.driverPayout).toBe(658.18);
-  });
-
-  test("60 minutes at each end is no helper overtime", () => {
-    expect(
-      orderHelperOvertimeFee({
-        pickupHelpers: 2,
-        pickupMinutes: 60,
-        dropoffHelpers: 2,
-        dropoffMinutes: 60,
-      }),
-    ).toBe(0);
   });
 });
 
@@ -452,61 +435,15 @@ test.describe("helpers", () => {
   });
 });
 
-test.describe("helper overtime", () => {
-  test("rounds every started 30 minutes beyond the included 60 up", () => {
-    const cases: [number, number][] = [
-      [0, 0],
-      [60, 0],
-      [61, 1],
-      [90, 1],
-      [91, 2],
-      [120, 2],
-      [121, 3],
-    ];
-    for (const [minutes, increments] of cases) {
-      expect(helperOvertimeIncrements(minutes)).toBe(increments);
+test.describe("no helper time limit", () => {
+  test("the config carries no helper-overtime rules", () => {
+    for (const retired of [
+      "helperIncludedMinutes",
+      "helperOvertimeIncrementMinutes",
+      "helperOvertimeFeePerIncrement",
+    ]) {
+      expect(DEFAULT_PRICING_CONFIG).not.toHaveProperty(retired);
     }
-  });
-
-  test("charges helpers x increments x 10, with no elevator discount", () => {
-    expect(helperOvertimeFeeFor({ helpers: 2, actualMinutes: 95 })).toBe(40);
-    expect(helperOvertimeFeeFor({ helpers: 3, actualMinutes: 61 })).toBe(30);
-    expect(helperOvertimeFeeFor({ helpers: 0, actualMinutes: 300 })).toBe(0);
-  });
-
-  test("sums both ends, treating unreported minutes as none", () => {
-    expect(
-      orderHelperOvertimeFee({
-        pickupHelpers: 2,
-        pickupMinutes: 100, // 2 increments -> 40
-        dropoffHelpers: 1,
-        dropoffMinutes: null,
-      }),
-    ).toBe(40);
-  });
-
-  test("follows configured rules", () => {
-    expect(
-      helperOvertimeFeeFor(
-        { helpers: 1, actualMinutes: 50 },
-        {
-          helperIncludedMinutes: 30,
-          helperOvertimeIncrementMinutes: 15,
-          helperOvertimeFeePerIncrement: 7.5,
-        },
-      ),
-    ).toBe(15);
-  });
-
-  test("reaches the driver in full, beside the commissioned waiting overtime", () => {
-    // Waiting overtime 20 at 12% -> 17.60, plus helper overtime 40 untouched.
-    expect(
-      overtimeDriverPayoutFor({
-        overtimeFee: 20,
-        helperOvertimeFee: 40,
-        commissionRate: 0.12,
-      }),
-    ).toBe(57.6);
   });
 });
 

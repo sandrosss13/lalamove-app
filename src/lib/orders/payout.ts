@@ -26,9 +26,9 @@
  * transportPay = driverPayoutFor(basis, commissionRate)   // commission = basis - transportPay
  * driverPayout = transportPay + helperFee                  // helperPayout = helperFee
  *
- * // 2. At completion — `overtimeDriverPayoutFor` below, at the rate STORED on
- * //    the order: the commissioned share of the vehicle waiting overtime plus
- * //    100% of the helper overtime, in `Order.overtimeDriverPayout`.
+ * // 2. At completion — nothing. Waiting and helper overtime were removed, so
+ * //    `Order.overtimeDriverPayout` stays 0 on new orders (historic orders
+ * //    keep what completion wrote then).
  *
  * // 3. At every read — no call at all: display the stored columns, summed by
  * //    `totalDriverEarnings`.
@@ -99,10 +99,9 @@ function roundCurrency(value: number): number {
  * what it is rather than `price`, because `Order.price` is the wrong figure at
  * the creation call site. Since pricing model v1 it is
  * `roundCurrency(transportFare + serviceLevelAdjustment)` at creation (helpers
- * are not commissioned — use `quotedOrderPayout`, which adds them back) and
- * `Order.overtimeFee` at completion (use `overtimeDriverPayoutFor`, which adds
- * the helper overtime). The "only figure a driver may be shown" rule above
- * applies to the stored `driverPayout`, which includes the helper pass-through.
+ * are not commissioned — use `quotedOrderPayout`, which adds them back). The
+ * "only figure a driver may be shown" rule above applies to the stored
+ * `driverPayout`, which includes the helper pass-through.
  *
  * `commissionRate` is an explicit parameter rather than being read implicitly
  * from the constant above, because order creation must pass the RESOLVED rate —
@@ -215,28 +214,4 @@ export function quotedOrderPayout({
       driverTransportPayout + helperPayout + assemblyPayout,
     ),
   };
-}
-
-/**
- * `Order.overtimeDriverPayout` at completion: the driver's commissioned share
- * of the vehicle waiting overtime (`Order.overtimeFee`) PLUS 100% of the helper
- * overtime (`Order.helperOvertimeFee`). Helper overtime is folded into this one
- * column rather than given its own payout column so every earnings surface,
- * export and the wallet's `JOB_OVERTIME` posting — which all read
- * `overtimeDriverPayout` — include it without change.
- *
- * `commissionRate` must be the rate STORED on the order.
- */
-export function overtimeDriverPayoutFor({
-  overtimeFee,
-  helperOvertimeFee,
-  commissionRate,
-}: {
-  overtimeFee: number;
-  helperOvertimeFee: number;
-  commissionRate: number;
-}): number {
-  return roundCurrency(
-    driverPayoutFor(overtimeFee, commissionRate) + helperOvertimeFee,
-  );
 }

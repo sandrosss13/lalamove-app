@@ -23,7 +23,10 @@ const ALLOWED_ROLES: readonly AdminRole[] = ["SUPER_ADMIN", "FINANCE_MANAGER"];
 /**
  * PUT /api/admin/pricing/helpers — replace the helper tariff: the helper rules
  * on the `PricingConfig` singleton (rate per floor per helper, max helpers per
- * location, included minutes, overtime increment and fee, elevator discount).
+ * location, elevator discount). The retired helper-overtime fields
+ * (`helperIncludedMinutes`, `helperOvertimeIncrementMinutes`,
+ * `helperOvertimeFeePerIncrement`) are accepted and ignored if an older client
+ * still sends them; their columns are never written.
  *
  * The rules, the `tariffVersion` bump and the audit row commit together.
  *
@@ -75,11 +78,6 @@ export async function PUT(request: Request): Promise<NextResponse> {
           before: {
             rules: {
               maxHelpers: beforeConfig.maxHelpers,
-              helperIncludedMinutes: beforeConfig.helperIncludedMinutes,
-              helperOvertimeIncrementMinutes:
-                beforeConfig.helperOvertimeIncrementMinutes,
-              helperOvertimeFeePerIncrement:
-                beforeConfig.helperOvertimeFeePerIncrement,
               elevatorDiscount: beforeConfig.elevatorDiscount,
               helperRatePerFloor: beforeConfig.helperRatePerFloor,
             },

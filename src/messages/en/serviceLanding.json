@@ -44,7 +44,7 @@
         },
         "w2": {
           "title": "Movers at both addresses",
-          "body": "The movers' price depends on the floor and goes down when there is a lift. Part of their time at each address is already included."
+          "body": "The movers' price depends on the floor and goes down when there is a lift. Their time is not limited and never charged extra."
         },
         "w3": {
           "title": "The price before you confirm",
@@ -155,7 +155,7 @@
           },
           "q5": {
             "question": "How much does furniture delivery cost?",
-            "answer": "The price depends on the route distance, the vehicle class and any movers, and you see it before you confirm. Extra mover time, if needed, is added after the job is done."
+            "answer": "The price depends on the route distance, the vehicle class and any movers, and you see it before you confirm. There are no extra charges for time."
           }
         }
       },
@@ -287,7 +287,7 @@
           },
           "q3": {
             "question": "How long do the movers work?",
-            "answer": "Part of the movers' time at each address is included in the price — how much is shown when you book. If they need longer, the extra time is added after the job is done."
+            "answer": "As long as the job takes. There is no time limit at either address, and the price you confirm does not change if they need longer."
           },
           "q4": {
             "question": "Can a company get a document for the order?",
@@ -385,7 +385,7 @@
       "intro": {
         "heading": "Movers who come with the vehicle",
         "p1": "The hardest part of a move is often not the road but the stairs: a sofa down from the fifth floor, a fridge through a narrow stairwell, bags of cement on a building site. On zomo there is no need to find movers separately — when you book, you say how many you need at the pickup address and how many at the drop-off.",
-        "p2": "The movers' price at each address is set by the floor: the higher it is, the more work there is. If the building has a cargo or passenger lift, tick it and the price goes down. Part of the movers' time at each address is already included, and any extra time is added after the job is done."
+        "p2": "The movers' price at each address is set by the floor: the higher it is, the more work there is. If the building has a cargo or passenger lift, tick it and the price goes down. Their time is not limited, and nothing is added for it after the job is done."
       },
       "why": {
         "w1": {
@@ -427,7 +427,7 @@
           },
           "q3": {
             "question": "What if the movers need more time?",
-            "answer": "Part of the movers' time at each address is included — how much is shown when you book. Time beyond that is added after the job is done, for each started increment."
+            "answer": "Nothing changes. There is no time limit for the movers, and no charge is added for extra time — you pay the price you confirmed."
           },
           "q4": {
             "question": "Can I have movers at the drop-off only?",

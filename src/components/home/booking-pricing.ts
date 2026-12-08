@@ -15,11 +15,7 @@
  * (`tests/booking-pricing.spec.ts`).
  */
 
-import {
-  DEFAULT_PRICING_CONFIG,
-  NO_HELP,
-  type LocationHelp,
-} from "@/lib/pricing-engine";
+import { NO_HELP, type LocationHelp } from "@/lib/pricing-engine";
 
 export type { LocationHelp };
 
@@ -34,61 +30,6 @@ export type HelperCountOption = (typeof HELPER_COUNT_OPTIONS)[number];
  * cannot be imported here). A spec pins the two together.
  */
 export const MAX_BOOKING_FLOOR = 100;
-
-/**
- * The helper-time rules a client is told about up front, read from the engine's
- * defaults: 60 included minutes per location, then 10 GEL per helper per
- * started 30 minutes, charged after completion. The fallback only: once a
- * quote is in hand the note uses the live rules it carries
- * (`helperTimeNoteValues`); what is actually billed is settled server-side
- * from the live `PricingConfig` row.
- */
-export const HELPER_TIME_NOTE_VALUES = {
-  includedMinutes: DEFAULT_PRICING_CONFIG.helperIncludedMinutes,
-  incrementMinutes: DEFAULT_PRICING_CONFIG.helperOvertimeIncrementMinutes,
-  fee: DEFAULT_PRICING_CONFIG.helperOvertimeFeePerIncrement,
-} as const;
-
-/** The values the helper-time note is formatted with. */
-export type HelperTimeNoteValues = {
-  includedMinutes: number;
-  incrementMinutes: number;
-  fee: number;
-};
-
-/**
- * The note's values from the live rules `/api/pricing/estimate` returns
- * (`helperRules`), falling back to `HELPER_TIME_NOTE_VALUES` before the first
- * quote lands or when a response omits them. A rule that is not a finite,
- * non-negative number is ignored rather than printed.
- */
-export function helperTimeNoteValues(
-  rules:
-    | {
-        includedMinutes?: unknown;
-        overtimeIncrementMinutes?: unknown;
-        overtimeFeePerIncrement?: unknown;
-      }
-    | null
-    | undefined,
-): HelperTimeNoteValues {
-  const pick = (value: unknown, fallback: number): number =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0
-      ? value
-      : fallback;
-
-  return {
-    includedMinutes: pick(
-      rules?.includedMinutes,
-      HELPER_TIME_NOTE_VALUES.includedMinutes,
-    ),
-    incrementMinutes: pick(
-      rules?.overtimeIncrementMinutes,
-      HELPER_TIME_NOTE_VALUES.incrementMinutes,
-    ),
-    fee: pick(rules?.overtimeFeePerIncrement, HELPER_TIME_NOTE_VALUES.fee),
-  };
-}
 
 /** Nobody but the driver, ground floor, no elevator — where a booking starts. */
 export const NO_LOCATION_HELP: LocationHelp = { ...NO_HELP };

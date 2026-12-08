@@ -403,22 +403,13 @@
     "confirming": "Confirming…",
     "couldNotComplete": "Could not complete this delivery.",
     "couldNotStart": "Could not start this delivery.",
-    "enterHelperMinutesDropoff": "Enter the helpers' time at drop-off as a whole number of minutes, from 0 to {max}.",
-    "enterHelperMinutesPickup": "Enter the helpers' time at pickup as a whole number of minutes, from 0 to {max}.",
-    "enterTheWaitingTimeAsA": "Enter the waiting time as a whole number of minutes, or 0.",
-    "helperTimeAtDropoff": "Helper time at drop-off",
-    "helperTimeAtPickup": "Helper time at pickup",
-    "helperTimeHelp": "Whole minutes {count, plural, one {your helper} other {your # helpers}} worked at this stop. Time beyond what was booked adds to your overtime payout.",
     "markDelivered": "Mark delivered",
-    "minutes": "minutes",
     "nameOfWhoeverTookTheGoods": "Name of whoever took the goods",
     "networkError": "Couldn't reach the server. Check your connection and try again.",
     "receivedByOptional": "Received by (optional)",
     "startDelivery": "Start delivery",
     "starting": "Starting…",
-    "thisEndsTheJobAndCannot": "This ends the job and cannot be undone.",
-    "waitingTimeBeyondTheFreeAllowance": "Waiting time beyond the free allowance adds an overtime payout to this job, so this figure affects what you are paid.",
-    "wholeMinutesSpentWaitingAtEither": "Whole minutes spent waiting at either stop. Enter 0 if none."
+    "thisEndsTheJobAndCannot": "This ends the job and cannot be undone."
   },
   "jobSheetParts": {
     "awaitingDispatch": "Awaiting dispatch",

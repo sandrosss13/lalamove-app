@@ -742,9 +742,11 @@ model OrderItem {
 /// - `cityCommissionRate` / `intercityCommissionRate` are the platform's cut of
 ///   the TRANSPORT charge (+ tier adjustment) for that trip type. Helpers are
 ///   passed through to the driver uncommissioned.
-/// - `freeLoadingMinutes` / `overtimeRatePerMinute` are the vehicle waiting
-///   overtime, shared by both code paths with unchanged meaning and values:
-///   settled at completion into `Order.overtimeFee`.
+/// - `freeLoadingMinutes` / `overtimeRatePerMinute`: DEPRECATED — the vehicle
+///   waiting overtime was removed (no loading/waiting time limit). This code
+///   never reads them and only writes 0 when creating a new rule (they are
+///   NOT NULL); kept because the production database is shared with older
+///   code. Drop in a later migration.
 ///
 /// The v1 engine refuses a rule whose `intercityPricePerKm` or
 /// `cityMinimumFare` is not positive (`invalid_vehicle_type`), so an unfilled
@@ -805,11 +807,12 @@ model PricingConfig {
   tariffVersion                  Int      @default(1)
   /// Most helpers bookable at ONE location (pickup or dropoff).
   maxHelpers                     Int      @default(4)
-  /// Helper minutes per location included in the quoted helper fee.
+  /// DEPRECATED (helper overtime was removed): never read or written by this
+  /// code; kept because the production database is shared with older code.
   helperIncludedMinutes          Int      @default(60)
-  /// Helper overtime is charged per started increment of this many minutes...
+  /// DEPRECATED — see `helperIncludedMinutes`.
   helperOvertimeIncrementMinutes Int      @default(30)
-  /// ...at this many GEL per helper per increment. Never elevator-discounted.
+  /// DEPRECATED — see `helperIncludedMinutes`.
   helperOvertimeFeePerIncrement  Float    @default(10)
   /// Fraction off the helper fee when a cargo or passenger elevator is
   /// available.
@@ -1624,7 +1627,9 @@ model Order {
   // Itemised quote, kept alongside the total so a completed order still shows how
   // its price was reached even after the underlying PricingRule is retuned.
   // `price` is the up-front quoted total (base + distance + time + helper, floored
-  // at the rule's `minimumFare`); `overtimeFee` is settled on top at completion.
+  // at the rule's `minimumFare`). `overtimeFee` is historic only: the vehicle
+  // waiting overtime once settled on top at completion was removed, so it stays
+  // 0 on new orders (kept for history; displays show it only when > 0).
   distanceKm   Float
   baseFare     Float
   distanceFare Float
@@ -1684,6 +1689,10 @@ model Order {
   commissionRate Float @default(0.15)
   driverPayout   Float @default(0)
 
+  /// Historic only: overtime was removed, so completion no longer writes this
+  /// and it stays 0 on new orders. Displays still add it (and show an overtime
+  /// line only when > 0) so orders completed before the removal read correctly.
+  ///
   /// The driver's share of `overtimeFee`, resolved when the order completes and
   /// the overtime is known. Kept in its own column rather than folded into
   /// `driverPayout` so that `driverPayout` keeps ONE stable meaning: what the
@@ -1710,10 +1719,9 @@ model Order {
   //   serviceLevelAdjustment  tier % of transportFare ONLY
   //   commissionRate  per vehicle & trip type (PricingRule.city/intercityCommissionRate)
   //   driverPayout  round(transportFare + adj) * (1 - commissionRate) + helperPayout + assemblyPayout
-  //   overtimeDriverPayout  vehicle-waiting overtime share (commissioned) PLUS
-  //                 100% of `helperOvertimeFee` — helper overtime is folded in
-  //                 here (not a separate column) so every earnings surface and
-  //                 the wallet's JOB_OVERTIME posting pick it up unchanged.
+  //   overtimeDriverPayout  HISTORIC ONLY (overtime removed): was the
+  //                 vehicle-waiting overtime share (commissioned) PLUS 100% of
+  //                 `helperOvertimeFee`. 0 on new orders.
   // ---------------------------------------------------------------------------
 
   /// CITY or INTERCITY, decided at quote time. Null on pre-v1 orders.
@@ -1742,8 +1750,9 @@ model Order {
   dropoffCargoElevator     Boolean @default(false)
   dropoffPassengerElevator Boolean @default(false)
 
-  /// Actual helper minutes worked at each end, reported at completion. Null
-  /// until then (and on every pre-v1 order).
+  /// DEPRECATED, historic only: actual helper minutes once reported at
+  /// completion for the (removed) helper overtime. No longer collected or
+  /// written — null on new orders.
   pickupHelperMinutes  Int?
   dropoffHelperMinutes Int?
 
@@ -1758,9 +1767,9 @@ model Order {
   /// uncommissioned. Already INCLUDED in `driverPayout`; stored so a driver
   /// surface can show the split (transport = driverPayout - helperPayout).
   helperPayout      Float @default(0)
-  /// Helper overtime charged to the client at completion (see
-  /// `helperOvertimeFeeFor`). Its driver share (100%) is folded into
-  /// `overtimeDriverPayout`.
+  /// DEPRECATED, historic only: helper overtime once charged at completion.
+  /// Helper overtime was removed, so this stays 0 on new orders; kept so
+  /// orders completed before the removal still show (and total) correctly.
   helperOvertimeFee Float @default(0)
 
   /// Furniture disassembly / assembly booked on the order's lines: the sum of
@@ -1905,12 +1914,13 @@ model Order {
 
   inTransitAt    DateTime?
   completedAt    DateTime?
-  // Total loading/unloading minutes reported at completion; only the part beyond
-  // the rule's `freeLoadingMinutes` is charged as `overtimeFee`.
+  /// DEPRECATED, historic only: loading/unloading minutes once reported at
+  /// completion for the (removed) waiting overtime. No longer collected or
+  /// written — null on new orders. Still returned to API clients that read it.
   waitingMinutes Int?
 
   /// Who the driver handed the load to, captured as free text in the job
-  /// sheet's delivery-confirmation dialog alongside `waitingMinutes`.
+  /// sheet's delivery-confirmation dialog.
   ///
   /// Nullable and staying nullable. It is optional in the dialog, so a delivery
   /// confirmed without a name is not a broken row, and every order completed

@@ -17,14 +17,9 @@ import { useCargoCategoryLabel } from "@/lib/cargo";
 import { loadBookingPaymentOptions } from "@/lib/home/booking-payment-options";
 import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
-import { helperTimeRulesOf, loadPricingConfig } from "@/lib/pricing";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import { BreakdownRow } from "@/components/home/booking-form-primitives";
-import {
-  helperTimeNoteValues,
-  minimumFareApplied,
-  type HelperTimeNoteValues,
-} from "@/components/home/booking-pricing";
+import { minimumFareApplied } from "@/components/home/booking-pricing";
 import { formatGel, useServiceLevelLabel } from "@/components/orders-format";
 import { StopContactLines } from "@/components/orders/stop-contact-lines";
 import { stopInfoOf, type StopInfo } from "@/lib/orders/stop-info";
@@ -194,9 +189,9 @@ export default async function CheckoutPage({
   }
 
   // What the client owes: the quoted fare plus whatever the tier did to it.
-  // `overtimeFee` is deliberately excluded — it is settled after the delivery,
-  // against minutes nobody has spent yet, and putting it here would present a
-  // charge that does not exist as part of the total being paid.
+  // There is no after-the-fact time charge: helper and waiting overtime were
+  // removed, so this is the whole bill. (`overtimeFee` is only ever non-zero on
+  // historic orders, which never reach checkout again.)
   const total = order.price + order.serviceLevelAdjustment;
 
   // Which methods admin has switched on, the client's saved cards and their
@@ -218,13 +213,6 @@ export default async function CheckoutPage({
         accountType: "INDIVIDUAL" as const,
       }
     : loadedPaymentOptions;
-
-  // The helper-time note quotes the LIVE rules (what completion will bill),
-  // not a copy of the defaults. Only read when the note will be shown.
-  const helperNote =
-    order.tariffVersion !== null && order.helperFee > 0
-      ? helperTimeNoteValues(helperTimeRulesOf(await loadPricingConfig()))
-      : null;
 
   return (
     // The background is painted on `main` rather than on the centred column so
@@ -248,11 +236,7 @@ export default async function CheckoutPage({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
           <div className="flex flex-col gap-6">
             <OrderSummaryPanel order={order} />
-            <PriceBreakdownPanel
-              order={order}
-              total={total}
-              helperNote={helperNote}
-            />
+            <PriceBreakdownPanel order={order} total={total} />
           </div>
 
           {/* Sticky only where there is room for it to be: on a tall column the
@@ -448,19 +432,14 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
  * What it costs, itemised from the stored row.
  *
  * The lines reconcile exactly: transportation cost plus helper fee is the quoted
- * fare, and the tier's adjustment on top of that is the total. `overtimeFee` is
- * absent on purpose — it is charged after completion, and no figure that might
- * appear later belongs in a total being paid now.
+ * fare, and the tier's adjustment on top of that is the total.
  */
 function PriceBreakdownPanel({
   order,
   total,
-  helperNote,
 }: {
   order: CheckoutOrder;
   total: number;
-  /** The live helper-time rules, or null when the note is not shown. */
-  helperNote: HelperTimeNoteValues | null;
 }) {
   const helperSplit = helperFeeSplit(order);
   const t = useTranslations("checkout.checkout");
@@ -577,18 +556,6 @@ function PriceBreakdownPanel({
           {tBooking("tierAppliesToTransport")}
         </p>
       ) : null}
-      {helperNote ? (
-        <p className="mt-1.5 text-xs leading-snug text-muted">
-          {tBooking("helperOvertimeNote", {
-            minutes: helperNote.includedMinutes,
-            fee: helperNote.fee,
-            increment: helperNote.incrementMinutes,
-          })}
-        </p>
-      ) : null}
-      <p className="mt-3 text-xs leading-snug text-muted">
-        {t("loadingAndUnloadingTimeBeyondThe")}
-      </p>
     </section>
   );
 }

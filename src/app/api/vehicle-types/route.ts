@@ -126,8 +126,6 @@ export async function GET(): Promise<NextResponse> {
             cityPricePerKm: true,
             cityPricePerMinute: true,
             cityMinimumFare: true,
-            freeLoadingMinutes: true,
-            overtimeRatePerMinute: true,
             // LEGACY: unused by the v1 engine; kept in the response shape.
             helperFee: true,
             // Pricing model v1 intercity rates. The commission rates are
@@ -161,8 +159,6 @@ export async function GET(): Promise<NextResponse> {
             pricePerKm: pricingRule.cityPricePerKm,
             pricePerMinute: pricingRule.cityPricePerMinute,
             minimumFare: pricingRule.cityMinimumFare,
-            freeLoadingMinutes: pricingRule.freeLoadingMinutes,
-            overtimeRatePerMinute: pricingRule.overtimeRatePerMinute,
             helperFee: pricingRule.helperFee,
             intercityBaseFare: pricingRule.intercityBaseFare,
             intercityPricePerKm: pricingRule.intercityPricePerKm,

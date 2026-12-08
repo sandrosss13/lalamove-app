@@ -40,8 +40,6 @@ const K = "admin.pricingValidation";
 export const PRICING_BOUNDS = Object.freeze({
   /** Any single GEL figure: a fare, a per-km or per-minute rate. */
   maxMoney: 10_000,
-  /** Free waiting minutes / helper included minutes / increments. */
-  maxMinutes: 1_440,
   /**
    * Most helpers per location. Mirrors `MAX_HELPER_COUNT` in
    * `src/lib/pricing.ts`, the booking parser's hard bound — a `maxHelpers`
@@ -256,7 +254,10 @@ const BODY_NOT_OBJECT: ValidationError = { key: `${K}.bodyMustBeObject` };
 /**
  * One vehicle's editable `PricingRule` columns. `helperFee` is absent on
  * purpose: it is legacy and unused by the engine since v1 (see the model's
- * schema doc), so the editor neither shows nor writes it.
+ * schema doc), so the editor neither shows nor writes it. The same goes for
+ * the retired vehicle waiting overtime (`freeLoadingMinutes`,
+ * `overtimeRatePerMinute`): no longer read, and ignored if an older client
+ * still sends them.
  */
 export type VehicleTariffInput = {
   cityBaseFare: number;
@@ -267,8 +268,6 @@ export type VehicleTariffInput = {
   intercityPricePerKm: number;
   cityCommissionRate: number;
   intercityCommissionRate: number;
-  freeLoadingMinutes: number;
-  overtimeRatePerMinute: number;
 };
 
 /** The money columns, in the order the table renders them. */
@@ -279,7 +278,6 @@ const VEHICLE_MONEY_FIELDS = [
   "cityMinimumFare",
   "intercityBaseFare",
   "intercityPricePerKm",
-  "overtimeRatePerMinute",
 ] as const satisfies readonly (keyof VehicleTariffInput)[];
 
 /** Money fields that must be strictly positive — see `hasUsableRates`. */
@@ -297,7 +295,6 @@ const VEHICLE_RATE_FIELDS = [
 export const VEHICLE_TARIFF_FIELDS: readonly (keyof VehicleTariffInput)[] = [
   ...VEHICLE_MONEY_FIELDS,
   ...VEHICLE_RATE_FIELDS,
-  "freeLoadingMinutes",
 ];
 
 /**
@@ -330,15 +327,6 @@ export function parseVehicleTariffBody(
     data[field] = result.value;
   }
 
-  const freeMinutes = readWhole(
-    record,
-    "freeLoadingMinutes",
-    0,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in freeMinutes) return freeMinutes;
-  data.freeLoadingMinutes = freeMinutes.value;
-
   return { data: data as VehicleTariffInput };
 }
 
@@ -349,9 +337,6 @@ export function parseVehicleTariffBody(
 /** The helper columns of the `PricingConfig` singleton. */
 export type HelperRulesInput = {
   maxHelpers: number;
-  helperIncludedMinutes: number;
-  helperOvertimeIncrementMinutes: number;
-  helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
   /** GEL per floor, per helper (ground floor = 0). */
   helperRatePerFloor: number;
@@ -362,8 +347,12 @@ export type HelperTariffInput = {
 };
 
 /**
- * The helper rules: the per-floor rate, crew size, included time, overtime and
- * elevator discount.
+ * The helper rules: the per-floor rate, crew size and elevator discount.
+ *
+ * The retired helper-overtime fields (`helperIncludedMinutes`,
+ * `helperOvertimeIncrementMinutes`, `helperOvertimeFeePerIncrement`) are no
+ * longer read: an older client that still sends them is accepted and they are
+ * ignored.
  */
 export function parseHelperRules(
   value: unknown,
@@ -378,27 +367,6 @@ export function parseHelperRules(
     PRICING_BOUNDS.maxHelpers,
   );
   if ("error" in maxHelpers) return maxHelpers;
-  const included = readWhole(
-    record,
-    "helperIncludedMinutes",
-    0,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in included) return included;
-  // At least 1: the engine divides the overtime minutes by it.
-  const increment = readWhole(
-    record,
-    "helperOvertimeIncrementMinutes",
-    1,
-    PRICING_BOUNDS.maxMinutes,
-  );
-  if ("error" in increment) return increment;
-  const fee = readAmount(
-    record,
-    "helperOvertimeFeePerIncrement",
-    PRICING_BOUNDS.maxMoney,
-  );
-  if ("error" in fee) return fee;
   const discount = readRate(record, "elevatorDiscount");
   if ("error" in discount) return discount;
   const ratePerFloor = readAmount(
@@ -411,9 +379,6 @@ export function parseHelperRules(
   return {
     data: {
       maxHelpers: maxHelpers.value,
-      helperIncludedMinutes: included.value,
-      helperOvertimeIncrementMinutes: increment.value,
-      helperOvertimeFeePerIncrement: fee.value,
       elevatorDiscount: discount.value,
       helperRatePerFloor: ratePerFloor.value,
     },

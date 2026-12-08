@@ -36,8 +36,6 @@ export type AdminVehicleTariffRow = {
     intercityPricePerKm: number;
     cityCommissionRate: number;
     intercityCommissionRate: number;
-    freeLoadingMinutes: number;
-    overtimeRatePerMinute: number;
     updatedAt: string;
   } | null;
 };
@@ -72,9 +70,6 @@ function configValues(row: PricingConfigValues | null): PricingConfigValues {
     quoteValidityMinutes: row.quoteValidityMinutes,
     tariffVersion: row.tariffVersion,
     maxHelpers: row.maxHelpers,
-    helperIncludedMinutes: row.helperIncludedMinutes,
-    helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
-    helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
     helperRatePerFloor: row.helperRatePerFloor,
     reassemblyDiscount: row.reassemblyDiscount,
@@ -112,8 +107,6 @@ export async function loadAdminPricingSnapshot(): Promise<AdminPricingSnapshot> 
             intercityPricePerKm: true,
             cityCommissionRate: true,
             intercityCommissionRate: true,
-            freeLoadingMinutes: true,
-            overtimeRatePerMinute: true,
             updatedAt: true,
           },
         },

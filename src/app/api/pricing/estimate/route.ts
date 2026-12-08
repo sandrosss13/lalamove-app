@@ -68,9 +68,7 @@ function getCallerKey(request: Request): string {
  * pricing model v1 fields: `tripType`, `returnAllowance`, `returnFare`,
  * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, `assemblyFee` (the
  * optional `assembly` list of serviced item lines, priced server-side), the resolved cities,
- * `tariffVersion`, `quoteExpiresAt` and the live `helperRules`
- * (`includedMinutes`, `overtimeIncrementMinutes`, `overtimeFeePerIncrement`).
- * A route over the manual-quote
+ * `tariffVersion` and `quoteExpiresAt`. A route over the manual-quote
  * threshold fails 422 with `reason: "manual_quote_required"`.
  */
 export async function POST(request: Request): Promise<NextResponse> {
@@ -156,7 +154,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     dropoffCity,
     tariffVersion,
     quoteExpiresAt,
-    helperRules,
   } = result.estimate;
 
   // The booking form shows all three service-level totals side by side, so
@@ -186,9 +183,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       // the client re-quotes. `quoteExpiresAt` is when the form should re-quote.
       tariffVersion,
       quoteExpiresAt: quoteExpiresAt.toISOString(),
-      // The live helper-time rules (included minutes, overtime increment and
-      // fee), so the form's "extra helper time" note is never a stale copy.
-      helperRules,
     },
     { status: 200 },
   );

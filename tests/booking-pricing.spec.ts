@@ -10,10 +10,8 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  HELPER_TIME_NOTE_VALUES,
   MAX_BOOKING_FLOOR,
   NO_LOCATION_HELP,
-  helperTimeNoteValues,
   isQuoteExpired,
   locationHelpBody,
   locationHelpFromOrder,
@@ -269,32 +267,6 @@ test.describe("reading a quote back", () => {
     expect(
       minimumFareApplied({ ...floored, transportFare: 19.3, price: 49.3 }),
     ).toBe(false);
-  });
-
-  test("the helper-time note quotes the 60 / 30 / 10 GEL rule", () => {
-    expect(HELPER_TIME_NOTE_VALUES).toEqual({
-      includedMinutes: 60,
-      incrementMinutes: 30,
-      fee: 10,
-    });
-  });
-
-  test("the note uses the live rules a quote carries, defaults otherwise", () => {
-    expect(
-      helperTimeNoteValues({
-        includedMinutes: 45,
-        overtimeIncrementMinutes: 15,
-        overtimeFeePerIncrement: 12.5,
-      }),
-    ).toEqual({ includedMinutes: 45, incrementMinutes: 15, fee: 12.5 });
-    expect(helperTimeNoteValues(undefined)).toEqual(HELPER_TIME_NOTE_VALUES);
-    expect(
-      helperTimeNoteValues({
-        includedMinutes: -1,
-        overtimeIncrementMinutes: "30",
-        overtimeFeePerIncrement: Number.NaN,
-      }),
-    ).toEqual(HELPER_TIME_NOTE_VALUES);
   });
 });
 

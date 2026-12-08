@@ -88,9 +88,6 @@ const CURRENT_OFFER_SELECT = {
       dropoffFloor: true,
       dropoffCargoElevator: true,
       dropoffPassengerElevator: true,
-      // Read only to derive `StopWork.helperMinutesRequired` (`stopWorkOf`);
-      // the shaped output never carries it.
-      tariffVersion: true,
       serviceLevel: true,
     },
   },

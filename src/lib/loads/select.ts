@@ -99,9 +99,6 @@ export const LOADS_SELECT = {
   dropoffFloor: true,
   dropoffCargoElevator: true,
   dropoffPassengerElevator: true,
-  // Read only to derive `StopWork.helperMinutesRequired` (`stopWorkOf`);
-  // the shaped output never carries it.
-  tariffVersion: true,
   driverPayout: true,
   // The helpers' part of `driverPayout` (included in it) — the driver's own
   // money, shown as the transport / helpers split. Never `helperFee`.

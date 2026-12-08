@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
  * | Action | Endpoint | Body | Refuses |
  * |---|---|---|---|
  * | Start delivery | `POST /api/orders/[id]/start` | none | 409 unless `ACCEPTED`; 403 unless assigned |
- * | Mark delivered | `POST /api/orders/[id]/complete` | `{ waitingMinutes, pickupHelperMinutes?, dropoffHelperMinutes?, receivedBy? }` | 409 unless `IN_TRANSIT`; 400 on a bad figure |
+ * | Mark delivered | `POST /api/orders/[id]/complete` | `{ receivedBy? }` | 409 unless `IN_TRANSIT`; 400 on a bad `receivedBy` |
  *
  * ## The server's status is the only status
  *
@@ -58,8 +58,8 @@ import { cn } from "@/lib/utils";
  * ## A failure leaves the job exactly where it was
  *
  * Neither endpoint writes partially — `start` is one `update`, `complete` is one
- * `update` carrying the status, the timestamp, the minutes and both overtime
- * figures together — so there is no half-applied state to unwind. On this side
+ * `update` carrying the status, the timestamp and the recipient together — so
+ * there is no half-applied state to unwind. On this side
  * a failed request changes nothing at all: the dialog stays open with the
  * driver's typed figures intact, the status stays what it was, and the button
  * stays pressable. Retrying is pressing it again.
@@ -99,46 +99,6 @@ import { cn } from "@/lib/utils";
  */
 const PRIMARY_ACTION_CLASSES =
   "h-14 w-full text-[15px] font-medium lg:h-10 lg:w-auto lg:px-[22px] lg:text-sm";
-
-/**
- * Whole minutes, and nothing else.
- *
- * Checked here as well as by the endpoint, which refuses a non-integer or a
- * negative with a 400. Not because the server check is insufficient — it is the
- * boundary and it stays — but because the alternative is a driver who typed
- * "1.5" watching their delivery fail to complete and having to work out why
- * from a message written for an API client. The field is also the one input in
- * the product whose value changes the driver's own pay, so it is worth being
- * exact about before it is sent rather than after.
- */
-const WHOLE_MINUTES = /^\d+$/;
-
-/**
- * The most helper minutes one stop may report — `MAX_HELPER_MINUTES` in
- * `src/lib/orders/completion.ts`, restated rather than imported so this client
- * bundle pulls in none of the pricing engine. The server check is the boundary.
- */
-const MAX_HELPER_MINUTES = 24 * 60;
-
-/**
- * The stops whose helper minutes must be reported, in route order. Gated on
- * `helperMinutesRequired` (v1 orders with helpers there), never on
- * `helpers > 0`: an order booked before v1 carries per-stop helpers backfilled
- * from `helperCount`, and asking for minutes there would collect a figure the
- * server discards (`resolveHelperMinutes` applies the same rule).
- */
-function stopsWithHelpers(
-  job: HubJobSheet,
-): { stop: "pickup" | "dropoff"; helpers: number }[] {
-  const stops: { stop: "pickup" | "dropoff"; helpers: number }[] = [];
-  if (job.pickupWork.helperMinutesRequired) {
-    stops.push({ stop: "pickup", helpers: job.pickupWork.helpers });
-  }
-  if (job.dropoffWork.helperMinutesRequired) {
-    stops.push({ stop: "dropoff", helpers: job.dropoffWork.helpers });
-  }
-  return stops;
-}
 
 /**
  * How long a recipient's name may be, mirroring `MAX_RECEIVED_BY_LENGTH` in
@@ -488,8 +448,8 @@ export function JobSheetActionBar({ job, nowIso }: JobSheetActionBarProps) {
       {/* Mounted only while open, and keyed on nothing: unlike the load board's
           confirm dialog there is no row that can change underneath it — this
           screen shows one order and does not poll. Unmounting on close is what
-          resets the two typed fields, so a driver who cancels and reopens does
-          not find a stale waiting figure prefilled. */}
+          resets the typed field, so a driver who cancels and reopens does
+          not find a stale name prefilled. */}
       {isConfirmOpen ? (
         <JobSheetConfirmDialog
           job={job}
@@ -539,32 +499,10 @@ export type JobSheetConfirmDialogProps = {
 };
 
 /**
- * "Confirm delivery" — the irreversible step, and the only place in the product
- * that captures waiting time.
+ * "Confirm delivery" — the irreversible step.
  *
- * ## Why there is a form here at all
- *
- * `POST /api/orders/[id]/complete` **requires** `waitingMinutes` and returns
- * 400 without it, and no other screen collects it. That is not an API quirk to
- * paper over with a hard-coded zero: the figure decides `overtimeFee`, which is
- * what the client is billed for the driver's time at the kerb, and
- * `overtimeDriverPayout`, which is the driver's commissioned share of it. A
- * dialog that silently sent `0` would quietly waive the driver's own overtime on
- * every delivery.
- *
- * A field asks a driver to recall a number after the fact, which is the honest
- * weakness of this design; the alternative — a timer started on arrival — needs
- * an arrival timestamp, and `Order` has no column for one. The field is the
- * option that does not require inventing data.
- *
- * **Helper minutes** (pricing model v1): for each stop where the client booked
- * helpers, the route also requires the minutes they worked there and charges
- * the started half hours beyond the booked hour as helper overtime, paid to the
- * driver in full inside `overtimeDriverPayout`. The fields appear only for
- * those stops, start empty (unlike waiting time, there is no answer true of
- * most jobs to prefill) and are validated here before the request, like the
- * waiting figure. No rate or allowance is printed, for the reason the waiting
- * field's comment gives.
+ * No time is asked for: waiting time and helper minutes were collected here
+ * while completion charged overtime for them, and that charge was removed.
  *
  * `receivedBy` is genuinely optional at both ends: the route treats absent,
  * `null` and an empty string identically, and a driver who did not catch the
@@ -591,25 +529,7 @@ export function JobSheetConfirmDialog({
   const t = useTranslations("driverHub.jobSheetActions");
   const tShared = useTranslations("common.shared");
 
-  /**
-   * The waiting figure as a **string**, not a number.
-   *
-   * A numeric state would have to represent "the box is empty" as something,
-   * and every candidate is wrong: `0` silently answers the question for the
-   * driver, `NaN` renders as "NaN", and `null` fights a controlled input. The
-   * string is what the driver typed, and it is validated once, on submit.
-   *
-   * Defaulted to "0" because that is the design's default and because it is the
-   * true answer for the majority of deliveries — but it is a prefilled default
-   * the driver can clear, not a value they cannot avoid sending.
-   */
-  const [waitingMinutes, setWaitingMinutes] = React.useState("0");
   const [receivedBy, setReceivedBy] = React.useState("");
-  /** Helper minutes per stop, as typed — strings for the reason above. */
-  const helperStops = stopsWithHelpers(job);
-  const [helperMinutes, setHelperMinutes] = React.useState<
-    Record<"pickup" | "dropoff", string>
-  >({ pickup: "", dropoff: "" });
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   /**
@@ -629,36 +549,6 @@ export function JobSheetConfirmDialog({
   const isBusy = isSubmitting || isRefreshing;
 
   async function handleConfirm() {
-    const trimmed = waitingMinutes.trim();
-
-    if (!WHOLE_MINUTES.test(trimmed)) {
-      setError(t("enterTheWaitingTimeAsA"));
-      return;
-    }
-
-    // Only the stops that had helpers are sent; the route ignores the others.
-    const helperBody: {
-      pickupHelperMinutes?: number;
-      dropoffHelperMinutes?: number;
-    } = {};
-    for (const { stop } of helperStops) {
-      const typed = helperMinutes[stop].trim();
-      if (!WHOLE_MINUTES.test(typed) || Number(typed) > MAX_HELPER_MINUTES) {
-        setError(
-          t(
-            stop === "pickup"
-              ? "enterHelperMinutesPickup"
-              : "enterHelperMinutesDropoff",
-            { max: MAX_HELPER_MINUTES },
-          ),
-        );
-        return;
-      }
-      helperBody[
-        stop === "pickup" ? "pickupHelperMinutes" : "dropoffHelperMinutes"
-      ] = Number(typed);
-    }
-
     setError(null);
     setIsSubmitting(true);
 
@@ -678,8 +568,6 @@ export function JobSheetConfirmDialog({
           [POD_WAIVER_HEADER]: POD_WAIVER_WEB_HUB,
         },
         body: JSON.stringify({
-          waitingMinutes: Number(trimmed),
-          ...helperBody,
           // Sent as typed; the route trims it and collapses an empty string to
           // `null`, so an untouched box records "not captured" rather than an
           // empty name. Sending it unconditionally — rather than omitting the
@@ -766,117 +654,6 @@ export function JobSheetConfirmDialog({
             {job.dropoffAddress}
           </dd>
         </dl>
-
-        <div className="mt-4.5 flex flex-col gap-[7px]">
-          <Label htmlFor="job-sheet-waiting" className="text-[13px]">
-            {tShared("waitingTime")}
-          </Label>
-          <div className="flex items-center gap-2.5">
-            <Input
-              id="job-sheet-waiting"
-              // `type="text"` with a numeric keypad rather than
-              // `type="number"`: a number input accepts "1e3" and "-" as
-              // intermediate values, silently reports an empty string for
-              // anything it considers invalid (so the driver's own typo becomes
-              // invisible to this component), and adds spinners nobody uses on a
-              // phone. `inputMode` gets the keypad without any of that.
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
-              value={waitingMinutes}
-              onChange={(event) => setWaitingMinutes(event.target.value)}
-              disabled={isBusy}
-              // `aria-required` rather than the HTML `required` attribute.
-              // The field is genuinely required — `POST .../complete` returns
-              // 400 without a whole number — but it is validated here, in
-              // `handleConfirm`, so that a cleared field produces this
-              // dialog's own message in the live region rather than a native
-              // browser bubble that would sit outside the panel and say
-              // something we did not write. `required` would add that bubble
-              // on top of the message we already show; this announces the
-              // obligation to assistive tech without changing the behaviour.
-              aria-required="true"
-              aria-describedby="job-sheet-waiting-help job-sheet-waiting-pay"
-              className="h-11 w-22 font-price text-[15px] tabular-nums"
-            />
-            <span className="text-[13px] text-muted-foreground">
-              {t("minutes")}
-            </span>
-          </div>
-          <p
-            id="job-sheet-waiting-help"
-            className="text-xs leading-[1.45] text-muted-foreground"
-          >
-            {t("wholeMinutesSpentWaitingAtEither")}
-          </p>
-          {/* **That** it changes the driver's pay, never *by how much*.
-              `complete` computes the overtime server-side from the vehicle
-              type's own `freeLoadingMinutes` and `overtimeRatePerMinute`, and
-              this screen holds neither — `HubJobSheet` carries no pricing rule,
-              and `overtimeFee` is a client-side figure a driver may not see at
-              all. A preview here would therefore be a number this component
-              guessed, printed beside a field a driver is filling in because it
-              decides their pay, and reconciled to a different one a second
-              later. The artboards do draw such a line and badge it as sample
-              data; it is left out, because a breakdown quoting figures no
-              stored value supported has been refused twice in this product's
-              history and this would be the third. What is honest — and what a
-              driver actually needs to know before answering — is the direction:
-              this number is not admin, it is money. */}
-          <p
-            id="job-sheet-waiting-pay"
-            className="text-xs leading-[1.45] text-muted-foreground"
-          >
-            {t("waitingTimeBeyondTheFreeAllowance")}
-          </p>
-        </div>
-
-        {helperStops.map(({ stop, helpers }) => (
-          <div key={stop} className="mt-4.5 flex flex-col gap-[7px]">
-            <Label
-              htmlFor={`job-sheet-helper-minutes-${stop}`}
-              className="text-[13px]"
-            >
-              {t(
-                stop === "pickup"
-                  ? "helperTimeAtPickup"
-                  : "helperTimeAtDropoff",
-              )}
-            </Label>
-            <div className="flex items-center gap-2.5">
-              {/* Same input shape as the waiting field, for the same reasons. */}
-              <Input
-                id={`job-sheet-helper-minutes-${stop}`}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="off"
-                value={helperMinutes[stop]}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setHelperMinutes((current) => ({
-                    ...current,
-                    [stop]: value,
-                  }));
-                }}
-                disabled={isBusy}
-                aria-required="true"
-                aria-describedby={`job-sheet-helper-minutes-${stop}-help`}
-                className="h-11 w-22 font-price text-[15px] tabular-nums"
-              />
-              <span className="text-[13px] text-muted-foreground">
-                {t("minutes")}
-              </span>
-            </div>
-            <p
-              id={`job-sheet-helper-minutes-${stop}-help`}
-              className="text-xs leading-[1.45] text-muted-foreground"
-            >
-              {t("helperTimeHelp", { count: helpers })}
-            </p>
-          </div>
-        ))}
 
         <div className="mt-4.5 flex flex-col gap-[7px]">
           <Label htmlFor="job-sheet-received-by" className="text-[13px]">

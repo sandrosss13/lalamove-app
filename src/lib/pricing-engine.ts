@@ -72,9 +72,6 @@ export type PricingConfigValues = {
   quoteValidityMinutes: number;
   tariffVersion: number;
   maxHelpers: number;
-  helperIncludedMinutes: number;
-  helperOvertimeIncrementMinutes: number;
-  helperOvertimeFeePerIncrement: number;
   elevatorDiscount: number;
   /** GEL per floor, per helper, at each location (ground floor = 0). */
   helperRatePerFloor: number;
@@ -92,9 +89,6 @@ export const DEFAULT_PRICING_CONFIG: Readonly<PricingConfigValues> =
     quoteValidityMinutes: 20,
     tariffVersion: 1,
     maxHelpers: 4,
-    helperIncludedMinutes: 60,
-    helperOvertimeIncrementMinutes: 30,
-    helperOvertimeFeePerIncrement: 10,
     elevatorDiscount: 0.3,
     helperRatePerFloor: 17,
     ...DEFAULT_ASSEMBLY_CONFIG,
@@ -349,9 +343,8 @@ export function commissionRateFor(
 /* ------------------------------------------------------------------------- */
 
 /**
- * The quoted (standard, first `helperIncludedMinutes`) helper charge at one
- * location: helpers * floor * ratePerFloor * (1 - elevatorDiscount when a
- * cargo or a passenger elevator is available). The ground floor (0) costs
+ * The helper charge at one location: helpers * floor * ratePerFloor *
+ * (1 - elevatorDiscount when a cargo or a passenger elevator is available). The ground floor (0) costs
  * nothing; a negative floor is treated as the ground floor.
  */
 export function helperStandardFee(
@@ -367,81 +360,6 @@ export function helperStandardFee(
     location.cargoElevator || location.passengerElevator ? elevatorDiscount : 0;
   return roundCurrency(
     location.helpers * floor * ratePerFloor * (1 - discount),
-  );
-}
-
-/** The helper-overtime rules, a subset of `PricingConfigValues`. */
-export type HelperOvertimeRules = Pick<
-  PricingConfigValues,
-  | "helperIncludedMinutes"
-  | "helperOvertimeIncrementMinutes"
-  | "helperOvertimeFeePerIncrement"
->;
-
-/**
- * How many overtime increments `actualMinutes` at one location costs: every
- * STARTED increment beyond the included minutes counts (61 min -> 1, 90 -> 1,
- * 91 -> 2 at 60 included / 30 per increment).
- */
-export function helperOvertimeIncrements(
-  actualMinutes: number,
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  const over = Math.max(0, actualMinutes - rules.helperIncludedMinutes);
-  return Math.ceil(over / rules.helperOvertimeIncrementMinutes);
-}
-
-/**
- * Helper overtime at ONE location, charged at completion:
- * helpers * ceil(max(0, actualMin - 60) / 30) * 10. Never elevator-discounted.
- * Passed through 100% to the driver (folded into `Order.overtimeDriverPayout`,
- * see `overtimeDriverPayoutFor` in `src/lib/orders/payout.ts`).
- *
- * For the completion route: call it once for pickup and once for dropoff with
- * the order's stored `pickupHelpers`/`dropoffHelpers` and the reported
- * minutes, sum into `Order.helperOvertimeFee`.
- */
-export function helperOvertimeFeeFor(
-  { helpers, actualMinutes }: { helpers: number; actualMinutes: number },
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  if (helpers <= 0) {
-    return 0;
-  }
-  return roundCurrency(
-    helpers *
-      helperOvertimeIncrements(actualMinutes, rules) *
-      rules.helperOvertimeFeePerIncrement,
-  );
-}
-
-/**
- * Both locations' helper overtime, summed — `Order.helperOvertimeFee`. A null
- * minute count (not reported) is no overtime.
- */
-export function orderHelperOvertimeFee(
-  {
-    pickupHelpers,
-    pickupMinutes,
-    dropoffHelpers,
-    dropoffMinutes,
-  }: {
-    pickupHelpers: number;
-    pickupMinutes: number | null;
-    dropoffHelpers: number;
-    dropoffMinutes: number | null;
-  },
-  rules: HelperOvertimeRules = DEFAULT_PRICING_CONFIG,
-): number {
-  return roundCurrency(
-    helperOvertimeFeeFor(
-      { helpers: pickupHelpers, actualMinutes: pickupMinutes ?? 0 },
-      rules,
-    ) +
-      helperOvertimeFeeFor(
-        { helpers: dropoffHelpers, actualMinutes: dropoffMinutes ?? 0 },
-        rules,
-      ),
   );
 }
 
