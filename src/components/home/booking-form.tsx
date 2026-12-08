@@ -3837,8 +3837,13 @@ export function BookingForm({
           entirely; `formId` is what still lets its submit button act on the
           form even though it's no longer one of its descendants. The content
           column keeps `pb-28` above so the true end of the page always clears
-          this bar once scrolled all the way down. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 backdrop-blur supports-[backdrop-filter]:bg-ink/85">
+          this bar once scrolled all the way down.
+          `data-support-chat-avoid` lifts the floating support-chat button
+          above this bar instead of over its Book button. */}
+      <div
+        data-support-chat-avoid=""
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 backdrop-blur supports-[backdrop-filter]:bg-ink/85"
+      >
         <div className="mx-auto max-w-7xl px-5 py-3.5 sm:px-8">
           <div className="flex items-end justify-between gap-4 lg:max-w-[40rem]">
             <div className="min-w-0">

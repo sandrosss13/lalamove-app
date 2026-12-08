@@ -250,6 +250,11 @@ const IDENTICAL_BY_DESIGN = new Set([
   "orderEmails.details.window",
   "orderEmails.layout.logoAlt",
   "orderEmails.layout.website",
+  // The support chat's character counter: two numbers and a slash.
+  "supportChat.composer.counter",
+  // Brand names of the chat apps staff answer on.
+  "supportChat.human.instagram",
+  "supportChat.human.messenger",
 ]);
 
 test("Georgian copy is actually in Georgian", () => {

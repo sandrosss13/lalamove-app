@@ -68,7 +68,7 @@ export const UNDER_CONSTRUCTION_PATH = "/coming-soon";
  * Pages that stay live on the client host while the gate is on — served as
  * themselves instead of being rewritten to the "coming soon" page.
  *
- * Today that is exactly the city landing pages (`src/lib/seo/cities.ts`) and
+ * Today that is the support chat page (below), the city landing pages (`src/lib/seo/cities.ts`) and
  * the service landing pages (`src/lib/seo/services.ts`): their copy describes
  * the service without promising it can be booked yet, so they read correctly
  * before and after launch, and they need time in the index to rank by the day
@@ -78,8 +78,22 @@ export const UNDER_CONSTRUCTION_PATH = "/coming-soon";
  * `pathname` is *unprefixed* (what `splitLocalePrefix` leaves).
  */
 export function isUnderConstructionExempt(pathname: string): boolean {
-  return isCityLandingPath(pathname) || isServiceLandingPath(pathname);
+  return (
+    isCityLandingPath(pathname) ||
+    isServiceLandingPath(pathname) ||
+    pathname === SUPPORT_CHAT_PAGE_PATH
+  );
 }
+
+/**
+ * The full-page support chat (`src/app/[locale]/support`). Exempt so a visitor
+ * can still ask questions before launch — the floating chat on the "coming
+ * soon" page links here, and so may its answers. Exact match only, like the
+ * landing pages. Restated (not imported) in
+ * `src/components/support-chat/visibility.ts`, which ships to the browser and
+ * should not pull this module's city/service catalogs in with it.
+ */
+export const SUPPORT_CHAT_PAGE_PATH = "/support";
 
 /*
  * Gated responses carry `X-Robots-Tag: noindex, nofollow` — except the root

@@ -4,10 +4,11 @@ import { AdminSectionLayout } from "@/components/admin/admin-section-layout";
 export const dynamic = "force-dynamic";
 
 /**
- * Support — the messages drivers send from the app's Support screen. The tab
- * list itself lives in `@/components/admin/admin-nav` so the sidebar and this
- * strip can never disagree; see `AdminSectionLayout` for the role gate it
- * applies.
+ * Support — the messages drivers send from the app's Support screen, and the
+ * website AI assistant's chats and knowledge base. The tab list itself lives in
+ * `@/components/admin/admin-nav` so the sidebar and this strip can never
+ * disagree; see `AdminSectionLayout` for the section's role gate, and each
+ * tab's own `layout.tsx` for the narrower per-tab one.
  */
 export default function SupportLayout({
   children,

@@ -387,7 +387,10 @@ export const ADMIN_NAV: AdminNavSection[] = [
     id: "support",
     label: "Support",
     labelKey: "admin.adminNav.support",
-    href: "/admin/support/messages",
+    // The section root, not its first tab: the tabs are gated to different
+    // roles, so `support/page.tsx` forwards each staff member to the first one
+    // they can open.
+    href: "/admin/support",
     icon: LifeBuoy,
     // Its own section rather than a tab under Drivers: Drivers deliberately
     // excludes `SUPPORT` (reviewing compliance documents is not answering a
@@ -395,13 +398,34 @@ export const ADMIN_NAV: AdminNavSection[] = [
     // and resolving a driver's message *is* the `SUPPORT` role's job, so it
     // gets a section that role can open. `USER_MANAGER` is included because a
     // message is often about the account or documents that role manages.
-    adminRoles: ["SUPER_ADMIN", "SUPPORT", "USER_MANAGER"],
+    //
+    // `CONTENT_MANAGER` is here only for the website support chat's two tabs:
+    // the knowledge base is site copy, and the chats are where its gaps show.
+    // It does not get Driver messages — each tab is re-gated by its own
+    // `layout.tsx` (see `requireAdminNavItem`), not only hidden.
+    adminRoles: ["SUPER_ADMIN", "SUPPORT", "USER_MANAGER", "CONTENT_MANAGER"],
     items: [
       {
         label: "Driver messages",
         labelKey: "admin.adminNav.driverMessages",
         href: "/admin/support/messages",
         adminRoles: ["SUPER_ADMIN", "SUPPORT", "USER_MANAGER"],
+      },
+      {
+        // The website AI assistant's conversations, led by the ones it could
+        // not answer. `USER_MANAGER` is absent: nothing here is about the
+        // accounts or documents it manages.
+        label: "Chats",
+        labelKey: "admin.adminNav.supportChats",
+        href: "/admin/support/chats",
+        adminRoles: ["SUPER_ADMIN", "SUPPORT", "CONTENT_MANAGER"],
+      },
+      {
+        // The articles the assistant answers from.
+        label: "Knowledge base",
+        labelKey: "admin.adminNav.knowledgeBase",
+        href: "/admin/support/knowledge-base",
+        adminRoles: ["SUPER_ADMIN", "SUPPORT", "CONTENT_MANAGER"],
       },
     ],
   },
