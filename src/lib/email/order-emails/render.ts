@@ -341,6 +341,29 @@ function confirmedBlocks(
   ]);
 }
 
+/** Business clients only: the driver's name and personal number. */
+function driverRowsBlock(
+  data: DriverAssignedData,
+  t: Translator,
+): EmailBlock | null {
+  const driver = data.driver;
+
+  if (!driver) {
+    return null;
+  }
+
+  const rows = [
+    present(driver.fullName)
+      ? { label: t("details.driver"), value: driver.fullName.trim() }
+      : null,
+    present(driver.idNumber)
+      ? { label: t("details.driverIdNumber"), value: driver.idNumber.trim() }
+      : null,
+  ].filter((row): row is { label: string; value: string } => row !== null);
+
+  return rows.length > 0 ? { kind: "rows", rows } : null;
+}
+
 function driverAssignedBlocks(
   data: DriverAssignedData,
   t: Translator,
@@ -367,6 +390,7 @@ function driverAssignedBlocks(
       plate: present(data.vehicle.plate) ? data.vehicle.plate.trim() : null,
       plateLabel: t("details.plate"),
     },
+    driverRowsBlock(data, t),
     pickupWindowBlock(data, t, locale),
     routeBlock(data, t, { details: false, compact: true }),
     data.links.track

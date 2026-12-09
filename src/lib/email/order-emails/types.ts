@@ -7,7 +7,8 @@
  *   whom to send, builds `OrderEmailData`, renders, hands it to the sender.
  *
  * Every value here is already safe to show to the client (no driver payout,
- * commission, driver name or phone). Dates are real `Date`s and money is GEL
+ * commission or driver phone; the driver's name and personal number only on
+ * DRIVER_ASSIGNED to a BUSINESS client — see `DriverAssignedData.driver`). Dates are real `Date`s and money is GEL
  * numbers: formatting belongs to the renderer, in the reader's locale and the
  * Asia/Tbilisi time zone.
  */
@@ -94,6 +95,12 @@ export type DriverAssignedData = OrderEmailBase & {
   vehicle: { make: string | null; model: string | null; plate: string | null };
   /** Logistics company name when a company carries it, else null. */
   companyName: string | null;
+  /**
+   * The assigned driver, for BUSINESS clients only (they check who collects
+   * their goods); null for individual clients and guests. `idNumber` is the
+   * driver's personal number (პირადი ნომერი), in full.
+   */
+  driver: { fullName: string | null; idNumber: string | null } | null;
 };
 
 export type OrderDeliveredData = OrderEmailBase & {

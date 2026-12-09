@@ -50,6 +50,8 @@
     "overtime": "ზედმეტი დრო",
     "total": "ჯამი",
     "plate": "სახელმწიფო ნომერი",
+    "driver": "მძღოლი",
+    "driverIdNumber": "პირადი ნომერი",
     "assembly": "ავეჯის დაშლა / აწყობა",
     "assemblyKind": {
       "DISASSEMBLY": "დაშლა",
