@@ -3062,7 +3062,15 @@ model Payment {
   cardBrand String?
   cardLast4 String?
 
+  /// Retrieval reference number (RRN) from the acquiring bank: the bank's own
+  /// reference for the card transaction, the one bank statements and dispute
+  /// requests quote. Written by a future gateway integration; null on every
+  /// row until one exists. Not unique — the bank's guarantee, not ours.
+  /// Indexed for the admin Orders list's "Bank RRN" filter.
+  bankRrn String?
+
   @@unique([gatewayName, gatewayReference])
+  @@index([bankRrn])
 }
 
 /**

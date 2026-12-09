@@ -233,6 +233,21 @@ export function parseHubDayKey(dayKey: string): Date {
 }
 
 /**
+ * The instant at which the Tbilisi wall clock reads the given date and time
+ * (month 1-12). Exported for the admin Orders list's datetime filters, which
+ * take a `datetime-local` value staff typed in Tbilisi time.
+ */
+export function hubInstantFromCivil(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): Date {
+  return instantFromCivil(year, month, day, hour, minute);
+}
+
+/**
  * The instant a given civil date begins at in `HUB_TIME_ZONE`.
  *
  * Fields may overflow, so "the last day of this month" is `hubDayStartFor(year,

@@ -1,0 +1,442 @@
+/**
+ * The admin Orders screens' pure mappings (`src/lib/admin/order-view.ts`):
+ * the date format, which stored column each amount comes from, the contact
+ * and driver-company fallbacks, the masked card and the order log.
+ *
+ * No browser and no database: the module is free of `server-only` and of any
+ * Prisma value import, as `tests/admin-order-filters.spec.ts` relies on too.
+ */
+
+import { expect, test } from "@playwright/test";
+
+import {
+  adminDriverCompanyName,
+  adminOrderContact,
+  adminOrderMoney,
+  adminPaymentAttempts,
+  buildOrderLog,
+  flattenLogPayload,
+  formatAdminDateTime,
+  maskedCard,
+  type OrderLogSource,
+} from "@/lib/admin/order-view";
+
+test("dates print as dd/MM/yyyy HH:mm in Tbilisi time", () => {
+  expect(formatAdminDateTime(new Date("2026-11-13T10:05:00Z"))).toBe(
+    "13/11/2026 14:05",
+  );
+  // Past 20:00 UTC is already the next day in Tbilisi.
+  expect(formatAdminDateTime(new Date("2026-12-31T21:30:00Z"))).toBe(
+    "01/01/2027 01:30",
+  );
+  expect(formatAdminDateTime(null)).toBeNull();
+});
+
+test.describe("adminOrderMoney", () => {
+  const v1 = {
+    // transport 100, Pooling -10, helpers 14, assembly 20 → price 134
+    price: 134,
+    serviceLevelAdjustment: -10,
+    vatRate: 0.18,
+    vatAmount: 22.32,
+    overtimeFee: 0,
+    helperOvertimeFee: 0,
+    transportFare: 100,
+    helperFee: 14,
+    assemblyFee: 20,
+    commissionRate: 0.15,
+    // round(90 * 0.85) + 14 + 20
+    driverPayout: 110.5,
+    overtimeDriverPayout: 0,
+  };
+
+  test("maps a pricing-v1 order to its stored columns", () => {
+    expect(adminOrderMoney(v1)).toEqual({
+      paidAmount: 146.32,
+      discount: 10,
+      transportation: 100,
+      helper: 14,
+      additionalService: 20,
+      transportationPrice: 90,
+      feeAmount: 13.5,
+      commissionRate: 0.15,
+      vatAmount: 22.32,
+      vatRate: 0.18,
+      driverEarnings: 110.5,
+    });
+  });
+
+  test("the fee is the commission on the transport price for a v1 order", () => {
+    const money = adminOrderMoney(v1);
+    expect(money.feeAmount).toBeCloseTo(
+      money.transportationPrice * v1.commissionRate,
+      2,
+    );
+  });
+
+  test("Priority is no discount", () => {
+    expect(
+      adminOrderMoney({ ...v1, serviceLevelAdjustment: 25 }).discount,
+    ).toBe(0);
+  });
+
+  test("a pre-v1 order's transport is the price less helpers and assembly", () => {
+    const money = adminOrderMoney({
+      ...v1,
+      transportFare: null,
+      price: 80,
+      helperFee: 15,
+      assemblyFee: 0,
+      serviceLevelAdjustment: 0,
+      vatAmount: 0,
+      overtimeFee: 12.5,
+      helperOvertimeFee: 5,
+      driverPayout: 68,
+      overtimeDriverPayout: 15.63,
+    });
+    expect(money.transportation).toBe(65);
+    expect(money.helper).toBe(20);
+    expect(money.paidAmount).toBe(97.5);
+    expect(money.feeAmount).toBe(13.87);
+  });
+});
+
+test.describe("adminOrderContact", () => {
+  const guestBase = {
+    client: null,
+    guestFirstName: " Nino ",
+    guestLastName: "Beridze",
+    guestEmail: "nino@example.ge",
+    guestPhone: "+995555000111",
+    guestClient: { zomoNumber: 100007, phone: "+995555000111" },
+  };
+
+  test("a guest is Not authorized, with the GC ID once paid", () => {
+    expect(adminOrderContact(guestBase)).toEqual({
+      isGuest: true,
+      zomoId: "GC-100007",
+      firstName: "Nino",
+      lastName: "Beridze",
+      email: "nino@example.ge",
+      phone: "+995555000111",
+    });
+    expect(adminOrderContact({ ...guestBase, guestClient: null }).zomoId).toBe(
+      null,
+    );
+  });
+
+  test("an account uses its profile, hiding a phone placeholder email", () => {
+    expect(
+      adminOrderContact({
+        ...guestBase,
+        client: {
+          name: "Giorgi B",
+          email: "995555123456@phone.driver-app.invalid",
+          phoneNumber: "+995555123456",
+          clientProfile: {
+            accountType: "BUSINESS",
+            zomoNumber: 100002,
+            firstName: "Giorgi",
+            lastName: "Beridze",
+            phone: null,
+          },
+        },
+      }),
+    ).toEqual({
+      isGuest: false,
+      zomoId: "BC-100002",
+      firstName: "Giorgi",
+      lastName: "Beridze",
+      email: null,
+      phone: "+995555123456",
+    });
+  });
+
+  test("an account with no profile name falls back to the account name", () => {
+    const contact = adminOrderContact({
+      ...guestBase,
+      client: {
+        name: "Ana",
+        email: "ana@example.ge",
+        phoneNumber: null,
+        clientProfile: null,
+      },
+    });
+    expect(contact.firstName).toBe("Ana");
+    expect(contact.zomoId).toBeNull();
+  });
+});
+
+test("driver company: the order's fleet, then the driver's, then their own business", () => {
+  const driver = {
+    accountType: "BUSINESS" as const,
+    companyName: "Own LLC",
+    company: { companyName: "Fleet Ltd" },
+  };
+  expect(
+    adminDriverCompanyName({ orderCompanyName: "Claimer Co", driver }),
+  ).toBe("Claimer Co");
+  expect(adminDriverCompanyName({ orderCompanyName: null, driver })).toBe(
+    "Fleet Ltd",
+  );
+  expect(
+    adminDriverCompanyName({
+      orderCompanyName: null,
+      driver: { ...driver, company: null },
+    }),
+  ).toBe("Own LLC");
+  expect(
+    adminDriverCompanyName({
+      orderCompanyName: null,
+      driver: { ...driver, accountType: "INDIVIDUAL", company: null },
+    }),
+  ).toBeNull();
+});
+
+test("a masked card shows the brand and last four only", () => {
+  expect(maskedCard("Visa", "4242")).toBe("Visa •••• 4242");
+  expect(maskedCard(null, "4242")).toBe("•••• 4242");
+  // Never more than four digits, whatever reached the column.
+  expect(maskedCard("Visa", "4111111111111111")).toBe("Visa •••• 1111");
+  expect(maskedCard("Visa", "12")).toBeNull();
+  expect(maskedCard("Visa", null)).toBeNull();
+});
+
+test.describe("adminPaymentAttempts", () => {
+  const payment = {
+    id: "pay_1",
+    status: "PAID" as const,
+    provider: "none",
+    providerPaymentId: null,
+    gatewayName: null,
+    gatewayReference: null,
+    bankRrn: null,
+    cardBrand: null,
+    cardLast4: null,
+  };
+  const savedCard = {
+    brand: "Mastercard",
+    last4: "5100",
+    expMonth: 3,
+    expYear: 2029,
+  };
+
+  test("no payment, no attempts", () => {
+    expect(
+      adminPaymentAttempts({
+        payment: null,
+        paymentMethodType: "CARD",
+        savedCard,
+      }),
+    ).toEqual([]);
+  });
+
+  test("a saved card order shows the card and its expiry", () => {
+    expect(
+      adminPaymentAttempts({ payment, paymentMethodType: "CARD", savedCard }),
+    ).toEqual([
+      {
+        identifier: "pay_1",
+        status: "PAID",
+        isSuccessful: true,
+        cardNumber: "Mastercard •••• 5100",
+        cardType: "saved",
+        providerId: "none",
+        externalId: null,
+        bankRrn: null,
+        cardExpiresAt: "03/2029",
+      },
+    ]);
+  });
+
+  test("a guest's one-off card has no expiry", () => {
+    const [attempt] = adminPaymentAttempts({
+      payment: { ...payment, cardBrand: "Visa", cardLast4: "4242" },
+      paymentMethodType: "CARD",
+      savedCard: null,
+    });
+    expect(attempt?.cardNumber).toBe("Visa •••• 4242");
+    expect(attempt?.cardType).toBe("oneOff");
+    expect(attempt?.cardExpiresAt).toBeNull();
+  });
+
+  test("an invoice payment shows its references and no card", () => {
+    const [attempt] = adminPaymentAttempts({
+      payment: {
+        ...payment,
+        status: "PENDING",
+        provider: "invoice",
+        providerPaymentId: "TRF-1",
+        gatewayReference: "ord_1",
+        bankRrn: " 6001 ",
+      },
+      paymentMethodType: "BANK_TRANSFER",
+      savedCard,
+    });
+    expect(attempt).toMatchObject({
+      isSuccessful: null,
+      cardNumber: null,
+      cardType: null,
+      providerId: "invoice",
+      externalId: "TRF-1 · ord_1",
+      bankRrn: "6001",
+      cardExpiresAt: null,
+    });
+  });
+
+  test("a failed payment is not successful; duplicate references show once", () => {
+    const [attempt] = adminPaymentAttempts({
+      payment: {
+        ...payment,
+        status: "FAILED",
+        providerPaymentId: "X",
+        gatewayReference: "X",
+      },
+      paymentMethodType: "CASH",
+      savedCard: null,
+    });
+    expect(attempt?.isSuccessful).toBe(false);
+    expect(attempt?.externalId).toBe("X");
+  });
+});
+
+test("flattenLogPayload flattens nested JSON into readable pairs", () => {
+  expect(
+    flattenLogPayload({
+      reference: "GE-1",
+      gateway: { name: "invoice", ref: null },
+      to: ["a@b.ge", "c@d.ge"],
+      ok: true,
+    }),
+  ).toEqual([
+    ["reference", "GE-1"],
+    ["gateway.name", "invoice"],
+    ["to", "a@b.ge, c@d.ge"],
+    ["ok", "true"],
+  ]);
+  expect(flattenLogPayload(null)).toEqual([]);
+  expect(flattenLogPayload("plain")).toEqual([["value", "plain"]]);
+});
+
+test.describe("buildOrderLog", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 13, 10, minute));
+  const base: OrderLogSource = {
+    order: {
+      reference: "GE-48210",
+      status: "COMPLETED",
+      paymentType: "REGULAR",
+      paymentMethodType: "CARD",
+      createdAt: at(0),
+      updatedAt: at(50),
+      inTransitAt: at(20),
+      completedAt: at(40),
+      invoiceSentAt: null,
+      receivedBy: "Nino",
+      waitingMinutes: null,
+      paidAmount: 118,
+    },
+    payment: {
+      provider: "none",
+      amount: 118,
+      status: "PAID",
+      createdAt: at(1),
+      paidAt: at(1),
+      gatewayConfirmedAt: null,
+      gatewayName: null,
+      gatewayReference: null,
+    },
+    offers: [
+      {
+        status: "ACCEPTED",
+        driverZomoId: "ZI-100003",
+        createdAt: at(5),
+        expiresAt: at(7),
+        respondedAt: at(6),
+      },
+    ],
+    rejections: [],
+    cargoPhotos: [],
+    podPhotos: [{ createdAt: at(39), takenAt: at(38) }],
+    walletEntries: [
+      {
+        type: "JOB_PAYOUT",
+        amountTetri: 8500,
+        driverZomoId: "ZI-100003",
+        createdAt: at(40),
+      },
+    ],
+    creditHold: null,
+    serviceSnapshotLockedAt: at(20),
+    audits: [
+      {
+        action: "order.invoice_resend",
+        actor: "admin@zomo.ge",
+        metadata: { reference: "GE-48210" },
+        createdAt: at(10),
+      },
+    ],
+  };
+
+  test("lists every recorded step, oldest first", () => {
+    expect(buildOrderLog(base).map((entry) => entry.type)).toEqual([
+      "order.created",
+      "payment.created",
+      "payment.paid",
+      "offer.sent",
+      "offer.accepted",
+      "order.invoice_resend",
+      "trip.started",
+      "document.provider_locked",
+      "pod.photo_uploaded",
+      "order.completed",
+      "wallet.job_payout",
+    ]);
+  });
+
+  test("payloads are readable key/values", () => {
+    const log = buildOrderLog(base);
+    expect(log[0]?.payload).toEqual([
+      ["reference", "GE-48210"],
+      ["type", "REGULAR"],
+      ["paymentMethod", "CARD"],
+      ["paidAmount", "118.00 GEL"],
+    ]);
+    expect(log.find((e) => e.type === "wallet.job_payout")?.payload).toEqual([
+      ["driver", "ZI-100003"],
+      ["amount", "85.00 GEL"],
+    ]);
+    expect(log.find((e) => e.type === "order.invoice_resend")?.payload).toEqual(
+      [
+        ["actor", "admin@zomo.ge"],
+        ["reference", "GE-48210"],
+      ],
+    );
+    expect(log.find((e) => e.type === "offer.sent")?.payload).toEqual([
+      ["driver", "ZI-100003"],
+      ["expiresAt", "13/11/2026 14:07"],
+    ]);
+  });
+
+  test("a cancelled order is logged at its last update; unset steps are left out", () => {
+    const log = buildOrderLog({
+      ...base,
+      order: {
+        ...base.order,
+        status: "CANCELLED",
+        inTransitAt: null,
+        completedAt: null,
+      },
+      payment: null,
+      offers: [],
+      podPhotos: [],
+      walletEntries: [],
+      serviceSnapshotLockedAt: null,
+      audits: [],
+    });
+    expect(log.map((entry) => entry.type)).toEqual([
+      "order.created",
+      "order.cancelled",
+    ]);
+    expect(log[1]?.at).toEqual(at(50));
+  });
+});

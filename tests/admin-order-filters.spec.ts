@@ -13,22 +13,24 @@ import { expect, test } from "@playwright/test";
 
 import {
   ADMIN_ORDER_STATUSES,
+  ADMIN_ORDERS_MAX_FIELD_LENGTH,
   ADMIN_ORDERS_MAX_QUERY_LENGTH,
   ADMIN_ORDERS_PAGE_SIZE,
   adminOrdersPageCount,
   adminOrdersQueryString,
   adminOrderTotalGel,
+  adminDateTimeBound,
   buildAdminOrderWhere,
+  EMPTY_ADMIN_ORDER_FILTERS,
+  hasAdminOrderFilters,
+  normaliseAdminDateTime,
+  normaliseOrderReference,
   parseAdminOrderFilters,
 } from "@/lib/admin/orders-filters";
 
 test.describe("parseAdminOrderFilters", () => {
   test("defaults every field when the URL carries none", () => {
-    expect(parseAdminOrderFilters({})).toEqual({
-      query: "",
-      status: null,
-      page: 1,
-    });
+    expect(parseAdminOrderFilters({})).toEqual(EMPTY_ADMIN_ORDER_FILTERS);
   });
 
   test("trims the search and caps its length", () => {
@@ -116,13 +118,16 @@ test.describe("buildAdminOrderWhere", () => {
 
 test.describe("adminOrdersQueryString", () => {
   test("omits every default so the plain list has no query string", () => {
-    expect(adminOrdersQueryString({ query: "", status: null, page: 1 })).toBe(
-      "",
-    );
+    expect(adminOrdersQueryString(EMPTY_ADMIN_ORDER_FILTERS)).toBe("");
   });
 
   test("round-trips through the parser", () => {
-    const filters = { query: "a&b c", status: "COMPLETED" as const, page: 3 };
+    const filters = {
+      ...EMPTY_ADMIN_ORDER_FILTERS,
+      query: "a&b c",
+      status: "COMPLETED" as const,
+      page: 3,
+    };
     const qs = adminOrdersQueryString(filters);
     const parsed = parseAdminOrderFilters(
       Object.fromEntries(new URLSearchParams(qs.slice(1))),
@@ -167,4 +172,268 @@ test("the total adds the tier adjustment and overtime, rounded to tetri", () => 
       overtimeFee: 12.5,
     }),
   ).toBe(84.5);
+});
+
+/* ------------------------------------------------------------------------- */
+/* Orders management filters                                                 */
+/* ------------------------------------------------------------------------- */
+
+test.describe("orders management: parsing", () => {
+  test("reads every filter from its URL param", () => {
+    expect(
+      parseAdminOrderFilters({
+        createdFrom: "2026-11-13T14:05",
+        createdTo: "2026-11-14",
+        completedFrom: "2026-11-13T09:00:00",
+        completedTo: "2026-11-20T23:59",
+        guest: "YES",
+        ref: " ge-48210 ",
+        type: "invoice",
+        contact: " +995 555 ",
+        extId: "abc-1",
+        rrn: "123456789012",
+        driver: "zi-100003",
+        payMethod: "bank_transfer",
+        payStatus: "paid",
+      }),
+    ).toEqual({
+      ...EMPTY_ADMIN_ORDER_FILTERS,
+      createdFrom: "2026-11-13T14:05",
+      createdTo: "2026-11-14",
+      completedFrom: "2026-11-13T09:00",
+      completedTo: "2026-11-20T23:59",
+      guest: "yes",
+      reference: "ge-48210",
+      type: "INVOICE",
+      contact: "+995 555",
+      externalId: "abc-1",
+      bankRrn: "123456789012",
+      driverId: "zi-100003",
+      paymentMethod: "BANK_TRANSFER",
+      paymentStatus: "PAID",
+    });
+  });
+
+  test("drops unknown choices and invalid dates", () => {
+    const filters = parseAdminOrderFilters({
+      guest: "maybe",
+      type: "CASH",
+      payMethod: "PAYPAL",
+      payStatus: "toString",
+      createdFrom: "2026-02-30T10:00",
+      createdTo: "yesterday",
+      completedFrom: "2026-11-13T25:00",
+      completedTo: "1999-01-01",
+    });
+    expect(filters).toEqual(EMPTY_ADMIN_ORDER_FILTERS);
+    expect(hasAdminOrderFilters(filters)).toBe(false);
+  });
+
+  test("caps the text filters", () => {
+    expect(
+      parseAdminOrderFilters({ contact: "x".repeat(500) }).contact,
+    ).toHaveLength(ADMIN_ORDERS_MAX_FIELD_LENGTH);
+  });
+
+  test("hasAdminOrderFilters ignores the page", () => {
+    expect(
+      hasAdminOrderFilters({ ...EMPTY_ADMIN_ORDER_FILTERS, page: 4 }),
+    ).toBe(false);
+    expect(
+      hasAdminOrderFilters({ ...EMPTY_ADMIN_ORDER_FILTERS, bankRrn: "1" }),
+    ).toBe(true);
+  });
+
+  test("normalises datetimes and keeps a bare date bare", () => {
+    expect(normaliseAdminDateTime("2026-11-13T14:05:59.123")).toBe(
+      "2026-11-13T14:05",
+    );
+    expect(normaliseAdminDateTime("2026-11-13 08:00")).toBe("2026-11-13T08:00");
+    expect(normaliseAdminDateTime("2026-11-13")).toBe("2026-11-13");
+    expect(normaliseAdminDateTime("13/11/2026")).toBe("");
+  });
+
+  test("reads datetime bounds as Tbilisi wall time (UTC+4)", () => {
+    expect(adminDateTimeBound("2026-11-13T14:05", "from")?.toISOString()).toBe(
+      "2026-11-13T10:05:00.000Z",
+    );
+    // `to` is exclusive: the next minute, so 14:05:59 is still in.
+    expect(adminDateTimeBound("2026-11-13T14:05", "to")?.toISOString()).toBe(
+      "2026-11-13T10:06:00.000Z",
+    );
+    // A bare date: from its midnight to the next midnight.
+    expect(adminDateTimeBound("2026-11-13", "from")?.toISOString()).toBe(
+      "2026-11-12T20:00:00.000Z",
+    );
+    expect(adminDateTimeBound("2026-11-30", "to")?.toISOString()).toBe(
+      "2026-11-30T20:00:00.000Z",
+    );
+    expect(adminDateTimeBound("nope", "from")).toBeNull();
+  });
+
+  test("normalises an order reference with or without GE-", () => {
+    for (const input of [
+      "GE-48210",
+      "ge-48210",
+      "GE48210",
+      " 48210 ",
+      "ge 48210",
+    ]) {
+      expect(normaliseOrderReference(input), input).toBe("GE-48210");
+    }
+    expect(normaliseOrderReference("GE-48")).toBe("GE-48");
+    expect(normaliseOrderReference("XX-48210")).toBeNull();
+    expect(normaliseOrderReference("482a")).toBeNull();
+  });
+
+  test("round-trips every filter through the query string", () => {
+    const filters = parseAdminOrderFilters({
+      createdFrom: "2026-11-13T14:05",
+      completedTo: "2026-11-20",
+      guest: "no",
+      ref: "48210",
+      type: "REGULAR",
+      contact: "a@b.ge",
+      extId: "x y",
+      rrn: "77",
+      driver: "ZBD-100004",
+      payMethod: "CARD",
+      payStatus: "FAILED",
+      status: "COMPLETED",
+      q: "giorgi",
+      page: "2",
+    });
+    const qs = adminOrdersQueryString(filters);
+    expect(
+      parseAdminOrderFilters(
+        Object.fromEntries(new URLSearchParams(qs.slice(1))),
+      ),
+    ).toEqual(filters);
+    expect(qs).toContain("payMethod=CARD");
+    expect(qs).toContain("rrn=77");
+  });
+});
+
+test.describe("orders management: where clause", () => {
+  test("created and completed ranges become gte/lt instants", () => {
+    expect(
+      buildAdminOrderWhere({
+        createdFrom: "2026-11-13T14:05",
+        createdTo: "2026-11-13T18:00",
+        completedFrom: "2026-11-14",
+      }),
+    ).toEqual({
+      createdAt: {
+        gte: new Date("2026-11-13T10:05:00.000Z"),
+        lt: new Date("2026-11-13T14:01:00.000Z"),
+      },
+      completedAt: { gte: new Date("2026-11-13T20:00:00.000Z") },
+    });
+    expect(buildAdminOrderWhere({ completedTo: "2026-11-14" })).toEqual({
+      completedAt: { lt: new Date("2026-11-14T20:00:00.000Z") },
+    });
+  });
+
+  test("Not Authorized: yes = no account, no = an account", () => {
+    expect(buildAdminOrderWhere({ guest: "yes" })).toEqual({ clientId: null });
+    expect(buildAdminOrderWhere({ guest: "no" })).toEqual({
+      clientId: { not: null },
+    });
+  });
+
+  test("Identifier matches the normalised reference exactly", () => {
+    expect(buildAdminOrderWhere({ reference: "48210" })).toEqual({
+      reference: { equals: "GE-48210", mode: "insensitive" },
+    });
+    expect(buildAdminOrderWhere({ reference: "GE-48" })).toEqual({
+      reference: { equals: "GE-48", mode: "insensitive" },
+    });
+    // Not reference-shaped: falls back to a partial match.
+    expect(buildAdminOrderWhere({ reference: "GE-4x" })).toEqual({
+      reference: { contains: "GE-4x", mode: "insensitive" },
+    });
+  });
+
+  test("Type, Status and Payment Type are column equalities", () => {
+    expect(
+      buildAdminOrderWhere({
+        type: "INVOICE",
+        status: "COMPLETED",
+        paymentMethod: "BANK_TRANSFER",
+      }),
+    ).toEqual({
+      status: "COMPLETED",
+      paymentType: "INVOICE",
+      paymentMethodType: "BANK_TRANSFER",
+    });
+  });
+
+  test("Contact info matches account and guest email/phone, phones without spaces", () => {
+    const c = (value: string) => ({ contains: value, mode: "insensitive" });
+    expect(buildAdminOrderWhere({ contact: "+995 555-12" })).toEqual({
+      AND: [
+        {
+          OR: [
+            { client: { email: c("+995 555-12") } },
+            { client: { phoneNumber: c("+99555512") } },
+            { client: { clientProfile: { phone: c("+99555512") } } },
+            { guestEmail: c("+995 555-12") },
+            { guestPhone: c("+99555512") },
+            { guestClient: { phone: c("+99555512") } },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("Payment external id, Bank RRN and Payment status go through the payment", () => {
+    expect(
+      buildAdminOrderWhere({
+        externalId: "ref-9",
+        bankRrn: "6001",
+        paymentStatus: "REFUNDED",
+      }),
+    ).toEqual({
+      AND: [
+        {
+          payment: {
+            OR: [
+              { providerPaymentId: { contains: "ref-9", mode: "insensitive" } },
+              { gatewayReference: { contains: "ref-9", mode: "insensitive" } },
+            ],
+          },
+        },
+        { payment: { bankRrn: { contains: "6001", mode: "insensitive" } } },
+        { payment: { status: "REFUNDED" } },
+      ],
+    });
+  });
+
+  test("Driver ID matches the driver's zomo number; garbage matches nothing", () => {
+    for (const driverId of ["ZI-100003", "zbd100003", "100003", "ZE 100003"]) {
+      expect(buildAdminOrderWhere({ driverId }), driverId).toEqual({
+        AND: [{ driver: { driverProfile: { zomoNumber: 100003 } } }],
+      });
+    }
+    expect(buildAdminOrderWhere({ driverId: "nobody" })).toEqual({
+      AND: [{ id: { in: [] } }],
+    });
+  });
+
+  test("every filter combines with AND", () => {
+    const where = buildAdminOrderWhere({
+      query: "giorgi",
+      guest: "yes",
+      contact: "a@b",
+      driverId: "ZI-100003",
+      paymentStatus: "PAID",
+      createdFrom: "2026-11-01",
+    });
+    expect(where.clientId).toBeNull();
+    expect(where.OR).toHaveLength(7);
+    expect(where.AND).toHaveLength(3);
+    expect(where.createdAt).toEqual({
+      gte: new Date("2026-10-31T20:00:00.000Z"),
+    });
+  });
 });

@@ -95,3 +95,18 @@ export const PAYMENT_STATUS_KEYS: Record<PaymentStatus, string> = {
   FAILED: "admin.adminOrders.paymentStatus.failed",
   REFUNDED: "admin.adminOrders.paymentStatus.refunded",
 };
+
+/**
+ * `PaymentMethodType` → its Orders-management label ("Payment type" filter,
+ * list column and order page): English in both locales, as the owner wants
+ * for admin labels. Bank transfer is named for invoices too, which settle
+ * that way.
+ */
+export const ORDER_MANAGEMENT_PAYMENT_METHOD_KEYS: Record<
+  PaymentMethodType,
+  string
+> = {
+  CARD: "admin.orderManagement.methodCard",
+  BANK_TRANSFER: "admin.orderManagement.methodBankTransfer",
+  CASH: "admin.orderManagement.methodCash",
+};
