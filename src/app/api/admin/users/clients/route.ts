@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
-import type { AdminRole, ClientAccountType, Prisma } from "@prisma/client";
+import type {
+  AdminRole,
+  ClientAccountType,
+  ClientPaymentType,
+  Prisma,
+} from "@prisma/client";
 
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { displayEmail } from "@/lib/phone-placeholder-email";
@@ -45,6 +50,12 @@ export type AdminClientRow = {
   email: string | null;
   phone: string;
   accountType: ClientAccountType;
+  /**
+   * Regular or Invoice (`ClientProfile.paymentType`). Staff switch it with
+   * `PATCH /api/admin/users/clients/[userId]/payment-type`; only a BUSINESS
+   * client may be Invoice.
+   */
+  paymentType: ClientPaymentType;
   /** The client's Zomo ID, `IC-100001` / `BC-100002` (`src/lib/zomo-id.ts`). */
   zomoId: string;
   /**
@@ -170,6 +181,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       select: {
         userId: true,
         accountType: true,
+        paymentType: true,
         zomoNumber: true,
         firstName: true,
         lastName: true,
@@ -216,6 +228,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     email: displayEmail(profile.user.email),
     phone: profile.phone,
     accountType: profile.accountType,
+    paymentType: profile.paymentType,
     zomoId: formatClientZomoId(profile),
     profileName: profileDisplayName(profile),
     vatId: profile.vatId,

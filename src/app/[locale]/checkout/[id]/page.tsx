@@ -58,6 +58,8 @@ export const dynamic = "force-dynamic";
 const CHECKOUT_ORDER_SELECT = {
   id: true,
   status: true,
+  // An invoice client's order has no card step (see below).
+  paymentType: true,
   pickupAddress: true,
   dropoffAddress: true,
   // Each stop's Contact Info, shown under its address for the client to
@@ -242,14 +244,30 @@ export default async function CheckoutPage({
           {/* Sticky only where there is room for it to be: on a tall column the
               Pay button should not scroll away while the summary is read. */}
           <div className={isGuestOrder ? undefined : "lg:sticky lg:top-8"}>
-            <CheckoutPaymentPanel
-              orderId={order.id}
-              guest={isGuestOrder}
-              totalGel={total}
-              enabledPaymentMethods={paymentOptions.enabledPaymentMethods}
-              savedCards={paymentOptions.savedCards}
-              accountType={paymentOptions.accountType}
-            />
+            {/* An invoice order is settled the moment it is booked, so it is
+                normally redirected to its confirmation above and never gets
+                here. Should its settlement not have finished, it still never
+                sees a card form: it is paid by bank transfer, and the pay
+                endpoint refuses it. */}
+            {order.paymentType === "INVOICE" ? (
+              <section className="rounded-xl border border-line bg-surface p-5">
+                <h2 className="font-display text-base font-semibold text-paper">
+                  {t("paidByInvoice")}
+                </h2>
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                  {t("paidByInvoiceNote")}
+                </p>
+              </section>
+            ) : (
+              <CheckoutPaymentPanel
+                orderId={order.id}
+                guest={isGuestOrder}
+                totalGel={total}
+                enabledPaymentMethods={paymentOptions.enabledPaymentMethods}
+                savedCards={paymentOptions.savedCards}
+                accountType={paymentOptions.accountType}
+              />
+            )}
           </div>
         </div>
       </div>

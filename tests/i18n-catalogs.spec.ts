@@ -258,6 +258,29 @@ const IDENTICAL_BY_DESIGN = new Set([
   // Admin labels the owner wants in English in both languages.
   "admin.adminOrders.notAuthorized",
   "common.shared.zomoId",
+  // Invoice clients: the admin's payment-type labels, the invoice block on
+  // the order page and the Clients list's switch — English in both, as the
+  // owner wants for admin labels.
+  "admin.clientPaymentType.label",
+  "admin.clientPaymentType.REGULAR",
+  "admin.clientPaymentType.INVOICE",
+  "admin.adminOrders.invoicePayment",
+  "admin.adminOrders.invoicePaid",
+  "admin.adminOrders.awaitingInvoicePayment",
+  "admin.adminOrders.bankReference",
+  "admin.adminOrders.bankReferencePlaceholder",
+  "admin.adminOrders.invoiceSent",
+  "admin.adminOrders.invoiceNotSent",
+  "admin.adminOrders.markInvoicePaid",
+  "admin.adminOrders.resendInvoice",
+  "admin.adminOrders.invoiceMarkedPaid",
+  "admin.adminOrders.invoiceResent",
+  "admin.adminOrders.invoiceActionFailed",
+  "admin.adminOrders.saving",
+  "admin.adminOrders.sending",
+  "admin.adminUsersClients.switchToInvoice",
+  "admin.adminUsersClients.switchToRegular",
+  "admin.adminUsersClients.couldNotChangePaymentType",
 ]);
 
 test("Georgian copy is actually in Georgian", () => {

@@ -555,7 +555,8 @@
     "fieldTooLong": "{field} არ უნდა აღემატებოდეს {max} სიმბოლოს.",
     "payLaterIsNotAvailable": "მოგვიანებით გადახდა მხოლოდ ბიზნეს ანგარიშებისთვისაა ხელმისაწვდომი. გთხოვთ, გადაიხადოთ ბარათით.",
     "paymentMethodTypeMustBeOneOf": "paymentMethodType უნდა იყოს ერთ-ერთი შემდეგიდან: {allowed}.",
-    "thisDeliveryHasAlreadyBeenPaid": "ამ მიწოდების საფასური უკვე გადახდილია და ის ჩვენს მძღოლებთანაა."
+    "thisDeliveryHasAlreadyBeenPaid": "ამ მიწოდების საფასური უკვე გადახდილია და ის ჩვენს მძღოლებთანაა.",
+    "paidByInvoice": "ეს შეკვეთა ინვოისით იხდება და არა ბარათით. ინვოისს ელფოსტაზე გიგზავნით დაჯავშნისას."
   },
   "ordersPod": {
     "couldNotVerifyUpload": "ატვირთვის შემოწმება ვერ მოხერხდა. გთხოვთ, ფაილი ხელახლა ატვირთოთ.",
@@ -657,5 +658,15 @@
     "requestKeyInvalid": "requestKey უნდა იყოს არაცარიელი ტექსტი, არაუმეტეს {max} სიმბოლოსი.",
     "requestKeyRequired": "requestKey სავალდებულოა: არაცარიელი ტექსტი, არაუმეტეს {max} სიმბოლოსი, ერთი და იგივე ამ მოთხოვნის ყოველი გამეორებისას.",
     "unknownCursor": "cursor არასწორია."
+  },
+  "adminClientPaymentType": {
+    "invalidPaymentType": "paymentType უნდა იყოს REGULAR ან INVOICE.",
+    "onlyBusinessClients": "ინვოისით გადახდა მხოლოდ ბიზნეს კლიენტებს შეუძლიათ."
+  },
+  "adminOrderInvoice": {
+    "notAnInvoiceOrder": "ეს შეკვეთა ინვოისით არ იხდება.",
+    "cannotResendInThisStatus": "ინვოისის გაგზავნა მხოლოდ დაჯავშნილ, გაუუქმებელ შეკვეთაზეა შესაძლებელი.",
+    "referenceTooLong": "რეფერენსი არ უნდა აღემატებოდეს {max} სიმბოლოს.",
+    "invoiceNotSent": "ინვოისი არ გაიგზავნა ({reason})."
   }
 }

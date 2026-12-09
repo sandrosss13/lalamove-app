@@ -250,6 +250,45 @@ test.describe("English copy", () => {
     expect(none.html).not.toContain(">Qty<");
   });
 
+  test("ORDER_CONFIRMED of an invoice order names the invoice (en + ka)", () => {
+    for (const locale of LOCALES) {
+      const unpaid = render({
+        ...confirmed(locale),
+        paymentMethod: "BANK_TRANSFER",
+        paid: false,
+        invoice: { documentNumber: "INV-2026-0000042" },
+      });
+      expectClean(unpaid);
+      expect(unpaid.subject).toContain("INV-2026-0000042");
+      expect(unpaid.subject).toContain("GE-48210");
+      expect(unpaid.text).toContain("INV-2026-0000042");
+      if (locale === "en") {
+        expect(unpaid.subject).toBe(
+          "Invoice INV-2026-0000042 for order GE-48210",
+        );
+        expect(unpaid.text).toContain(
+          "Payment: Invoice · awaiting bank transfer",
+        );
+        expect(unpaid.text).toContain("attached to this email as a PDF");
+      } else {
+        expect(unpaid.subject).toMatch(/[ა-ჿ]/);
+      }
+    }
+
+    const paid = render({
+      ...confirmed("en"),
+      paymentMethod: "BANK_TRANSFER",
+      paid: true,
+      invoice: { documentNumber: "INV-2026-0000042" },
+    });
+    expect(paid.text).toContain("Payment: Invoice · paid");
+
+    // Without `invoice`, the same confirmation is unchanged.
+    const regular = render(confirmed("en"));
+    expect(regular.subject).toBe("Order GE-48210 is booked");
+    expect(regular.text).not.toContain("Invoice");
+  });
+
   test("ORDER_CONFIRMED lists every item as its own row with a quantity", () => {
     const email = render(confirmed("en"));
 

@@ -14,6 +14,7 @@ import { toContentLocale } from "@/i18n/routing";
 import { auth } from "@/lib/auth";
 import { sendOrderEmail } from "@/lib/email/order-emails/send";
 import { readGuestOrderToken } from "@/lib/orders/guest-access";
+import { payRouteRefusesOrder } from "@/lib/orders/invoice-rules";
 import { ownedOrderWhere } from "@/lib/orders/load-accessible-order";
 import { parsePayOrderBody, type PayerKind } from "@/lib/orders/pay-input";
 import { settleOrderPayment } from "@/lib/orders/payment-settlement";
@@ -106,6 +107,7 @@ export async function POST(
       price: true,
       serviceLevelAdjustment: true,
       vatAmount: true,
+      paymentType: true,
     },
   });
 
@@ -113,6 +115,20 @@ export async function POST(
     return NextResponse.json(
       { error: t("common.shared.orderNotFound") },
       { status: 404 },
+    );
+  }
+
+  // An invoice order is paid by bank transfer against the emailed invoice and
+  // was settled when it was booked; it never takes a card or "pay later" here
+  // (`payRouteRefusesOrder`). Refused before anything else is read or
+  // written, whatever its status.
+  if (payRouteRefusesOrder(order)) {
+    return NextResponse.json(
+      {
+        error: t("errors.ordersPay.paidByInvoice"),
+        code: "PAID_BY_INVOICE",
+      },
+      { status: 409 },
     );
   }
 

@@ -15,10 +15,12 @@ import {
 } from "@/components/admin/orders/order-format";
 import { serviceLevelLabel } from "@/components/orders-format";
 import { helperLocationLabel } from "@/app/[locale]/checkout/checkout-format";
+import { InvoiceActions } from "@/components/admin/orders/invoice-actions";
 import { OrderPhotoGallery } from "@/components/order-photo-gallery";
 import { OrderDocumentDownload } from "@/components/orders/order-document-download";
 import { Badge } from "@/components/ui/badge";
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
+import { hasAdminRole, requireSystemUser } from "@/lib/admin/auth";
 import { orderSubtotal, vatPercent } from "@/lib/pricing-engine";
 import { cargoCategoryLabel, cargoHandlingTagLabel } from "@/lib/cargo";
 import { loadOrderPhotoViews } from "@/lib/order-photos/views";
@@ -26,6 +28,11 @@ import {
   ORDER_GUEST_CONTACT_SELECT,
   orderClientDisplay,
 } from "@/lib/orders/order-client-display";
+import {
+  MARK_INVOICE_PAID_ROLES,
+  invoicePaymentState,
+  invoiceResendRefusal,
+} from "@/lib/orders/invoice-rules";
 import { stopInfoOf, stopInfoRows } from "@/lib/orders/stop-info";
 import { displayEmail } from "@/lib/phone-placeholder-email";
 import { prisma } from "@/lib/prisma";
@@ -86,7 +93,9 @@ function joinName(
  * goes, what is being carried (photos included), who is carrying it and what
  * it costs.
  *
- * Read-only. The role gate is `../layout.tsx`; that gate is also what makes it
+ * Read-only, except for an **invoice order**'s two actions — "Mark invoice
+ * paid" and "Resend invoice" (`InvoiceActions`), each its own admin endpoint
+ * with its own role check and audit row. The role gate is `../layout.tsx`; that gate is also what makes it
  * safe to sign the cargo photo URLs below, since `loadOrderPhotoViews` leaves
  * the access decision to its caller.
  *
@@ -187,6 +196,10 @@ export default async function AdminOrderDetailPage({
       driverPayout: true,
       overtimeDriverPayout: true,
       paymentMethodType: true,
+      // Regular or Invoice (snapshotted at booking), and when the invoice
+      // email was last accepted by the provider.
+      paymentType: true,
+      invoiceSentAt: true,
       purchaseOrderRef: true,
       receivedBy: true,
       vehicleTypeSpec: { select: { code: true, label: true } },
@@ -238,7 +251,16 @@ export default async function AdminOrderDetailPage({
         },
       },
       payment: {
-        select: { status: true, provider: true, amount: true, paidAt: true },
+        select: {
+          status: true,
+          provider: true,
+          amount: true,
+          paidAt: true,
+          // Invoice orders: "Mark invoice paid" is the gateway confirmation,
+          // and the bank reference staff typed is the provider payment id.
+          gatewayConfirmedAt: true,
+          providerPaymentId: true,
+        },
       },
     },
   });
@@ -249,6 +271,16 @@ export default async function AdminOrderDetailPage({
 
   // Only after the order is known to exist; the role gate already ran.
   const photos = await loadOrderPhotoViews(order.id);
+
+  // Invoice orders: the payment state staff act on, and which of the two
+  // actions this viewer gets (the endpoints re-check both).
+  const invoiceState = invoicePaymentState(order);
+  const isInvoice = invoiceState !== "NOT_INVOICE";
+  const { systemUserProfile } = await requireSystemUser();
+  const canMarkInvoicePaid =
+    invoiceState === "AWAITING" &&
+    hasAdminRole(systemUserProfile, MARK_INVOICE_PAID_ROLES);
+  const canResendInvoice = isInvoice && invoiceResendRefusal(order) === null;
 
   const t = await getTranslations("admin.adminOrders");
   const tShared = await getTranslations("common.shared");
@@ -802,7 +834,44 @@ export default async function AdminOrderDetailPage({
               label={t("paidAt")}
               value={formatDateTime(order.payment?.paidAt ?? null)}
             />
+            <Field
+              label={tRoot("admin.clientPaymentType.label")}
+              value={tRoot(`admin.clientPaymentType.${order.paymentType}`)}
+            />
+            {isInvoice ? (
+              <>
+                <Field
+                  label={t("invoicePayment")}
+                  value={
+                    invoiceState === "PAID" ? (
+                      <Badge variant="secondary">{t("invoicePaid")}</Badge>
+                    ) : (
+                      <Badge variant="outline">
+                        {t("awaitingInvoicePayment")}
+                      </Badge>
+                    )
+                  }
+                />
+                <Field
+                  label={t("bankReference")}
+                  value={order.payment?.providerPaymentId}
+                />
+                <Field
+                  label={t("invoiceSent")}
+                  value={
+                    formatDateTime(order.invoiceSentAt) ?? t("invoiceNotSent")
+                  }
+                />
+              </>
+            ) : null}
           </dl>
+          {isInvoice ? (
+            <InvoiceActions
+              orderId={order.id}
+              canMarkPaid={canMarkInvoicePaid}
+              canResend={canResendInvoice}
+            />
+          ) : null}
         </Section>
       </div>
     </div>

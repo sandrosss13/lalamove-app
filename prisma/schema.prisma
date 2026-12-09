@@ -222,6 +222,22 @@ enum ClientAccountType {
   BUSINESS
 }
 
+/// How a client pays for their orders. Snapshotted onto each `Order` as
+/// `Order.paymentType` at booking.
+///
+/// - `REGULAR` — the default: the client settles each order at checkout
+///   (`POST /api/orders/[id]/pay`), by card or — business only — pay later.
+/// - `INVOICE` — the client books without a card step: the order goes to
+///   drivers the moment it is created, the order-details PDF is emailed as the
+///   invoice, and staff record the bank transfer with "Mark invoice paid" on
+///   the admin order page. Only a zomo admin can switch a client to it
+///   (`PATCH /api/admin/users/clients/[userId]/payment-type`), and only a
+///   `BUSINESS` client can hold it — see `src/lib/orders/invoice-rules.ts`.
+enum ClientPaymentType {
+  REGULAR
+  INVOICE
+}
+
 /// Gender of an individual client, collected during profile verification.
 enum ClientGender {
   MALE
@@ -1464,6 +1480,12 @@ model ClientProfile {
   /// When the client last answered the question themselves. `null` for a
   /// client who has only ever had the column default.
   marketingConsentAt DateTime?
+  /// `REGULAR` (pay each order at checkout) or `INVOICE` (book without paying,
+  /// invoiced by email, paid by bank transfer). Set only by staff in the admin
+  /// Clients list, and only to `INVOICE` for a `BUSINESS` account
+  /// (`clientPaymentTypeRefusal`). Read once per order, at booking, into
+  /// `Order.paymentType` — changing it never touches orders already placed.
+  paymentType        ClientPaymentType @default(REGULAR)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 }
@@ -2018,6 +2040,27 @@ model Order {
   // the client's own finance team needs on the record. Individual clients never
   // see the field, so an individual's order always has null here.
   purchaseOrderRef String?
+
+  /// How this order is paid, snapshotted server-side by `POST /api/orders` from
+  /// the client's `ClientProfile.paymentType` at the moment of booking
+  /// (`orderPaymentTypeFor`, `src/lib/orders/invoice-rules.ts`): `INVOICE` only
+  /// for a `BUSINESS` profile set to `INVOICE` then; a guest is always
+  /// `REGULAR`. Never taken from the browser, and never changed afterwards.
+  ///
+  /// An `INVOICE` order is created with `paymentMethodType: BANK_TRANSFER` and
+  /// a `PENDING` `Payment` (provider `"invoice"`) and is settled to `PENDING`
+  /// at once — no checkout. `POST /api/orders/[id]/pay` refuses it. "Mark
+  /// invoice paid" in admin is its funds-received event: it confirms the
+  /// payment through `confirmGatewayPayment` under the gateway name
+  /// `"invoice"`, which is what lets the job credit the driver's wallet
+  /// (`markInvoicePaid`, `src/lib/orders/invoice-payment.ts`).
+  paymentType ClientPaymentType @default(REGULAR)
+  /// When the invoice email (the order confirmation with the order-details PDF
+  /// attached) was last accepted by the email provider. `null` until then —
+  /// including when the send failed, which never fails the booking — so the
+  /// admin order page can show it and offer "Resend invoice". Always `null`
+  /// on a `REGULAR` order.
+  invoiceSentAt DateTime?
 
   inTransitAt    DateTime?
   completedAt    DateTime?
@@ -2982,6 +3025,10 @@ model Payment {
   orderId           String        @unique
   order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   provider          String
+  /// The provider's own id for the payment. For an invoice order
+  /// (`provider: "invoice"`) it is the bank transfer reference staff typed
+  /// when marking the invoice paid, if any — free text, not unique, because
+  /// one transfer can pay several invoices.
   providerPaymentId String?
   amount            Float
   status            PaymentStatus @default(PENDING)
@@ -2993,9 +3040,12 @@ model Payment {
   /// lets a job credit a driver's wallet. Deliberately distinct from `status`
   /// and `provider`: with no gateway integrated, `POST /api/orders/[id]/pay`
   /// writes `PAID` for a card without charging anything and `provider: "none"`,
-  /// so neither proves money arrived. Null on every row until a real gateway
-  /// exists. Written by exactly one function, `confirmGatewayPayment`
-  /// (`src/lib/orders/payment-settlement.ts`), and never by a route.
+  /// so neither proves money arrived. Null on every card row until a real
+  /// gateway exists. The one confirmation the app writes today is an invoice
+  /// order's: "Mark invoice paid" in admin confirms it under the gateway name
+  /// `"invoice"` with the order id as the reference (`markInvoicePaid`).
+  /// Written by exactly one function, `confirmGatewayPayment`
+  /// (`src/lib/orders/payment-settlement.ts`), and never directly by a route.
   gatewayConfirmedAt DateTime?
   /// Which gateway confirmed, e.g. `"tbc-pay"`. Never `"none"`.
   gatewayName        String?

@@ -429,7 +429,21 @@
     "guestClient": "Guest (no account)",
     "guestContactPending": "Guest — contact not given yet",
     "notAuthorized": "Not authorized",
-    "assemblyServices": "Assembly services (per item)"
+    "assemblyServices": "Assembly services (per item)",
+    "invoicePayment": "Invoice payment",
+    "invoicePaid": "Paid",
+    "awaitingInvoicePayment": "Awaiting invoice payment",
+    "bankReference": "Bank reference",
+    "bankReferencePlaceholder": "Bank transfer reference (optional)",
+    "invoiceSent": "Invoice sent",
+    "invoiceNotSent": "Not sent",
+    "markInvoicePaid": "Mark invoice paid",
+    "resendInvoice": "Resend invoice",
+    "invoiceMarkedPaid": "Invoice marked as paid.",
+    "invoiceResent": "Invoice sent.",
+    "invoiceActionFailed": "Something went wrong. Please try again.",
+    "saving": "Saving…",
+    "sending": "Sending…"
   },
   "adminRoles": {
     "analytics": "Analytics",
@@ -494,7 +508,10 @@
     "noClientAccountsYet": "No client accounts yet.",
     "noClientsMatchThatSearch": "No clients match that search.",
     "ordersPlaced": "Orders placed",
-    "searchClientsByNameEmailPhoneOrZomoId": "Search clients by name, email, phone or zomo ID"
+    "searchClientsByNameEmailPhoneOrZomoId": "Search clients by name, email, phone or zomo ID",
+    "switchToInvoice": "Switch to Invoice",
+    "switchToRegular": "Switch to Regular",
+    "couldNotChangePaymentType": "Could not change the payment type."
   },
   "adminUsersSellers": {
     "couldNotLoadSellers": "Could not load sellers.",
@@ -1575,5 +1592,10 @@
     "unpublished": "Unpublished",
     "updated": "Updated {date}",
     "updatedBy": "Updated {date} by {name}"
+  },
+  "clientPaymentType": {
+    "label": "Payment type",
+    "REGULAR": "Regular",
+    "INVOICE": "Invoice"
   }
 }

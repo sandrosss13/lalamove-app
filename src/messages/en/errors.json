@@ -555,7 +555,8 @@
     "fieldTooLong": "{field} must be {max} characters or fewer.",
     "payLaterIsNotAvailable": "Pay later is only available to business accounts. Please pay by card.",
     "paymentMethodTypeMustBeOneOf": "paymentMethodType must be one of: {allowed}.",
-    "thisDeliveryHasAlreadyBeenPaid": "This delivery has already been paid for and is with our drivers."
+    "thisDeliveryHasAlreadyBeenPaid": "This delivery has already been paid for and is with our drivers.",
+    "paidByInvoice": "This order is paid by invoice, not at checkout. We email the invoice to you when you book."
   },
   "ordersPod": {
     "couldNotVerifyUpload": "We could not verify the upload. Please upload the file again.",
@@ -657,5 +658,15 @@
     "requestKeyInvalid": "requestKey must be a non-empty string of at most {max} characters.",
     "requestKeyRequired": "requestKey is required: a non-empty string of at most {max} characters, the same one on every retry of this request.",
     "unknownCursor": "cursor is not valid."
+  },
+  "adminClientPaymentType": {
+    "invalidPaymentType": "paymentType must be REGULAR or INVOICE.",
+    "onlyBusinessClients": "Only business clients can pay by invoice."
+  },
+  "adminOrderInvoice": {
+    "notAnInvoiceOrder": "This order is not paid by invoice.",
+    "cannotResendInThisStatus": "The invoice can only be sent for a booked, not cancelled order.",
+    "referenceTooLong": "The reference must be {max} characters or fewer.",
+    "invoiceNotSent": "The invoice was not sent ({reason})."
   }
 }

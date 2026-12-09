@@ -1,19 +1,36 @@
 import { NextResponse } from "next/server";
-import { OrderStatus, type Prisma } from "@prisma/client";
+import {
+  ClientPaymentType,
+  OrderStatus,
+  PaymentMethodType,
+  PaymentStatus,
+  type Prisma,
+} from "@prisma/client";
 
-import { getRequestTranslations } from "@/i18n/request-locale";
+import {
+  getRequestTranslations,
+  resolveLocaleFromHeaders,
+} from "@/i18n/request-locale";
+import { toContentLocale } from "@/i18n/routing";
 import { auth } from "@/lib/auth";
+import { sendOrderEmail } from "@/lib/email/order-emails/send";
 import {
   createGuestAccessToken,
   setGuestOrderCookie,
 } from "@/lib/orders/guest-access";
 import { parseBookingBody } from "@/lib/orders/order-input";
 import { CLIENT_ORDER_RESPONSE_SELECT } from "@/lib/order-response-select";
+import {
+  INVOICE_GATEWAY_NAME,
+  orderPaymentTypeFor,
+} from "@/lib/orders/invoice-rules";
 import { prepareOrderWrite } from "@/lib/orders/order-write";
+import { settleOrderPayment } from "@/lib/orders/payment-settlement";
 import {
   formatOrderReference,
   ORDER_REFERENCE_SEQUENCE,
 } from "@/lib/orders/reference";
+import { orderChargeTotal } from "@/lib/pricing-engine";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, rateLimitCallerKey } from "@/lib/rate-limit";
 
@@ -133,6 +150,23 @@ export async function POST(request: Request): Promise<NextResponse> {
   // below and nowhere else; the row keeps its hash.
   const guestAccess = clientId === null ? createGuestAccessToken() : null;
 
+  // How this order is paid — an invoice client's or everybody else's — read
+  // here from the client's own profile and never from the body
+  // (`orderPaymentTypeFor`: INVOICE only for a BUSINESS profile set to
+  // INVOICE right now; a guest, and any account without a client profile, is
+  // REGULAR). Snapshotted onto the order, so a later change to the profile
+  // never re-labels it.
+  const paymentType =
+    clientId === null
+      ? ClientPaymentType.REGULAR
+      : orderPaymentTypeFor(
+          await prisma.clientProfile.findUnique({
+            where: { userId: clientId },
+            select: { accountType: true, paymentType: true },
+          }),
+        );
+  const isInvoice = paymentType === ClientPaymentType.INVOICE;
+
   // Created `INITIATED` — off-market and unpaid — rather than letting the column
   // default supply a status. An order's opening state is a decision this path
   // makes, not one it inherits: nothing between here and settlement should be
@@ -141,7 +175,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   //
   // The transaction changes only how the row acquires its human-readable
   // reference, not when the order becomes visible to anyone: settlement is still
-  // `POST /api/orders/[id]/pay`'s job alone.
+  // `POST /api/orders/[id]/pay`'s job — or, for an invoice order, the step
+  // right after this transaction (see below).
   const created = await prisma.$transaction(async (tx) => {
     // Drawn inside the same transaction as the insert it feeds, rather than
     // before the transaction opens: if the insert fails for any reason the whole
@@ -186,6 +221,28 @@ export async function POST(request: Request): Promise<NextResponse> {
         paymentMethodType: payment.paymentMethodType,
         savedCardId: payment.savedCardId,
         purchaseOrderRef: payment.purchaseOrderRef,
+        paymentType,
+        // An invoice order skips checkout, so what checkout would write is
+        // written here: the method (a bank transfer against the invoice — no
+        // card), the language its emails are in, and a `Payment` row that
+        // is still owed. In the same statement as the order, so an invoice
+        // order never exists without the row "Mark invoice paid" confirms.
+        ...(isInvoice
+          ? {
+              paymentMethodType: PaymentMethodType.BANK_TRANSFER,
+              savedCardId: null,
+              locale: toContentLocale(
+                resolveLocaleFromHeaders(request.headers),
+              ),
+              payment: {
+                create: {
+                  provider: INVOICE_GATEWAY_NAME,
+                  amount: orderChargeTotal(details),
+                  status: PaymentStatus.PENDING,
+                },
+              },
+            }
+          : {}),
         clientId,
         guestAccessTokenHash: guestAccess?.hash ?? null,
         // Items path only. One nested create, so the lines are written in the
@@ -218,7 +275,27 @@ export async function POST(request: Request): Promise<NextResponse> {
   // rule someone has to remember. Do not relax either into a `not`/`notIn`
   // filter: that would start listing unpaid work the moment a new status is
   // added.
-  const response = NextResponse.json(created, { status: 201 });
+  //
+  // **Except an invoice order**, which has no checkout to wait for: its client
+  // pays by bank transfer against the invoice, so it is settled here, at once
+  // — the same `settleOrderPayment` a successful checkout calls, putting it in
+  // front of drivers — and its confirmation goes out with the invoice PDF
+  // attached (`sendOrderEmail` stamps `Order.invoiceSentAt` once Resend takes
+  // it). The email is queued for after the response and never throws: a
+  // failed send leaves `invoiceSentAt` null for staff to resend, and never
+  // fails the booking. The browser still goes on to `/checkout/[id]`, which
+  // sends a settled order straight to its confirmation page.
+  let body = created;
+  if (isInvoice) {
+    const { order: settled, settledNow } = await settleOrderPayment(created.id);
+    body = { ...created, status: settled.status };
+
+    if (settledNow) {
+      await sendOrderEmail(created.id, "ORDER_CONFIRMED");
+    }
+  }
+
+  const response = NextResponse.json(body, { status: 201 });
 
   if (guestAccess) {
     setGuestOrderCookie(response, created.id, guestAccess.token);

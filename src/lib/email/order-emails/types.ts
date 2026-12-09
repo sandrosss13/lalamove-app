@@ -86,6 +86,13 @@ export type OrderConfirmedData = OrderEmailBase & {
   vatRate?: number;
   /** Amount charged at checkout, GEL (VAT included). */
   totalGel: number;
+  /**
+   * Set on an **invoice order's** confirmation only (`Order.paymentType`
+   * INVOICE): the order-details PDF is attached as the invoice, the subject
+   * names its number, and the payment line reads "Invoice". Null/absent on
+   * every other confirmation.
+   */
+  invoice?: { documentNumber: string } | null;
 };
 
 export type DriverAssignedData = OrderEmailBase & {
