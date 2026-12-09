@@ -310,7 +310,7 @@ export type BuildOrderEmailInput = {
   /** DRIVER_ASSIGNED: the carrying company's name, or null. */
   companyName?: string | null;
   /** ORDER_CANCELLED: who cancelled. Defaults to CARRIER. */
-  cancelledBy?: "CLIENT" | "CARRIER";
+  cancelledBy?: "CLIENT" | "CARRIER" | "ZOMO";
   /**
    * ORDER_CONFIRMED of an invoice order: the order-details document number
    * (`INV-2026-…`) of the PDF attached as the invoice. Absent otherwise.

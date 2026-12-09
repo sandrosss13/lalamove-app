@@ -7,11 +7,13 @@ import { pickInboxLocale } from "@/lib/notifications/inbox-rules";
 import { prisma } from "@/lib/prisma";
 import {
   OFFER_PUSH_COPY,
+  ORDER_CANCELLED_PUSH_COPY,
   ROUTE_ALERT_PUSH_COPY,
   type NotificationCopy,
 } from "@/lib/push/copy";
 import {
   offerPushData,
+  orderCancelledPushData,
   routeAlertPushData,
   type PushData,
 } from "@/lib/push/rules";
@@ -100,6 +102,24 @@ export function recordRouteAlertNotifications(
       type: "ROUTE_ALERT",
       copy: ROUTE_ALERT_PUSH_COPY,
       data: routeAlertPushData(alert.alertId, alert.orderId),
+    })),
+  );
+}
+
+/**
+ * An inbox entry for each account told that Zomo staff cancelled an order:
+ * its driver, and the fleet that claimed it. **Never throws.**
+ */
+export function recordOrderCancelledNotifications(
+  orderId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  return recordInboxEntries(
+    [...new Set(userIds)].map((userId) => ({
+      userId,
+      type: "ORDER_CANCELLED",
+      copy: ORDER_CANCELLED_PUSH_COPY,
+      data: orderCancelledPushData(orderId),
     })),
   );
 }

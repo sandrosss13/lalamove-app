@@ -126,8 +126,11 @@ export type OrderDeliveredData = OrderEmailBase & {
 
 export type OrderCancelledData = OrderEmailBase & {
   kind: "ORDER_CANCELLED";
-  /** CLIENT: they cancelled it themselves. CARRIER: the logistics company did. */
-  cancelledBy: "CLIENT" | "CARRIER";
+  /**
+   * CLIENT: they cancelled it themselves. CARRIER: the logistics company did.
+   * ZOMO: Zomo staff did, from the admin order page.
+   */
+  cancelledBy: "CLIENT" | "CARRIER" | "ZOMO";
   /** A payment had been taken — the email then points to support for a refund. */
   wasPaid: boolean;
 };

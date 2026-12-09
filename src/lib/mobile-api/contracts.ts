@@ -2580,6 +2580,15 @@ export type LoadOfferPushData = {
 };
 
 /**
+ * The `data` of the push (and inbox entry) sent when Zomo staff cancel an
+ * order assigned to the driver, or claimed by their fleet.
+ */
+export type OrderCancelledPushData = {
+  type: "ORDER_CANCELLED";
+  orderId: string;
+};
+
+/**
  * `POST /api/dashboard/hub/push-tokens` — register this device, or refresh it.
  * Call on every launch once signed in: it is an upsert on the token.
  *
@@ -2625,8 +2634,16 @@ export type PushTokenErrorResponse = {
 /* /api/dashboard/hub/notifications                                          */
 /* ------------------------------------------------------------------------- */
 
-/** What an inbox entry is about — the same values as a push's `data.type`. */
-export type HubDriverNotificationType = "LOAD_OFFER" | "ROUTE_ALERT";
+/**
+ * What an inbox entry is about — the same values as a push's `data.type`.
+ *
+ * `ORDER_CANCELLED` was added after the app shipped: treat any value you do
+ * not know as a plain notification (show `title`/`body`, open nothing).
+ */
+export type HubDriverNotificationType =
+  | "LOAD_OFFER"
+  | "ROUTE_ALERT"
+  | "ORDER_CANCELLED";
 
 /**
  * One entry in the driver's notification inbox: a load offer made to them, or
@@ -2645,6 +2662,8 @@ export type HubDriverNotificationType = "LOAD_OFFER" | "ROUTE_ALERT";
  *   `GET /api/dashboard/hub/offers/[id]` before showing a countdown.
  * - `ROUTE_ALERT` → `RouteAlertPushData` (`{ type, alertId, orderId }`). Open
  *   the load board (`GET /api/loads`) on `orderId`; it may be taken already.
+ * - `ORDER_CANCELLED` → `OrderCancelledPushData` (`{ type, orderId }`). Zomo
+ *   staff cancelled the order; it shows as Cancelled in the job history.
  *
  * Null `data` is never written; it is typed for safety.
  */

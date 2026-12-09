@@ -41,6 +41,7 @@ import {
   hasAdminOrderFilters,
   parseAdminOrderFilters,
 } from "@/lib/admin/orders-filters";
+import { refundTotals } from "@/lib/orders/refund-rules";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 
@@ -178,6 +179,11 @@ export default async function AdminOrdersPage({
             providerPaymentId: true,
             gatewayReference: true,
           },
+        },
+        // The Price column's "Refunded" / "Refund pending" lines.
+        refunds: {
+          where: { status: { not: "CANCELLED" } },
+          select: { status: true, amount: true, driverChargeAmount: true },
         },
       },
     }),
@@ -391,6 +397,7 @@ export default async function AdminOrdersPage({
               orders.map((order) => {
                 const contact = adminOrderContact(order);
                 const money = adminOrderMoney(order);
+                const refunds = refundTotals(order.refunds);
                 const externalId =
                   [
                     order.payment?.providerPaymentId,
@@ -471,6 +478,18 @@ export default async function AdminOrdersPage({
                         label={t("driverCost")}
                         value={formatGel(money.totalDriverCost)}
                       />
+                      {refunds.refunded > 0 ? (
+                        <Line
+                          label={t("refunded")}
+                          value={formatGel(refunds.refunded)}
+                        />
+                      ) : null}
+                      {refunds.pending > 0 ? (
+                        <Line
+                          label={t("refundPending")}
+                          value={formatGel(refunds.pending)}
+                        />
+                      ) : null}
                     </TableCell>
                     <TableCell className="max-w-56 text-xs">
                       <Line

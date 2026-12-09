@@ -15,6 +15,11 @@ import {
 import { serviceLevelLabel } from "@/components/orders-format";
 import { helperLocationLabel } from "@/app/[locale]/checkout/checkout-format";
 import { InvoiceActions } from "@/components/admin/orders/invoice-actions";
+import {
+  AdminCancelOrder,
+  CreateRefund,
+  RefundRowActions,
+} from "@/components/admin/orders/order-staff-actions";
 import { OrderPhotoGallery } from "@/components/order-photo-gallery";
 import { OrderDocumentDownload } from "@/components/orders/order-document-download";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +49,15 @@ import {
   invoiceResendRefusal,
   markInvoicePaidRefusal,
 } from "@/lib/orders/invoice-rules";
+import {
+  ADMIN_CANCEL_ORDER_ROLES,
+  isAdminCancellableStatus,
+} from "@/lib/orders/admin-cancel-rules";
+import {
+  REFUND_ROLES,
+  canChargeDriverForOrder,
+  refundCaps,
+} from "@/lib/orders/refund-rules";
 import { stopInfoOf, stopInfoRows } from "@/lib/orders/stop-info";
 import { prisma } from "@/lib/prisma";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
@@ -54,6 +68,14 @@ export const dynamic = "force-dynamic";
 
 /** Shown for a field that has no value. */
 const DASH = "—";
+
+/** Tone of a refund's status badge, over the `outline` variant. */
+const REFUND_STATUS_TONE: Record<"PENDING" | "COMPLETED" | "CANCELLED", string> =
+  {
+    PENDING: "border-transparent bg-amber-100 text-amber-800",
+    COMPLETED: "border-transparent bg-emerald-100 text-emerald-700",
+    CANCELLED: "border-transparent bg-slate-100 text-slate-600",
+  };
 
 /**
  * One label/value row. With `always`, a missing value shows `—` (the owner's
@@ -160,8 +182,11 @@ function TableSection({
  * photos); then the order row, refunds, payment attempts and the order log.
  *
  * Read-only, except for an **invoice order**'s two actions — "Mark invoice
- * paid" and "Resend invoice" (`InvoiceActions`), each its own admin endpoint
- * with its own role check and audit row. The role gate is `../layout.tsx`;
+ * paid" and "Resend invoice" (`InvoiceActions`) — and the super admin's
+ * "Cancel order" and refunds (create / mark completed / void,
+ * `order-staff-actions.tsx`), each its own admin endpoint with its own role
+ * check and audit row. `?refund=new` opens the refund form (where a
+ * cancellation of a paid order lands). The role gate is `../layout.tsx`;
  * that gate is also what makes it safe to sign the cargo photo URLs below,
  * since `loadOrderPhotoViews` leaves the access decision to its caller.
  *
@@ -170,10 +195,13 @@ function TableSection({
  */
 export default async function AdminOrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const openRefundForm = (await searchParams).refund === "new";
 
   const order = await prisma.order.findUnique({
     where: { id },
@@ -260,6 +288,8 @@ export default async function AdminOrderDetailPage({
       assemblyPayout: true,
       paymentMethodType: true,
       paymentType: true,
+      companyId: true,
+      driverClaimedAs: true,
       invoiceSentAt: true,
       purchaseOrderRef: true,
       receivedBy: true,
@@ -378,6 +408,23 @@ export default async function AdminOrderDetailPage({
       walletCreditHold: {
         select: { reason: true, amountTetri: true, createdAt: true },
       },
+      refunds: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          reference: true,
+          title: true,
+          reason: true,
+          amount: true,
+          driverChargeAmount: true,
+          status: true,
+          createdAt: true,
+          completedAt: true,
+          driverProfile: {
+            select: { accountType: true, companyId: true, zomoNumber: true },
+          },
+        },
+      },
     },
   });
 
@@ -427,6 +474,26 @@ export default async function AdminOrderDetailPage({
 
   const money = adminOrderMoney(order);
   const contact = adminOrderContact(order);
+
+  // Staff cancel and refunds: super admins only (the endpoints re-check).
+  const canCancelOrder =
+    isAdminCancellableStatus(order.status) &&
+    hasAdminRole(systemUserProfile, ADMIN_CANCEL_ORDER_ROLES);
+  const canManageRefunds = hasAdminRole(systemUserProfile, REFUND_ROLES);
+  const caps = refundCaps({
+    paidAmount: money.paidAmount,
+    totalDriverCost: money.totalDriverCost,
+    refunds: order.refunds,
+  });
+  const canCreateRefund =
+    canManageRefunds &&
+    order.payment?.status === "PAID" &&
+    caps.remainingTetri > 0;
+  const chargeableDriver = order.driver?.driverProfile ?? null;
+  const driverChargeable =
+    chargeableDriver !== null &&
+    canChargeDriverForOrder({ ...order, driver: chargeableDriver }) &&
+    caps.remainingDriverChargeTetri > 0;
   const statusLabel = tRoot(ORDER_MANAGEMENT_STATUS_KEYS[order.status]);
   const typeLabel = tRoot(`admin.clientPaymentType.${order.paymentType}`);
 
@@ -634,6 +701,16 @@ export default async function AdminOrderDetailPage({
               canMarkPaid={canMarkInvoicePaid}
               canResend={canResendInvoice}
             />
+          ) : null}
+          {canCancelOrder ? (
+            <div className="pt-2">
+              <AdminCancelOrder orderId={order.id} />
+            </div>
+          ) : null}
+          {order.status === "CANCELLED" && canCreateRefund ? (
+            <p className="pt-2 text-sm text-amber-800">
+              {t("cancelledPaidNotice")}
+            </p>
           ) : null}
         </Section>
 
@@ -1048,19 +1125,84 @@ export default async function AdminOrderDetailPage({
         empty=""
       />
 
-      {/* 6. Refunds: there is no refund record in the system yet. */}
-      <TableSection
-        title={t("refund")}
-        headers={[
-          t("title"),
-          t("identifier"),
-          t("driverId"),
-          t("status"),
-          t("completedAt"),
-        ]}
-        rows={[]}
-        empty={t("noRefunds")}
-      />
+      {/* 6. Refunds, recorded by hand (`Refund`); super admins act on them. */}
+      <div id="refunds" className="flex flex-col gap-3">
+        <TableSection
+          title={t("refund")}
+          headers={[
+            t("title"),
+            t("identifier"),
+            t("amount"),
+            t("driverCharge"),
+            t("driverId"),
+            t("status"),
+            t("createdAt"),
+            t("completedAt"),
+            ...(canManageRefunds ? [t("actions")] : []),
+          ]}
+          rows={order.refunds.map((refund) => [
+            <span key="title" className="block max-w-64">
+              <span className="block font-medium">{refund.title}</span>
+              <span className="block text-xs whitespace-pre-line text-muted-foreground">
+                {refund.reason}
+              </span>
+            </span>,
+            <span key="ref" className="font-mono text-xs">
+              {refund.reference}
+            </span>,
+            <span key="amount" className="tabular-nums">
+              {formatGel(refund.amount)}
+            </span>,
+            refund.driverChargeAmount === null ? null : (
+              <span key="charge" className="tabular-nums">
+                {formatGel(refund.driverChargeAmount)}
+              </span>
+            ),
+            refund.driverProfile ? (
+              <span key="driver" className="font-mono text-xs">
+                {formatDriverZomoId(refund.driverProfile)}
+              </span>
+            ) : null,
+            <Badge
+              key="status"
+              variant="outline"
+              className={REFUND_STATUS_TONE[refund.status]}
+            >
+              {t(`refundStatus.${refund.status.toLowerCase()}`)}
+            </Badge>,
+            formatAdminDateTime(refund.createdAt),
+            formatAdminDateTime(refund.completedAt),
+            ...(canManageRefunds
+              ? [
+                  refund.status === "PENDING" ? (
+                    <RefundRowActions
+                      key="actions"
+                      orderId={order.id}
+                      refundId={refund.id}
+                      reference={refund.reference}
+                    />
+                  ) : null,
+                ]
+              : []),
+          ])}
+          empty={t("noRefunds")}
+        />
+        {canCreateRefund ? (
+          <CreateRefund
+            // Remounted when `?refund=new` arrives after a client-side
+            // cancel, so the form opens.
+            key={openRefundForm ? "open" : "closed"}
+            orderId={order.id}
+            initiallyOpen={openRefundForm}
+            remainingLabel={formatGel(caps.remainingTetri / 100)}
+            driverChargeMaxLabel={
+              driverChargeable
+                ? formatGel(caps.remainingDriverChargeTetri / 100)
+                : null
+            }
+          />
+        ) : null}
+      </div>
 
       {/* 7. Payment attempts */}
       <TableSection

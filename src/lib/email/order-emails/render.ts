@@ -487,7 +487,9 @@ function cancelledBlocks(
   const introKey =
     data.cancelledBy === "CARRIER"
       ? "cancelled.introCarrier"
-      : "cancelled.introClient";
+      : data.cancelledBy === "ZOMO"
+        ? "cancelled.introZomo"
+        : "cancelled.introClient";
 
   return compact([
     {

@@ -99,10 +99,19 @@ export const LOAD_OFFER_PUSH_TYPE = "LOAD_OFFER";
 /** The `data.type` of a route-alert push. */
 export const ROUTE_ALERT_PUSH_TYPE = "ROUTE_ALERT";
 
+/**
+ * The `data.type` of an order-cancelled push: Zomo staff cancelled an order
+ * assigned to the driver (or claimed by the fleet). Added after the driver
+ * app shipped — an app that does not route on it shows the notification and
+ * opens nothing.
+ */
+export const ORDER_CANCELLED_PUSH_TYPE = "ORDER_CANCELLED";
+
 /** What a push carries for the app to route on: ids, and nothing else. */
 export type PushData =
   | { type: typeof LOAD_OFFER_PUSH_TYPE; offerId: string }
-  | { type: typeof ROUTE_ALERT_PUSH_TYPE; alertId: string; orderId: string };
+  | { type: typeof ROUTE_ALERT_PUSH_TYPE; alertId: string; orderId: string }
+  | { type: typeof ORDER_CANCELLED_PUSH_TYPE; orderId: string };
 
 /**
  * The `data` of an offer push. Its own function because the inbox entry for
@@ -115,6 +124,11 @@ export function offerPushData(offerId: string): PushData {
 /** The `data` of a route-alert push — and of its inbox entry. */
 export function routeAlertPushData(alertId: string, orderId: string): PushData {
   return { type: ROUTE_ALERT_PUSH_TYPE, alertId, orderId };
+}
+
+/** The `data` of an order-cancelled push — and of its inbox entry. */
+export function orderCancelledPushData(orderId: string): PushData {
+  return { type: ORDER_CANCELLED_PUSH_TYPE, orderId };
 }
 
 /** One message in Expo's format. Only the fields this backend sets. */
@@ -184,6 +198,28 @@ export function buildRouteAlertPushMessage(input: {
     priority: "default",
     ttl: Math.max(1, Math.ceil(input.ttlSeconds)),
     data: routeAlertPushData(input.alertId, input.orderId),
+  };
+}
+
+/**
+ * The push telling one device an order of theirs was cancelled by staff. Ids
+ * only, like every push. High priority: a driver may be on the way to it.
+ * A day's `ttl` — after that the job list says it anyway.
+ */
+export function buildOrderCancelledPushMessage(input: {
+  token: string;
+  orderId: string;
+  title: string;
+  body: string;
+}): PushMessage {
+  return {
+    to: input.token,
+    title: input.title,
+    body: input.body,
+    sound: "default",
+    priority: "high",
+    ttl: 24 * 60 * 60,
+    data: orderCancelledPushData(input.orderId),
   };
 }
 

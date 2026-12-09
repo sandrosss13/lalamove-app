@@ -708,6 +708,10 @@
     "body": "A load matching one of your route alerts was just posted.",
     "title": "New load on your route"
   },
+  "orderCancelledPush": {
+    "title": "Order cancelled",
+    "body": "Zomo cancelled one of your orders. Open the app to see your jobs."
+  },
   "vehiclesAddForm": {
     "ab123Cd": "AB-123-CD",
     "addAVehicle": "Add a vehicle",

@@ -22,6 +22,16 @@ export const OFFER_PUSH_COPY: Record<ContentLocale, NotificationCopy> = {
   KA: kaDriverHub.offerPush,
 };
 
+/**
+ * Zomo staff cancelled an order assigned to the driver (or claimed by the
+ * fleet) — generic: the app's job list says which.
+ */
+export const ORDER_CANCELLED_PUSH_COPY: Record<ContentLocale, NotificationCopy> =
+  {
+    EN: enDriverHub.orderCancelledPush,
+    KA: kaDriverHub.orderCancelledPush,
+  };
+
 /** A route alert firing — generic, like an offer's. */
 export const ROUTE_ALERT_PUSH_COPY: Record<ContentLocale, NotificationCopy> = {
   EN: enDriverHub.routeAlertPush,

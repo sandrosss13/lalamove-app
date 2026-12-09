@@ -37,7 +37,7 @@ import { runAfterResponse } from "@/lib/email/run-after-response";
 
 export type SendOrderEmailOptions = {
   /** ORDER_CANCELLED only: who cancelled. Defaults to CARRIER. */
-  cancelledBy?: "CLIENT" | "CARRIER";
+  cancelledBy?: "CLIENT" | "CARRIER" | "ZOMO";
   /**
    * ORDER_CONFIRMED for a guest only: the raw guest token from the pay
    * request (`readGuestOrderToken`) — the only moment it exists — which

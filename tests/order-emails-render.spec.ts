@@ -167,6 +167,7 @@ const ALL = [
   ["ORDER_DELIVERED", delivered],
   ["ORDER_CANCELLED", (l: AppLocale) => cancelled(l)],
   ["ORDER_CANCELLED by carrier", (l: AppLocale) => cancelled(l, "CARRIER")],
+  ["ORDER_CANCELLED by Zomo", (l: AppLocale) => cancelled(l, "ZOMO")],
 ] as const;
 
 test.describe("every email renders in both languages", () => {
@@ -427,6 +428,21 @@ test.describe("English copy", () => {
     expect(carrier.text).toContain("the carrier had to cancel your order");
     expect(carrier.text).not.toContain("Didn't cancel");
     expect(carrier.text).not.toContain("refund");
+  });
+
+  test("ORDER_CANCELLED by Zomo staff", () => {
+    const zomo = render(cancelled("en", "ZOMO"));
+    expect(zomo.text).toContain("we had to cancel your order for Fri, 6 November");
+    expect(zomo.text).toContain("sort out your refund");
+    expect(zomo.text).not.toContain("Didn't cancel");
+
+    const noDate = render({
+      ...cancelled("en", "ZOMO"),
+      pickupWindowStart: null,
+      pickupWindowEnd: null,
+    });
+    expect(noDate.text).toContain("we had to cancel your order.");
+    expectClean(noDate);
   });
 
   test("ORDER_CANCELLED with no pickup date", () => {

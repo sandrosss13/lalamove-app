@@ -103,6 +103,8 @@
     "introClientNoDate": "As you asked, we've cancelled your order.",
     "introCarrier": "We're sorry — the carrier had to cancel your order for {date}. Please contact us and we'll help you rebook.",
     "introCarrierNoDate": "We're sorry — the carrier had to cancel your order. Please contact us and we'll help you rebook.",
+    "introZomo": "We're sorry — we had to cancel your order for {date}. Please contact us and we'll help you rebook.",
+    "introZomoNoDate": "We're sorry — we had to cancel your order. Please contact us and we'll help you rebook.",
     "refund": "A payment was taken for this order. Contact support and we'll sort out your refund.",
     "bookAgain": "Book again",
     "notYou": {

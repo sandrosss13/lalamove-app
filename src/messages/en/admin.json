@@ -406,25 +406,10 @@
     "paymentStatusLabel": "Payment status",
     "noPaymentRecord": "No payment record",
     "paidAt": "Paid at",
-    "status": {
-      "initiated": "Initiated",
-      "pending": "Pending",
-      "claimed": "Claimed",
-      "accepted": "Accepted",
-      "inTransit": "In transit",
-      "completed": "Completed",
-      "cancelled": "Cancelled"
-    },
     "paymentMethod": {
       "cash": "Cash",
       "card": "Card",
       "bankTransfer": "Bank transfer"
-    },
-    "paymentStatus": {
-      "pending": "Pending",
-      "paid": "Paid",
-      "failed": "Failed",
-      "refunded": "Refunded"
     },
     "guestClient": "Guest (no account)",
     "guestContactPending": "Guest — contact not given yet",
@@ -1705,6 +1690,41 @@
       "paid": "Paid",
       "failed": "Failed",
       "refunded": "Refunded"
+    },
+    "cancelOrder": "Cancel order",
+    "cancelReason": "Reason",
+    "cancelReasonPlaceholder": "Why is the order being cancelled? (Required)",
+    "confirmCancel": "Confirm cancellation",
+    "keepOrder": "Keep order",
+    "cancelling": "Cancelling…",
+    "orderCancelledMessage": "Order cancelled.",
+    "cancelFailed": "Could not cancel the order.",
+    "cancelledPaidNotice": "This order was cancelled after the client paid. Record the money returned to them as a refund.",
+    "createRefund": "Create refund",
+    "refundTitle": "Title",
+    "refundAmount": "Amount (GEL)",
+    "refundReason": "Reason",
+    "chargeDriver": "Charge driver (GEL, optional)",
+    "driverChargeHint": "At most {max}. Taken from the driver's wallet when the refund is marked completed.",
+    "driverChargeUnavailable": "The driver cannot be charged for this order (not a completed job paid into an independent driver's wallet).",
+    "remainingRefundable": "Up to {max} can still be refunded.",
+    "saveRefund": "Save refund",
+    "savingRefund": "Saving…",
+    "close": "Close",
+    "refundCreated": "Refund recorded as Pending.",
+    "completeRefund": "Mark completed",
+    "voidRefund": "Void",
+    "confirmCompleteRefund": "Mark refund {reference} completed? The money must already be back with the client; any driver charge is taken from their wallet now.",
+    "confirmVoidRefund": "Void refund {reference}? Use this only for a refund recorded by mistake.",
+    "refundActionFailed": "The action failed.",
+    "amount": "Amount",
+    "driverCharge": "Driver charge",
+    "refunded": "Refunded",
+    "refundPending": "Refund pending",
+    "refundStatus": {
+      "pending": "Pending",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
     }
   }
 }

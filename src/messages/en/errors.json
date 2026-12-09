@@ -669,5 +669,27 @@
     "cannotResendInThisStatus": "The invoice can only be sent for a booked, not cancelled order.",
     "referenceTooLong": "The reference must be {max} characters or fewer.",
     "invoiceNotSent": "The invoice was not sent ({reason})."
+  },
+  "adminOrderCancel": {
+    "reasonRequired": "Enter a reason for cancelling the order.",
+    "reasonTooLong": "The reason must be {max} characters or fewer.",
+    "notCancellable": "This order is already completed or cancelled, so it cannot be cancelled."
+  },
+  "adminOrderRefund": {
+    "titleRequired": "Enter a title for the refund.",
+    "titleTooLong": "The title must be {max} characters or fewer.",
+    "reasonRequired": "Enter a reason for the refund.",
+    "reasonTooLong": "The reason must be {max} characters or fewer.",
+    "invalidAmount": "Enter a refund amount greater than zero, with at most two decimals.",
+    "invalidDriverCharge": "Enter a driver charge greater than zero, with at most two decimals, or leave it empty.",
+    "notPaid": "Only an order whose payment is Paid can be refunded.",
+    "exceedsPaid": "Refunds on this order cannot exceed what the client paid. At most {remaining} can still be refunded.",
+    "driverChargeNotAllowed": "The driver cannot be charged for this order: its pay does not go to an independent driver's wallet (a fleet's job, a cash job or an order that was not completed).",
+    "driverChargeExceedsAmount": "The driver charge cannot be larger than the refund.",
+    "driverChargeExceedsEarnings": "The driver charge cannot exceed what the driver earned on this order. At most {remaining} can still be charged.",
+    "refundNotFound": "Refund not found.",
+    "refundCancelled": "This refund was voided, so it cannot be completed.",
+    "refundCompleted": "This refund is completed, so it cannot be voided.",
+    "driverHasNoWallet": "The driver has joined a fleet and no longer has a wallet to charge. Void this refund and record it again without a driver charge."
   }
 }
