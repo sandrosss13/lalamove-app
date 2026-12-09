@@ -255,6 +255,9 @@ const IDENTICAL_BY_DESIGN = new Set([
   // Brand names of the chat apps staff answer on.
   "supportChat.human.instagram",
   "supportChat.human.messenger",
+  // Admin labels the owner wants in English in both languages.
+  "admin.adminOrders.notAuthorized",
+  "common.shared.zomoId",
 ]);
 
 test("Georgian copy is actually in Georgian", () => {
