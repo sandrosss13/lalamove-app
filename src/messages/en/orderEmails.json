@@ -50,6 +50,8 @@
     "overtime": "Overtime",
     "total": "Total",
     "plate": "Licence plate",
+    "driver": "Driver",
+    "driverIdNumber": "Personal number",
     "assembly": "Furniture assembly",
     "assemblyKind": {
       "DISASSEMBLY": "disassembly",

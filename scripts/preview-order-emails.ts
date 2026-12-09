@@ -106,6 +106,11 @@ function samples(locale: AppLocale): OrderEmailData[] {
       vehicleLabel,
       vehicle: { make: "Ford", model: "Transit", plate: "AB-123-CD" },
       companyName: "Kartli Logistics",
+      // As a BUSINESS client sees it; individual clients get `driver: null`.
+      driver: {
+        fullName: ka ? "ლევან ბერიძე" : "Levan Beridze",
+        idNumber: "01001012345",
+      },
     },
     {
       ...base,
