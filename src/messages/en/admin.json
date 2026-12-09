@@ -352,7 +352,7 @@
     "backHome": "Back to the admin home"
   },
   "adminOrders": {
-    "searchPlaceholder": "Search by reference, client name or email",
+    "searchPlaceholder": "Search by reference, client name, email, phone or zomo ID",
     "filterByStatus": "Filter by status",
     "allStatuses": "All statuses",
     "apply": "Apply",
@@ -428,6 +428,7 @@
     },
     "guestClient": "Guest (no account)",
     "guestContactPending": "Guest — contact not given yet",
+    "notAuthorized": "Not authorized",
     "assemblyServices": "Assembly services (per item)"
   },
   "adminRoles": {
@@ -493,7 +494,7 @@
     "noClientAccountsYet": "No client accounts yet.",
     "noClientsMatchThatSearch": "No clients match that search.",
     "ordersPlaced": "Orders placed",
-    "searchClientsByNameEmailOr": "Search clients by name, email or phone"
+    "searchClientsByNameEmailPhoneOrZomoId": "Search clients by name, email, phone or zomo ID"
   },
   "adminUsersSellers": {
     "couldNotLoadSellers": "Could not load sellers.",
@@ -502,7 +503,7 @@
     "noDriverOrCompanyAccountsYet": "No driver or company accounts yet.",
     "noSellersMatchThatSearch": "No sellers match that search.",
     "registration": "Registration",
-    "searchSellersByNameEmailOr": "Search sellers by name, email or phone",
+    "searchSellersByNameEmailPhoneOrZomoId": "Search sellers by name, email, phone or zomo ID",
     "seller": "Seller",
     "sellerCount": "{count, plural, one {# seller} other {# sellers}}"
   },

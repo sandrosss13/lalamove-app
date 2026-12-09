@@ -352,7 +352,7 @@
     "backHome": "ადმინის მთავარ გვერდზე დაბრუნება"
   },
   "adminOrders": {
-    "searchPlaceholder": "ძებნა ნომრით, კლიენტის სახელით ან ელფოსტით",
+    "searchPlaceholder": "ძებნა ნომრით, კლიენტის სახელით, ელფოსტით, ტელეფონით ან ზომო ID-ით",
     "filterByStatus": "სტატუსით გაფილტვრა",
     "allStatuses": "ყველა სტატუსი",
     "apply": "გამოყენება",
@@ -428,6 +428,7 @@
     },
     "guestClient": "სტუმარი (ანგარიშის გარეშე)",
     "guestContactPending": "სტუმარი — საკონტაქტო მონაცემები ჯერ არ არის მითითებული",
+    "notAuthorized": "არაავტორიზებული",
     "assemblyServices": "დაშლა / აწყობა (ნივთების მიხედვით)"
   },
   "adminRoles": {
@@ -493,7 +494,7 @@
     "noClientAccountsYet": "კლიენტის ანგარიშები ჯერ არ არის.",
     "noClientsMatchThatSearch": "ძიების შედეგად კლიენტი ვერ მოიძებნა.",
     "ordersPlaced": "განთავსებული შეკვეთები",
-    "searchClientsByNameEmailOr": "კლიენტების ძებნა სახელით, ელფოსტით ან ტელეფონით"
+    "searchClientsByNameEmailPhoneOrZomoId": "კლიენტების ძებნა სახელით, ელფოსტით, ტელეფონით ან ზომო ID-ით"
   },
   "adminUsersSellers": {
     "couldNotLoadSellers": "გამყიდველების ჩატვირთვა ვერ მოხერხდა.",
@@ -502,7 +503,7 @@
     "noDriverOrCompanyAccountsYet": "მძღოლის ან კომპანიის ანგარიშები ჯერ არ არის.",
     "noSellersMatchThatSearch": "ძიების შედეგად გამყიდველი ვერ მოიძებნა.",
     "registration": "რეგისტრაცია",
-    "searchSellersByNameEmailOr": "გამყიდველების ძებნა სახელით, ელფოსტით ან ტელეფონით",
+    "searchSellersByNameEmailPhoneOrZomoId": "გამყიდველების ძებნა სახელით, ელფოსტით, ტელეფონით ან ზომო ID-ით",
     "seller": "გამყიდველი",
     "sellerCount": "{count, plural, one {# გამყიდველი} other {# გამყიდველი}}"
   },

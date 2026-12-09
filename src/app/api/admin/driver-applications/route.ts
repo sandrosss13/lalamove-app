@@ -10,6 +10,7 @@ import type {
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { prisma } from "@/lib/prisma";
 import { VEHICLE_CLASSES } from "@/lib/driver-onboarding/vehicle-classes";
+import { formatDriverZomoId } from "@/lib/zomo-id";
 
 /**
  * Staff who may work the driver-application review queue. Stated per route
@@ -62,6 +63,8 @@ export type AdminDriverApplicationRow = {
   reference: string;
   /** Profile name where the wizard has collected one, else the auth account name. */
   driverName: string;
+  /** The driver's Zomo ID, e.g. `ZI-100003` (`src/lib/zomo-id.ts`). */
+  driverZomoId: string;
   /**
    * The wizard's presentation class for the registered vehicle. Null when the
    * application has no vehicle row — either it has not been submitted yet
@@ -226,6 +229,9 @@ export async function GET(request: Request): Promise<NextResponse> {
           select: {
             firstName: true,
             lastName: true,
+            accountType: true,
+            companyId: true,
+            zomoNumber: true,
             user: { select: { name: true } },
             licence: { select: { categories: true } },
           },
@@ -277,6 +283,7 @@ export async function GET(request: Request): Promise<NextResponse> {
           applicationId: application.id,
           reference: application.reference,
           driverName: driverDisplayName(driverProfile),
+          driverZomoId: formatDriverZomoId(driverProfile),
           vehicleClassName: vehicle
             ? // Falls back to the spec's own label for a vehicle whose spec no
               // wizard class maps to, matching what the driver is shown on

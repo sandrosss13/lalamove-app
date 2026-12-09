@@ -5,6 +5,7 @@ import type { AdminRole, ClientAccountType, Prisma } from "@prisma/client";
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { displayEmail } from "@/lib/phone-placeholder-email";
 import { prisma } from "@/lib/prisma";
+import { formatClientZomoId, parseZomoId } from "@/lib/zomo-id";
 
 /**
  * Staff who may *read* the customer list. Stated per route rather than imported
@@ -44,6 +45,8 @@ export type AdminClientRow = {
   email: string | null;
   phone: string;
   accountType: ClientAccountType;
+  /** The client's Zomo ID, `IC-100001` / `BC-100002` (`src/lib/zomo-id.ts`). */
+  zomoId: string;
   /**
    * The name off the *profile* rather than the auth account: "First Last" for
    * an individual, the company name for a business. Null when the profile
@@ -89,20 +92,28 @@ function parsePage(raw: string | null): number {
 }
 
 /**
- * `?q=` → the `where` clause. Searches the three fields staff actually have to
- * hand when a ticket comes in: account name, email and phone. `insensitive` so
- * "GIORGI" finds "Giorgi", `contains` so a partial phone number works.
+ * `?q=` → the `where` clause. Searches the fields staff actually have to hand
+ * when a ticket comes in: account name, email, phone and Zomo ID. `insensitive`
+ * so "GIORGI" finds "Giorgi", `contains` so a partial phone number works.
+ *
+ * A Zomo ID matches on its number alone, exactly: `ic100001`, `IC-100001` and a
+ * bare `100001` all find the client numbered 100001. The prefix is not checked
+ * — numbers are unique across every kind of account, and a client who switched
+ * account type still carries the old letters in someone's notes.
  */
 function buildWhere(query: string): Prisma.ClientProfileWhereInput {
   if (query === "") {
     return {};
   }
 
+  const zomoId = parseZomoId(query);
+
   return {
     OR: [
       { user: { name: { contains: query, mode: "insensitive" } } },
       { user: { email: { contains: query, mode: "insensitive" } } },
       { phone: { contains: query, mode: "insensitive" } },
+      ...(zomoId ? [{ zomoNumber: zomoId.number }] : []),
     ],
   };
 }
@@ -159,6 +170,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       select: {
         userId: true,
         accountType: true,
+        zomoNumber: true,
         firstName: true,
         lastName: true,
         companyName: true,
@@ -204,6 +216,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     email: displayEmail(profile.user.email),
     phone: profile.phone,
     accountType: profile.accountType,
+    zomoId: formatClientZomoId(profile),
     profileName: profileDisplayName(profile),
     vatId: profile.vatId,
     // A client with no orders has no `groupBy` row at all, hence the default.

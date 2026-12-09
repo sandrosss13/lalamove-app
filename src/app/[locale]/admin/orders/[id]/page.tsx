@@ -30,6 +30,11 @@ import { stopInfoOf, stopInfoRows } from "@/lib/orders/stop-info";
 import { displayEmail } from "@/lib/phone-placeholder-email";
 import { prisma } from "@/lib/prisma";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
+import {
+  formatClientZomoId,
+  formatDriverZomoId,
+  formatGuestZomoId,
+} from "@/lib/zomo-id";
 
 // Session + Prisma access can't be statically rendered.
 export const dynamic = "force-dynamic";
@@ -186,6 +191,9 @@ export default async function AdminOrderDetailPage({
       receivedBy: true,
       vehicleTypeSpec: { select: { code: true, label: true } },
       ...ORDER_GUEST_CONTACT_SELECT,
+      // A guest's `GC-…` Zomo ID; null on an account order, and on a guest
+      // order not yet paid (the guest row is created with the payment).
+      guestClient: { select: { zomoNumber: true } },
       client: {
         select: {
           name: true,
@@ -194,6 +202,7 @@ export default async function AdminOrderDetailPage({
           clientProfile: {
             select: {
               accountType: true,
+              zomoNumber: true,
               phone: true,
               firstName: true,
               lastName: true,
@@ -207,7 +216,14 @@ export default async function AdminOrderDetailPage({
           name: true,
           email: true,
           driverProfile: {
-            select: { firstName: true, lastName: true, phone: true },
+            select: {
+              firstName: true,
+              lastName: true,
+              phone: true,
+              accountType: true,
+              companyId: true,
+              zomoNumber: true,
+            },
           },
         },
       },
@@ -258,6 +274,14 @@ export default async function AdminOrderDetailPage({
     joinName(clientProfile?.firstName, clientProfile?.lastName) ??
     clientProfile?.companyName?.trim() ??
     null;
+
+  // The client's Zomo ID: `IC-`/`BC-` off the profile, `GC-` for a guest.
+  const clientZomoId = clientProfile
+    ? formatClientZomoId(clientProfile)
+    : order.guestClient
+      ? formatGuestZomoId(order.guestClient)
+      : null;
+  const driverProfile = order.driver?.driverProfile ?? null;
 
   const driverName = order.driver
     ? (joinName(
@@ -388,16 +412,26 @@ export default async function AdminOrderDetailPage({
 
         <Section title={tShared("client")}>
           <dl className="divide-y divide-border">
+            {/* A guest has no account: staff see "Not authorized" and the
+                guest's `GC-` ID rather than an account type. */}
             {clientDisplay.isGuest ? (
               <Field
                 label={t("accountType")}
                 value={
                   clientDisplay.name
-                    ? t("guestClient")
+                    ? t("notAuthorized")
                     : t("guestContactPending")
                 }
               />
             ) : null}
+            <Field
+              label={tShared("zomoId")}
+              value={
+                clientZomoId ? (
+                  <span className="font-mono">{clientZomoId}</span>
+                ) : null
+              }
+            />
             <Field label={tShared("name")} value={clientDisplay.name} />
             {profileName && profileName !== clientDisplay.name ? (
               <Field label={t("profileName")} value={profileName} />
@@ -601,6 +635,16 @@ export default async function AdminOrderDetailPage({
                 }
               />
               <Field label={tShared("driver")} value={driverName} />
+              <Field
+                label={tShared("zomoId")}
+                value={
+                  driverProfile ? (
+                    <span className="font-mono">
+                      {formatDriverZomoId(driverProfile)}
+                    </span>
+                  ) : null
+                }
+              />
               <Field
                 label={tShared("phone")}
                 value={order.driver?.driverProfile?.phone}

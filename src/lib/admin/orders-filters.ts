@@ -12,6 +12,8 @@
 
 import type { OrderStatus, Prisma } from "@prisma/client";
 
+import { parseZomoId } from "@/lib/zomo-id";
+
 /** Rows per page — matches the other admin listings (`/admin/users/clients`). */
 export const ADMIN_ORDERS_PAGE_SIZE = 25;
 
@@ -100,6 +102,12 @@ export function parseAdminOrderFilters(
  * over the phone, and the client's account name or email — or, for a guest
  * order, the name, email or phone the guest left at checkout. `insensitive` so
  * "ge-48210" finds "GE-48210", `contains` so a partial reference works.
+ *
+ * A query that reads as a **Zomo ID** (`parseZomoId`: `IC-100001`, `zbd100004`,
+ * a bare `100001`) also finds every order whose client, guest or driver
+ * carries that number. Matched on the number alone — it is unique across all
+ * three kinds of account — so the letters typed need not be current. Exact,
+ * not `contains`: `IC-1000` must not drag in every account from 100000 up.
  */
 export function buildAdminOrderWhere(
   filters: Pick<AdminOrderFilters, "query" | "status">,
@@ -111,7 +119,7 @@ export function buildAdminOrderWhere(
   }
 
   if (filters.query !== "") {
-    where.OR = [
+    const or: Prisma.OrderWhereInput[] = [
       { reference: { contains: filters.query, mode: "insensitive" } },
       { client: { email: { contains: filters.query, mode: "insensitive" } } },
       { client: { name: { contains: filters.query, mode: "insensitive" } } },
@@ -122,6 +130,17 @@ export function buildAdminOrderWhere(
       { guestEmail: { contains: filters.query, mode: "insensitive" } },
       { guestPhone: { contains: filters.query } },
     ];
+
+    const zomoId = parseZomoId(filters.query);
+    if (zomoId) {
+      or.push(
+        { client: { clientProfile: { zomoNumber: zomoId.number } } },
+        { guestClient: { zomoNumber: zomoId.number } },
+        { driver: { driverProfile: { zomoNumber: zomoId.number } } },
+      );
+    }
+
+    where.OR = or;
   }
 
   return where;

@@ -1044,6 +1044,33 @@ model BusinessApplicationVehicle {
 model DriverProfile {
   id               String            @id @default(cuid())
   userId           String            @unique
+  /// The number half of the driver's **Zomo ID** (`ZI-100003`, `ZE-…`, `ZB-…`,
+  /// or `ZBD-…` while on a fleet's roster). Permanent and unique across every
+  /// client, driver and guest: all three draw from the one sequence
+  /// `zomo_account_number_seq`. Only the number is stored — the prefix is
+  /// derived at display time from `accountType`/`companyId` by
+  /// `formatDriverZomoId` (`src/lib/zomo-id.ts`), so the letters follow the
+  /// account and the number never changes.
+  ///
+  /// Assigned by the **database default**, not by the application, so every
+  /// path that creates a driver (`/api/driver-profile`, the fleet's
+  /// `/api/logistics-company/drivers/register`, seeds) gets one with no code of
+  /// its own — and so does the old code still serving traffic while a deploy
+  /// migrates (see `Order.reference`). Never write it.
+  ///
+  /// **Why `autoincrement()` and not `dbgenerated("nextval(...)")`.** The
+  /// database default is `nextval('zomo_account_number_seq'::regclass)` on all
+  /// three tables — one *shared* sequence, created by
+  /// `20261212120000_zomo_ids`, not a per-table serial. But Prisma reads any
+  /// `nextval` default on an integer column back as an autoincrement, whatever
+  /// the sequence is called, so the `dbgenerated` spelling (even in the
+  /// normalised form `Order.reference` uses) reports as permanent drift in
+  /// `prisma migrate diff`, and `autoincrement()` reports none. Read it as
+  /// "the database numbers this column", not as "this table has its own
+  /// counter". Migrations here are hand-written, so nothing generates a
+  /// per-table sequence from this attribute; if one is ever generated with
+  /// `migrate dev`, check it did not.
+  zomoNumber      Int               @unique @default(autoincrement())
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   isOnline         Boolean           @default(false)
   city             GeorgianCity
@@ -1405,6 +1432,15 @@ model DriverVehicleAssignment {
 model ClientProfile {
   id                 String            @id @default(cuid())
   userId             String            @unique
+  /// The number half of the client's **Zomo ID** — `IC-100001` for an
+  /// individual, `BC-100002` for a business; the prefix follows `accountType`
+  /// at display time (`formatClientZomoId`, `src/lib/zomo-id.ts`). Drawn by
+  /// the database default from `zomo_account_number_seq`, the sequence drivers
+  /// and guests share, so a number names exactly one account of any kind. Never
+  /// written by the application — see `DriverProfile.zomoNumber` for why the
+  /// default, not the code, is what assigns it, and why it is spelled
+  /// `autoincrement()` although the sequence is shared.
+  zomoNumber         Int               @unique @default(autoincrement())
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   accountType        ClientAccountType
   firstName          String?
@@ -1454,6 +1490,36 @@ model MarketingConsentEvent {
   createdAt DateTime               @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Someone who has booked **without an account**, identified by the phone they
+/// left at checkout — the holder of a guest's **Zomo ID**, `GC-100005`.
+///
+/// A guest has no `User` and no `ClientProfile`, so without this row there is
+/// nothing to hang a permanent number on. One row per distinct phone:
+/// `POST /api/orders/[id]/pay` upserts it by `phone` in the transaction that
+/// writes the order's `guestPhone`, and links the order through
+/// `Order.guestClientId`, so a returning guest who types the same number keeps
+/// the same `GC`. The phone is unverified (no OTP — see `Order.guestPhone`), so
+/// this is "the same number was typed", not "the same person"; the admin shows
+/// such a client as *Not authorized*.
+///
+/// Created on payment rather than on `POST /api/orders` because that is when a
+/// guest first gives a phone; an `INITIATED` guest order has none to key on.
+/// Contact names and email stay on each `Order` — they are what the guest
+/// typed for that booking and may differ between bookings.
+model GuestClient {
+  id         String   @id @default(cuid())
+  /// E.164, normalised by `normalizePhoneNumber` exactly as `Order.guestPhone`
+  /// is. Unique: it is the identity, and the upsert's conflict target.
+  phone      String   @unique
+  /// From `zomo_account_number_seq`, shared with `ClientProfile` and
+  /// `DriverProfile` — see `ClientProfile.zomoNumber`. Prefix always `GC`
+  /// (`formatGuestZomoId`, `src/lib/zomo-id.ts`).
+  zomoNumber Int      @unique @default(autoincrement())
+  createdAt  DateTime @default(now())
+
+  orders Order[]
 }
 
 /// A single freight job placed by a client and fulfilled either by an independent
@@ -1855,6 +1921,14 @@ model Order {
   guestPhone     String?
   guestEmail     String?
 
+  /// The guest's **Zomo ID** row (`GC-100005`) — see `GuestClient`. Linked by
+  /// `POST /api/orders/[id]/pay` in the transaction that writes `guestPhone`,
+  /// so it is null exactly when `guestPhone` is: on every account order and on
+  /// a guest order not yet paid. `SetNull` so the row can be removed without
+  /// taking order history with it.
+  guestClientId String?
+  guestClient   GuestClient? @relation(fields: [guestClientId], references: [id], onDelete: SetNull)
+
   /// The language the client was reading the site in when they paid — the
   /// language every email about this order is written in
   /// (`src/lib/email/order-emails/send.ts`). Written by
@@ -2018,6 +2092,7 @@ model Order {
 
   @@index([clientId])
   @@index([driverId])
+  @@index([guestClientId])
   @@index([companyId])
   @@index([vehicleId])
   // Indexed because of `onDelete: SetNull`: without it Postgres sequentially

@@ -260,6 +260,43 @@ export async function POST(
       return false;
     }
 
+    // The guest's Zomo ID (`GC-…`, see `GuestClient`): one row per phone, so a
+    // guest who books again with the same number keeps the same ID. After the
+    // claim above rather than before it, so a lost race never mints a guest
+    // for an order it did not pay.
+    //
+    // Race-safe because Prisma runs this as a native
+    // `INSERT … ON CONFLICT ("phone") DO UPDATE` — the `where` names one unique
+    // field with the same value `create` writes, and nothing is nested — so two
+    // first-time guests paying with one phone at once both land on one row
+    // instead of one of them failing on the unique index (which would abort
+    // this whole transaction, payment included). The `update` rewrites the
+    // phone with itself only to keep it a `DO UPDATE`, which returns the
+    // existing row; the number is assigned by the database default.
+    //
+    // Looked up first, because the insert half evaluates the default — and so
+    // burns a sequence number — even when it then conflicts. Without the read,
+    // every repeat booking by a known guest would leave a gap in the numbers.
+    if (guestContact) {
+      const guest =
+        (await tx.guestClient.findUnique({
+          where: { phone: guestContact.phone },
+          select: { id: true },
+        })) ??
+        (await tx.guestClient.upsert({
+          where: { phone: guestContact.phone },
+          create: { phone: guestContact.phone },
+          update: { phone: guestContact.phone },
+          select: { id: true },
+        }));
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: { guestClientId: guest.id },
+        select: { id: true },
+      });
+    }
+
     await tx.payment.upsert({
       where: { orderId: id },
       // The one-off card's display metadata, or null — written on update

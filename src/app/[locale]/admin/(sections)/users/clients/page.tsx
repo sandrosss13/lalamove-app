@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/table";
 
 /** Columns in the table, so the full-width state rows can span all of them. */
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 7;
 
 /** How long typing has to pause before the list is re-queried. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -185,8 +185,8 @@ export default function AdminClientsPage() {
         <Input
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder={tShared("searchByNameEmailOrPhone")}
-          aria-label={t("searchClientsByNameEmailOr")}
+          placeholder={tShared("searchByNameEmailPhoneOrZomoId")}
+          aria-label={t("searchClientsByNameEmailPhoneOrZomoId")}
           className="w-full max-w-72"
         />
         {data ? (
@@ -200,6 +200,7 @@ export default function AdminClientsPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>{tShared("zomoId")}</TableHead>
               <TableHead>{tShared("client")}</TableHead>
               <TableHead>{tShared("contact")}</TableHead>
               <TableHead>{tShared("type")}</TableHead>
@@ -248,6 +249,9 @@ export default function AdminClientsPage() {
                   // children of `<tbody>`, so a fragment carries the key.
                   <Fragment key={client.userId}>
                     <TableRow>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {client.zomoId}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-medium">{client.name}</span>

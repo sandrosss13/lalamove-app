@@ -85,6 +85,28 @@ test.describe("buildAdminOrderWhere", () => {
     });
   });
 
+  test("a Zomo ID also matches the order's client, guest or driver by number", () => {
+    const zomoClauses = [
+      { client: { clientProfile: { zomoNumber: 100004 } } },
+      { guestClient: { zomoNumber: 100004 } },
+      { driver: { driverProfile: { zomoNumber: 100004 } } },
+    ];
+
+    for (const query of ["ZBD-100004", "zbd100004", "IC-100004", "100004"]) {
+      const where = buildAdminOrderWhere({ query, status: null });
+      // The text matches stay, so a bare number still finds a phone or a
+      // reference containing it.
+      expect(where.OR).toHaveLength(10);
+      expect(where.OR?.slice(7)).toEqual(zomoClauses);
+    }
+  });
+
+  test("text that is not a Zomo ID adds no account match", () => {
+    for (const query of ["GE-48210", "giorgi", "+995555123456", "XX-100004"]) {
+      expect(buildAdminOrderWhere({ query, status: null }).OR).toHaveLength(7);
+    }
+  });
+
   test("combines the status with the search", () => {
     const where = buildAdminOrderWhere({ query: "GE-1", status: "PENDING" });
     expect(where.status).toBe("PENDING");

@@ -10,6 +10,7 @@ import type {
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { displayEmail } from "@/lib/phone-placeholder-email";
 import { prisma } from "@/lib/prisma";
+import { formatDriverZomoId, parseZomoId } from "@/lib/zomo-id";
 
 /**
  * Staff who may *read* the seller list. Stated per route rather than imported
@@ -46,6 +47,12 @@ export type AdminSellerRow = {
   /** `User.id` — the id the suspend/unsuspend endpoints take. */
   userId: string;
   type: AdminSellerType;
+  /**
+   * A driver's Zomo ID — `ZI-…`, `ZE-…`, `ZB-…`, or `ZBD-…` while on a fleet's
+   * roster (`src/lib/zomo-id.ts`). Null for a `COMPANY` row: a fleet operator
+   * is not given one.
+   */
+  zomoId: string | null;
   /** The account name from Better Auth. */
   name: string;
   /** `null` for a phone-only account — its placeholder address is never
@@ -101,11 +108,16 @@ function buildDriverWhere(query: string): Prisma.DriverProfileWhereInput {
     return {};
   }
 
+  // Drivers only: a fleet operator has no Zomo ID. Matched on the number alone,
+  // as `/api/admin/users/clients` does — a stale prefix still finds the driver.
+  const zomoId = parseZomoId(query);
+
   return {
     OR: [
       { user: { name: { contains: query, mode: "insensitive" } } },
       { user: { email: { contains: query, mode: "insensitive" } } },
       { phone: { contains: query, mode: "insensitive" } },
+      ...(zomoId ? [{ zomoNumber: zomoId.number }] : []),
     ],
   };
 }
@@ -163,6 +175,8 @@ export async function GET(request: Request): Promise<NextResponse> {
         phone: true,
         city: true,
         accountType: true,
+        companyId: true,
+        zomoNumber: true,
         companyName: true,
         vatId: true,
         createdAt: true,
@@ -186,6 +200,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const driverRows: AdminSellerRow[] = drivers.map((driver) => ({
     userId: driver.userId,
     type: "DRIVER",
+    zomoId: formatDriverZomoId(driver),
     name: driver.user.name,
     email: displayEmail(driver.user.email),
     phone: driver.phone,
@@ -202,6 +217,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const companyRows: AdminSellerRow[] = companies.map((company) => ({
     userId: company.userId,
     type: "COMPANY",
+    zomoId: null,
     name: company.user.name,
     email: displayEmail(company.user.email),
     phone: company.phone,
