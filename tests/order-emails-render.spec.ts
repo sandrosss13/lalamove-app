@@ -167,6 +167,7 @@ const ALL = [
   ["ORDER_DELIVERED", delivered],
   ["ORDER_CANCELLED", (l: AppLocale) => cancelled(l)],
   ["ORDER_CANCELLED by carrier", (l: AppLocale) => cancelled(l, "CARRIER")],
+  ["ORDER_CANCELLED by Zomo", (l: AppLocale) => cancelled(l, "ZOMO")],
 ] as const;
 
 test.describe("every email renders in both languages", () => {
@@ -248,6 +249,45 @@ test.describe("English copy", () => {
     expect(none.text).not.toContain("Payment");
     expect(none.text).not.toContain("Items");
     expect(none.html).not.toContain(">Qty<");
+  });
+
+  test("ORDER_CONFIRMED of an invoice order names the invoice (en + ka)", () => {
+    for (const locale of LOCALES) {
+      const unpaid = render({
+        ...confirmed(locale),
+        paymentMethod: "BANK_TRANSFER",
+        paid: false,
+        invoice: { documentNumber: "INV-2026-0000042" },
+      });
+      expectClean(unpaid);
+      expect(unpaid.subject).toContain("INV-2026-0000042");
+      expect(unpaid.subject).toContain("GE-48210");
+      expect(unpaid.text).toContain("INV-2026-0000042");
+      if (locale === "en") {
+        expect(unpaid.subject).toBe(
+          "Invoice INV-2026-0000042 for order GE-48210",
+        );
+        expect(unpaid.text).toContain(
+          "Payment: Invoice · awaiting bank transfer",
+        );
+        expect(unpaid.text).toContain("attached to this email as a PDF");
+      } else {
+        expect(unpaid.subject).toMatch(/[ა-ჿ]/);
+      }
+    }
+
+    const paid = render({
+      ...confirmed("en"),
+      paymentMethod: "BANK_TRANSFER",
+      paid: true,
+      invoice: { documentNumber: "INV-2026-0000042" },
+    });
+    expect(paid.text).toContain("Payment: Invoice · paid");
+
+    // Without `invoice`, the same confirmation is unchanged.
+    const regular = render(confirmed("en"));
+    expect(regular.subject).toBe("Order GE-48210 is booked");
+    expect(regular.text).not.toContain("Invoice");
   });
 
   test("ORDER_CONFIRMED lists every item as its own row with a quantity", () => {
@@ -388,6 +428,21 @@ test.describe("English copy", () => {
     expect(carrier.text).toContain("the carrier had to cancel your order");
     expect(carrier.text).not.toContain("Didn't cancel");
     expect(carrier.text).not.toContain("refund");
+  });
+
+  test("ORDER_CANCELLED by Zomo staff", () => {
+    const zomo = render(cancelled("en", "ZOMO"));
+    expect(zomo.text).toContain("we had to cancel your order for Fri, 6 November");
+    expect(zomo.text).toContain("sort out your refund");
+    expect(zomo.text).not.toContain("Didn't cancel");
+
+    const noDate = render({
+      ...cancelled("en", "ZOMO"),
+      pickupWindowStart: null,
+      pickupWindowEnd: null,
+    });
+    expect(noDate.text).toContain("we had to cancel your order.");
+    expectClean(noDate);
   });
 
   test("ORDER_CANCELLED with no pickup date", () => {

@@ -63,7 +63,14 @@ function CityCardBody({ city }: { city: CoverageCity }) {
  * `href` (e.g. its `/cities/<slug>` page) is a link; one without is not.
  * Renders nothing when no cities are authored.
  */
-export function LandingTopCities({ content }: { content: CoverageContent }) {
+export function LandingTopCities({
+  content,
+  seeMore,
+}: {
+  content: CoverageContent;
+  /** Link to this section's full page; the homepage passes it, the page itself does not. */
+  seeMore?: { label: string; href: string };
+}) {
   if (content.cities.length === 0) {
     return null;
   }
@@ -87,11 +94,18 @@ export function LandingTopCities({ content }: { content: CoverageContent }) {
             </p>
           ) : null}
         </div>
-        {hasLink(content.ctaLabel, content.ctaHref) ? (
-          <LandingLink href={content.ctaHref} className={HOME_ACCENT_LINK}>
-            {content.ctaLabel} →
-          </LandingLink>
-        ) : null}
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {hasLink(content.ctaLabel, content.ctaHref) ? (
+            <LandingLink href={content.ctaHref} className={HOME_ACCENT_LINK}>
+              {content.ctaLabel} →
+            </LandingLink>
+          ) : null}
+          {seeMore ? (
+            <LandingLink href={seeMore.href} className={HOME_ACCENT_LINK}>
+              {seeMore.label} →
+            </LandingLink>
+          ) : null}
+        </div>
       </div>
       <ul
         data-reveal

@@ -1,0 +1,64 @@
+{
+  "launcher": {
+    "open": "Open support chat",
+    "close": "Close support chat"
+  },
+  "header": {
+    "title": "zomo support",
+    "subtitle": "AI assistant",
+    "newConversation": "New conversation",
+    "close": "Close"
+  },
+  "empty": {
+    "greeting": "Hi! How can we help?"
+  },
+  "messages": {
+    "listLabel": "Conversation",
+    "you": "You",
+    "assistant": "Assistant",
+    "typing": "The assistant is typing…",
+    "restoring": "Loading your conversation…"
+  },
+  "activity": {
+    "looking_up_orders": "Checking your orders…",
+    "estimating_price": "Estimating a price…",
+    "searching_help": "Looking through the help articles…"
+  },
+  "composer": {
+    "label": "Your message",
+    "placeholder": "Type your question…",
+    "send": "Send",
+    "counter": "{count, number} / {max, number}"
+  },
+  "errors": {
+    "invalid_request": "That message couldn't be sent. Please try again.",
+    "too_long": "Your message is too long. Please shorten it to {max, number} characters.",
+    "rate_limited": "You're sending messages too quickly. Please wait a moment and try again.",
+    "conversation_full": "This conversation has reached its limit. Start a new one to keep chatting.",
+    "not_found": "This conversation is no longer available. Start a new one to keep chatting.",
+    "unavailable": "The assistant is unavailable right now. Please try again later or write to us at support@zomo.ge.",
+    "network": "Couldn't reach the server. Check your connection and try again.",
+    "dismiss": "Dismiss",
+    "startNew": "Start a new conversation"
+  },
+  "human": {
+    "label": "Prefer a person? Write to us on",
+    "messenger": "Messenger",
+    "instagram": "Instagram",
+    "copied": "Your question was copied. Paste it in the chat and send it."
+  },
+  "page": {
+    "title": "Support",
+    "metaTitle": "Support chat",
+    "description": "Ask zomo's AI assistant about prices, vehicles, bookings and your orders, or write to support@zomo.ge.",
+    "heading": "How can we help?",
+    "intro": "Our AI assistant answers questions about prices, vehicles, bookings and your orders. For anything else, write to support@zomo.ge.",
+    "contactDescription": "Write to zomo's team on Messenger or Instagram.",
+    "contactIntro": "Write your question and send it to us on Messenger or Instagram. We answer there. You can also email support@zomo.ge."
+  },
+  "contact": {
+    "channelLabel": "Where would you like our answer?",
+    "hint": "Write your question, then pick Messenger or Instagram. We copy your question; paste it in the chat and send it.",
+    "copyFailed": "Your question couldn't be copied. Please copy it yourself and paste it in the chat."
+  }
+}

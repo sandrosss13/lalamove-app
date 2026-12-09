@@ -248,6 +248,12 @@ function paymentSummary(
   data: OrderConfirmedData,
   t: Translator,
 ): string | null {
+  if (data.invoice) {
+    return data.paid
+      ? t("details.paymentPaid", { method: t("details.paymentInvoice") })
+      : t("details.paymentInvoiceDue");
+  }
+
   switch (data.paymentMethod) {
     case "CARD":
       return data.paid
@@ -322,6 +328,16 @@ function confirmedBlocks(
 
   return compact([
     { kind: "paragraph", text: t("confirmed.intro") },
+    // An invoice order: the attachment is the point of the email, so it is
+    // said right under the intro.
+    data.invoice
+      ? {
+          kind: "note",
+          text: t("confirmed.invoiceAttached", {
+            number: data.invoice.documentNumber,
+          }),
+        }
+      : null,
     pickupWindowBlock(data, t, locale),
     routeBlock(data, t, { details: true, compact: false }),
     itemsBlock(data.items, t),
@@ -471,7 +487,9 @@ function cancelledBlocks(
   const introKey =
     data.cancelledBy === "CARRIER"
       ? "cancelled.introCarrier"
-      : "cancelled.introClient";
+      : data.cancelledBy === "ZOMO"
+        ? "cancelled.introZomo"
+        : "cancelled.introClient";
 
   return compact([
     {
@@ -542,7 +560,13 @@ export function renderOrderEmail(
 ): RenderedOrderEmail {
   const locale = intlLocale(data.locale);
   const kindKey = KIND_KEY[data.kind];
-  const subject = t(`subject.${kindKey}`, { reference: data.reference });
+  const subject =
+    data.kind === "ORDER_CONFIRMED" && data.invoice
+      ? t("subject.invoice", {
+          reference: data.reference,
+          number: data.invoice.documentNumber,
+        })
+      : t(`subject.${kindKey}`, { reference: data.reference });
   const body = blocks(data, t, locale);
   const firstParagraph = body.find((block) => block.kind === "paragraph");
   const origin = siteOrigin(data.links.bookAgain);

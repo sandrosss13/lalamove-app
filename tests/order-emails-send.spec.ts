@@ -15,6 +15,7 @@ import { fromContentLocale, toContentLocale } from "@/i18n/routing";
 import {
   buildOrderEmailData,
   confirmedTotalGel,
+  invoiceResendIdempotencyKey,
   orderEmailIdempotencyKey,
   orderEmailLinks,
   orderEmailLocale,
@@ -23,6 +24,7 @@ import {
   overtimeGel,
   type OrderEmailSource,
 } from "@/lib/email/order-emails/build";
+import { resendEmailPayload } from "@/lib/email/sender";
 import { PHONE_PLACEHOLDER_EMAIL_DOMAIN } from "@/lib/phone-placeholder-email";
 
 const ORIGIN = "https://zomo.ge";
@@ -614,4 +616,103 @@ test("idempotency key: one per kind per order", () => {
   expect(orderEmailIdempotencyKey("ORDER_CONFIRMED", "order_1")).toBe(
     "order-email/ORDER_CONFIRMED/order_1",
   );
+});
+
+test.describe("invoice orders", () => {
+  const RENDERED = { subject: "s", html: "<p>h</p>", text: "t" };
+  const PDF = {
+    filename: "ZOMO_GE-48210_en.pdf",
+    content: Buffer.from("%PDF-1.7"),
+    contentType: "application/pdf",
+  };
+
+  test("the confirmation carries the invoice number only when given", () => {
+    const common = {
+      kind: "ORDER_CONFIRMED" as const,
+      source: source({
+        paymentMethodType: "BANK_TRANSFER",
+        payment: { status: "PENDING" },
+      }),
+      recipient: { firstName: "Nino", isGuest: false },
+      locale: "en" as const,
+      links: { track: "t", order: "o", receipt: null, bookAgain: "b" },
+      supportPhone: null,
+      replyTo: null,
+      vehicleLabel: null,
+    };
+
+    const invoiced = buildOrderEmailData({
+      ...common,
+      invoiceDocumentNumber: " INV-2026-0000042 ",
+    });
+    expect(invoiced).toMatchObject({
+      kind: "ORDER_CONFIRMED",
+      paymentMethod: "BANK_TRANSFER",
+      paid: false,
+      invoice: { documentNumber: "INV-2026-0000042" },
+    });
+
+    for (const invoiceDocumentNumber of [undefined, null, "  "]) {
+      const plain = buildOrderEmailData({ ...common, invoiceDocumentNumber });
+      expect(plain && "invoice" in plain).toBe(false);
+    }
+  });
+
+  test("the message attaches the PDF; the default key is the confirmation's", () => {
+    const message = orderEmailMessage({
+      to: "acct@example.com",
+      rendered: RENDERED,
+      kind: "ORDER_CONFIRMED",
+      orderId: "order_1",
+      replyTo: null,
+      attachments: [PDF],
+    });
+    expect(message.attachments).toEqual([PDF]);
+    expect(message.idempotencyKey).toBe("order-email/ORDER_CONFIRMED/order_1");
+
+    const none = orderEmailMessage({
+      to: "acct@example.com",
+      rendered: RENDERED,
+      kind: "ORDER_CONFIRMED",
+      orderId: "order_1",
+      replyTo: null,
+      attachments: [],
+    });
+    expect("attachments" in none).toBe(false);
+  });
+
+  test("a resend has its own key per press", () => {
+    const first = invoiceResendIdempotencyKey("order_1", "a1");
+    expect(first).toBe("order-email/INVOICE_RESEND/order_1/a1");
+    expect(first).not.toBe(invoiceResendIdempotencyKey("order_1", "a2"));
+    expect(first).not.toBe(
+      orderEmailIdempotencyKey("ORDER_CONFIRMED", "order_1"),
+    );
+
+    const message = orderEmailMessage({
+      to: "acct@example.com",
+      rendered: RENDERED,
+      kind: "ORDER_CONFIRMED",
+      orderId: "order_1",
+      replyTo: null,
+      idempotencyKey: first,
+    });
+    expect(message.idempotencyKey).toBe(first);
+  });
+
+  test("Resend is handed the attachment", () => {
+    const payload = resendEmailPayload("zomo <no-reply@zomo.ge>", {
+      to: "acct@example.com",
+      ...RENDERED,
+      attachments: [PDF],
+    });
+    expect(payload).toMatchObject({ attachments: [PDF] });
+    expect(
+      "attachments" in
+        resendEmailPayload("zomo <no-reply@zomo.ge>", {
+          to: "acct@example.com",
+          ...RENDERED,
+        }),
+    ).toBe(false);
+  });
 });

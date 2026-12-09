@@ -335,7 +335,7 @@ export default function AdminDriverApplicationsPage() {
                           {application.driverName}
                         </button>
                         <span className="font-mono text-xs text-muted-foreground">
-                          {application.reference}
+                          {application.driverZomoId} · {application.reference}
                         </span>
                       </div>
                     </TableCell>

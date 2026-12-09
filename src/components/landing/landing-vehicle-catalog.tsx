@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import {
+  HOME_ACCENT_LINK,
   HOME_CARD,
   HOME_CONTAINER,
   HOME_SECTION_HEADING,
@@ -15,6 +16,7 @@ import {
   useLandingVehicleTypes,
   type LandingVehicleType,
 } from "@/components/landing/landing-vehicle-types";
+import { VehicleGlyph } from "@/components/landing/vehicle-glyph";
 import { type VehicleTypesContent } from "@/lib/admin/home-page-content";
 import { cn } from "@/lib/utils";
 
@@ -45,26 +47,6 @@ const CATEGORIES: {
   },
 ];
 
-/** Drawn when a vehicle type has no photo uploaded yet. */
-function VehicleGlyph() {
-  return (
-    <svg
-      viewBox="0 0 48 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      className="h-12 w-24"
-    >
-      <path d="M1 18V4h25v14" />
-      <path d="M26 9h9l6 6v3" />
-      <path d="M1 18h4M15 18h13M38 18h9" />
-      <circle cx="10" cy="18" r="3" />
-      <circle cx="33" cy="18" r="3" />
-    </svg>
-  );
-}
-
 /**
  * The v4 vehicles section: heading and intro (authored), a pill tab per duty
  * class, and a card per vehicle type in the selected class — photo, name and a
@@ -76,8 +58,11 @@ function VehicleGlyph() {
  */
 export function LandingVehicleCatalog({
   content,
+  seeMore,
 }: {
   content: VehicleTypesContent;
+  /** Link to this section's full page; the homepage passes it, the page itself does not. */
+  seeMore?: { label: string; href: string };
 }) {
   const t = useTranslations("landing.landingVehicleCatalog");
   const tDuty = useTranslations("admin.adminContentVehiclePhotos");
@@ -201,6 +186,14 @@ export function LandingVehicleCatalog({
               </li>
             ))}
       </ul>
+      {seeMore ? (
+        <LandingLink
+          href={seeMore.href}
+          className={cn(HOME_ACCENT_LINK, "mt-6 inline-block")}
+        >
+          {seeMore.label} →
+        </LandingLink>
+      ) : null}
     </section>
   );
 }

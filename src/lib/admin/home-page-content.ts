@@ -382,6 +382,11 @@ export type VehicleTypesContent = {
   mediumDutyLabel?: string;
   heavyDutyLabel?: string;
   businessPanel?: VehicleTypesBusinessPanel;
+  /**
+   * Label of the homepage link to this section's full page (`SITE_PAGE_PATHS`).
+   * Optional: blank or absent shows the catalog default ("Learn more").
+   */
+  seeMoreLabel?: string;
 };
 
 export type HowItWorksStep = {
@@ -400,6 +405,11 @@ export type HowItWorksContent = {
   aside?: string;
   /** Steps in order; the displayed number is the position, not a field. */
   steps: HowItWorksStep[];
+  /**
+   * Label of the homepage link to this section's full page (`SITE_PAGE_PATHS`).
+   * Optional: blank or absent shows the catalog default ("Learn more").
+   */
+  seeMoreLabel?: string;
 };
 
 /**
@@ -451,6 +461,11 @@ export type CoverageContent = {
   ctaLabel: string;
   ctaHref: string;
   cities: CoverageCity[];
+  /**
+   * Label of the homepage link to this section's full page (`SITE_PAGE_PATHS`).
+   * Optional: blank or absent shows the catalog default ("Learn more").
+   */
+  seeMoreLabel?: string;
 };
 
 export type FaqItem = {
@@ -470,6 +485,11 @@ export type FaqContent = {
   supportLinkLabel?: string;
   supportLinkHref?: string;
   items: FaqItem[];
+  /**
+   * Label of the homepage link to this section's full page (`SITE_PAGE_PATHS`).
+   * Optional: blank or absent shows the catalog default ("Learn more").
+   */
+  seeMoreLabel?: string;
 };
 
 /** The accent panel that closes the page above the footer. */
@@ -816,15 +836,16 @@ export const DEFAULT_HOME_PAGE_CONTENT: HomePageSectionContentByType = {
     // Rows seeded before the rebrand still hold the placeholder "Lalamove
     // Georgia"; `migrateLegacyBrandCopy` maps those on render.
     wordmark: "zomo",
-    // v4 order. Anchors are the ids the landing sections render (`how`,
-    // `vehicles`, `coverage`, `faq`); `@driver-sign-up` is resolved by
-    // `landing-link.tsx` to this deployment's driver application.
+    // v4 order. Every item opens its own site page (`SITE_PAGE_PATHS`);
+    // rows stored with the old in-page anchors (`#how`, `#vehicles`,
+    // `#coverage`, `#faq`) and the old "For drivers" `@driver-sign-up` are
+    // mapped by `migrateLegacyNavHref` on render.
     links: [
-      { label: "How it works", href: "#how" },
-      { label: "For drivers", href: "@driver-sign-up" },
-      { label: "Vehicles", href: "#vehicles" },
-      { label: "Coverage", href: "#coverage" },
-      { label: "Help", href: "#faq" },
+      { label: "How it works", href: "/how-it-works" },
+      { label: "For drivers", href: "/drivers" },
+      { label: "Vehicles", href: "/vehicles" },
+      { label: "Coverage", href: "/coverage" },
+      { label: "Help", href: "/faq" },
     ],
     signInLabel: "Sign in",
     signInHref: "/sign-in",
@@ -840,10 +861,11 @@ export const DEFAULT_HOME_PAGE_CONTENT: HomePageSectionContentByType = {
       {
         title: "Product",
         links: [
-          { label: "How it works", href: "#how" },
-          { label: "Vehicles", href: "#vehicles" },
+          { label: "How it works", href: "/how-it-works" },
+          { label: "Vehicles", href: "/vehicles" },
           { label: "Price a load", href: "#price-a-load" },
-          { label: "Coverage", href: "#coverage" },
+          { label: "Coverage", href: "/coverage" },
+          { label: "FAQ", href: "/faq" },
         ],
       },
       {
@@ -1121,6 +1143,60 @@ const LEGACY_BRAND_COPY: ReadonlyMap<string, string> = new Map([
 /** The current-brand equivalent of a legacy placeholder value, else `value`. */
 export function migrateLegacyBrandCopy(value: string): string {
   return LEGACY_BRAND_COPY.get(value) ?? value;
+}
+
+/**
+ * Nav and footer hrefs that used to scroll the homepage and now open a page of
+ * their own (`SITE_PAGE_PATHS` in `src/lib/site-pages.ts`). Stored `nav` /
+ * `footer` rows still hold the anchors, so the header and footer pass each
+ * link through `migrateLegacyNavHref` on render — the same approach as
+ * `migrateLegacyBrandCopy`, so the live rows work without an admin edit.
+ *
+ * The homepage sections keep their ids (`how`, `vehicles`, `coverage`, `faq`),
+ * and in-page links elsewhere may still target them.
+ */
+const LEGACY_SECTION_ANCHORS: ReadonlyMap<string, string> = new Map([
+  ["#how", "/how-it-works"],
+  ["#vehicles", "/vehicles"],
+  ["#coverage", "/coverage"],
+  ["#faq", "/faq"],
+]);
+
+/**
+ * The header's "For drivers" item used to go straight to the driver sign-up
+ * (`@driver-sign-up`); it now opens the `/drivers` page, which carries the
+ * sign-up button. Header nav only: the footer's "Become a driver" links keep
+ * going to the sign-up itself.
+ */
+const LEGACY_NAV_DRIVER_SIGN_UP = "@driver-sign-up";
+
+/** Where a link sits, for `migrateLegacyNavHref`. */
+export type LegacyHrefContext = "nav" | "footer";
+
+/** The current target of a legacy nav/footer href, else `href` unchanged. */
+export function migrateLegacyNavHref(
+  href: string,
+  context: LegacyHrefContext = "nav",
+): string {
+  const trimmed = href.trim();
+  const page = LEGACY_SECTION_ANCHORS.get(trimmed);
+  if (page !== undefined) {
+    return page;
+  }
+  if (context === "nav" && trimmed === LEGACY_NAV_DRIVER_SIGN_UP) {
+    return "/drivers";
+  }
+  return href;
+}
+
+/**
+ * An in-page anchor (`#price-a-load`) as a link to that section of the
+ * homepage, for chrome and shared content rendered on a page other than the
+ * homepage. A bare `#` (a placeholder) and every other href are unchanged.
+ */
+export function homepageAnchorHref(href: string): string {
+  const trimmed = href.trim();
+  return trimmed.startsWith("#") && trimmed.length > 1 ? `/${trimmed}` : href;
 }
 
 /**
@@ -1847,7 +1923,7 @@ function parseVehicleTypesContent(value: unknown): Parsed<VehicleTypesContent> {
 
   const optional = readOptionalStrings(
     record,
-    ["intro", "mediumDutyLabel", "heavyDutyLabel"],
+    ["intro", "mediumDutyLabel", "heavyDutyLabel", "seeMoreLabel"],
     "vehicle_types",
   );
   if ("error" in optional) {
@@ -1893,7 +1969,11 @@ function parseHowItWorksContent(value: unknown): Parsed<HowItWorksContent> {
     return { error: text.error };
   }
 
-  const optional = readOptionalStrings(record, ["aside"], "how_it_works");
+  const optional = readOptionalStrings(
+    record,
+    ["aside", "seeMoreLabel"],
+    "how_it_works",
+  );
   if ("error" in optional) {
     return { error: optional.error };
   }
@@ -1958,6 +2038,11 @@ function parseCoverageContent(value: unknown): Parsed<CoverageContent> {
     return { error: text.error };
   }
 
+  const optional = readOptionalStrings(record, ["seeMoreLabel"], "coverage");
+  if ("error" in optional) {
+    return { error: optional.error };
+  }
+
   const cities = readEntryArray(
     record,
     "cities",
@@ -1969,7 +2054,7 @@ function parseCoverageContent(value: unknown): Parsed<CoverageContent> {
     return { error: cities.error };
   }
 
-  return { data: { ...text.data, cities: cities.data } };
+  return { data: { ...text.data, ...optional.data, cities: cities.data } };
 }
 
 function parseFaqContent(value: unknown): Parsed<FaqContent> {
@@ -1985,7 +2070,7 @@ function parseFaqContent(value: unknown): Parsed<FaqContent> {
 
   const optional = readOptionalStrings(
     record,
-    ["supportLinkLabel", "supportLinkHref"],
+    ["supportLinkLabel", "supportLinkHref", "seeMoreLabel"],
     "faq",
   );
   if ("error" in optional) {

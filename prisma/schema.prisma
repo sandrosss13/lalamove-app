@@ -102,7 +102,7 @@ model User {
   // two gates in `src/lib/auth.ts` that enforce `isSuspended` refuse it, and
   // unlike a suspension nothing un-sets it — the unsuspend route does not
   // touch this column.
-  deactivatedAt   DateTime?
+  deactivatedAt DateTime?
 
   // Delivery-domain relations. Named relations are required because `User`
   // participates in the `Order` model twice (as client and as driver).
@@ -131,6 +131,13 @@ model User {
   // review verdict or a resolved support message.
   vehicleDocumentsReviewed VehicleDocument[] @relation("VehicleDocumentReviewer")
   supportMessagesResolved  SupportMessage[]  @relation("SupportMessageResolver")
+
+  // Website support chat (AI assistant): conversations this account started,
+  // the ones a staff member marked reviewed, and knowledge-base articles last
+  // edited by a staff member. All `SetNull` on the other end.
+  supportChatConversations SupportChatConversation[] @relation("SupportChatOwner")
+  supportChatsReviewed     SupportChatConversation[] @relation("SupportChatReviewer")
+  supportArticlesEdited    SupportArticle[]          @relation("SupportArticleEditor")
 
   /// Devices this account receives push notifications on — see `DeviceToken`.
   deviceTokens DeviceToken[]
@@ -213,6 +220,23 @@ enum UserRole {
 enum ClientAccountType {
   INDIVIDUAL
   BUSINESS
+}
+
+/// How a client pays for their orders. Snapshotted onto each `Order` as
+/// `Order.paymentType` at booking.
+///
+/// - `REGULAR` — the default: the client settles each order at checkout
+///   (`POST /api/orders/[id]/pay`), by card or — business only — pay later.
+/// - `INVOICE` — the client books without a card step: the order goes to
+///   drivers the moment it is created, the order-details PDF is emailed as the
+///   invoice, the company pays it by bank transfer after delivery, and staff
+///   record that transfer with "Mark invoice paid" on the admin order page.
+///   The driver is credited at completion and never waits for it. Only a zomo admin can switch a client to it
+///   (`PATCH /api/admin/users/clients/[userId]/payment-type`), and only a
+///   `BUSINESS` client can hold it — see `src/lib/orders/invoice-rules.ts`.
+enum ClientPaymentType {
+  REGULAR
+  INVOICE
 }
 
 /// Gender of an individual client, collected during profile verification.
@@ -551,17 +575,17 @@ enum GeorgianCity {
 /// pricing are data (seeded), not hardcoded UI constants, so they can be tuned without
 /// a code change. `code` is the stable identifier other tables and UI option lists key on.
 model VehicleTypeSpec {
-  id                String            @id @default(cuid())
-  code              String            @unique
-  label             String
-  category          VehicleCategory
-  maxPayloadKg      Float
-  cargoLengthM      Float
-  cargoWidthM       Float
+  id                 String            @id @default(cuid())
+  code               String            @unique
+  label              String
+  category           VehicleCategory
+  maxPayloadKg       Float
+  cargoLengthM       Float
+  cargoWidthM        Float
   /// `0` means "open / no height limit" (an open flatbed has no cargo box), not a
   /// literal zero-height constraint.
-  cargoHeightM      Float
-  loadingAccessType LoadingAccessType
+  cargoHeightM       Float
+  loadingAccessType  LoadingAccessType
   /// Which load spaces this vehicle type offers. Drives the client-facing body
   /// filter on the booking form, so the taxonomy owns the mapping rather than a
   /// literal table inside a component — a new vehicle type is filterable the
@@ -571,7 +595,7 @@ model VehicleTypeSpec {
   /// one body: a reefer can run its box dry, and a curtainsider opens along both
   /// sides. Empty by default, which reads as "offers no body the filter knows
   /// about" and simply hides the type from every filtered grid until seeded.
-  bodyTypes         ChassisType[]
+  bodyTypes          ChassisType[]
   /// Public Supabase Storage URL of a marketing photo for this vehicle class,
   /// set by a content manager from the back office (never by a driver, and
   /// never by the seed). It lives in the public `site-media` bucket, so the
@@ -587,7 +611,7 @@ model VehicleTypeSpec {
   /// Not to be confused with `Vehicle.photoUrls`, which holds the photos a
   /// driver uploads of their own specific vehicle into the separate
   /// `vehicle-photos` bucket. This one is a picture of the *class*.
-  imageUrl          String?
+  imageUrl           String?
   /// Whether this type appears on the public marketing surfaces built from
   /// `useLandingVehicleTypes` (homepage vehicle catalogue, homepage booking
   /// card, category tiles, city landing pages). Set by a content manager from
@@ -597,17 +621,30 @@ model VehicleTypeSpec {
   /// onboarding, vehicle forms, pricing, orders and the load board never read
   /// it, and it is unrelated to `visibleVehicleTypeWhere()`, which withholds a
   /// type from *every* surface until the fleet can serve it.
-  showOnHomepage    Boolean           @default(true)
+  showOnHomepage     Boolean           @default(true)
   /// Position of this type among the homepage cards of its own `category`
   /// (Medium / Heavy tab), ascending; ties fall back to `label`. Rewritten
   /// densely to `0..n-1` per category by the admin reorder endpoint. Marketing
   /// only — the booking form keeps its own cheapest-first order.
-  homepageSortOrder Int               @default(0)
-  pricingRule       PricingRule?
-  vehicles          Vehicle[]
-  orders            Order[]
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  homepageSortOrder  Int               @default(0)
+  /// Whether this type is listed on the public `/vehicles` page. Set from
+  /// Admin → Content → Vehicles. Marketing-only, independent of
+  /// `showOnHomepage`, and never read by booking, pricing or dispatch.
+  showOnVehiclesPage Boolean           @default(true)
+  /// Optional short marketing blurb for the `/vehicles` page, per language.
+  /// Display-only; null shows nothing.
+  descriptionEn      String?
+  descriptionKa      String?
+  /// Cooling temperature range in °C a refrigerated body holds, shown on the
+  /// `/vehicles` page. Either bound may be null (open-ended); both null means
+  /// "not stated". Display-only: cargo-fit and dispatch never read these.
+  minTempC           Float?
+  maxTempC           Float?
+  pricingRule        PricingRule?
+  vehicles           Vehicle[]
+  orders             Order[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 }
 
 /// The admin-editable catalogue of everyday items a client picks from in the
@@ -1024,6 +1061,33 @@ model BusinessApplicationVehicle {
 model DriverProfile {
   id               String            @id @default(cuid())
   userId           String            @unique
+  /// The number half of the driver's **Zomo ID** (`ZI-100003`, `ZE-…`, `ZB-…`,
+  /// or `ZBD-…` while on a fleet's roster). Permanent and unique across every
+  /// client, driver and guest: all three draw from the one sequence
+  /// `zomo_account_number_seq`. Only the number is stored — the prefix is
+  /// derived at display time from `accountType`/`companyId` by
+  /// `formatDriverZomoId` (`src/lib/zomo-id.ts`), so the letters follow the
+  /// account and the number never changes.
+  ///
+  /// Assigned by the **database default**, not by the application, so every
+  /// path that creates a driver (`/api/driver-profile`, the fleet's
+  /// `/api/logistics-company/drivers/register`, seeds) gets one with no code of
+  /// its own — and so does the old code still serving traffic while a deploy
+  /// migrates (see `Order.reference`). Never write it.
+  ///
+  /// **Why `autoincrement()` and not `dbgenerated("nextval(...)")`.** The
+  /// database default is `nextval('zomo_account_number_seq'::regclass)` on all
+  /// three tables — one *shared* sequence, created by
+  /// `20261212120000_zomo_ids`, not a per-table serial. But Prisma reads any
+  /// `nextval` default on an integer column back as an autoincrement, whatever
+  /// the sequence is called, so the `dbgenerated` spelling (even in the
+  /// normalised form `Order.reference` uses) reports as permanent drift in
+  /// `prisma migrate diff`, and `autoincrement()` reports none. Read it as
+  /// "the database numbers this column", not as "this table has its own
+  /// counter". Migrations here are hand-written, so nothing generates a
+  /// per-table sequence from this attribute; if one is ever generated with
+  /// `migrate dev`, check it did not.
+  zomoNumber      Int               @unique @default(autoincrement())
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   isOnline         Boolean           @default(false)
   city             GeorgianCity
@@ -1103,6 +1167,8 @@ model DriverProfile {
   withdrawals       Withdrawal[]
   walletEntries     WalletLedgerEntry[]
   walletCreditHolds WalletCreditHold[]
+  /// Refunds that charge this driver (`Refund.driverProfileId`).
+  refundCharges     Refund[]
 
   @@index([companyId])
 }
@@ -1385,6 +1451,15 @@ model DriverVehicleAssignment {
 model ClientProfile {
   id                 String            @id @default(cuid())
   userId             String            @unique
+  /// The number half of the client's **Zomo ID** — `IC-100001` for an
+  /// individual, `BC-100002` for a business; the prefix follows `accountType`
+  /// at display time (`formatClientZomoId`, `src/lib/zomo-id.ts`). Drawn by
+  /// the database default from `zomo_account_number_seq`, the sequence drivers
+  /// and guests share, so a number names exactly one account of any kind. Never
+  /// written by the application — see `DriverProfile.zomoNumber` for why the
+  /// default, not the code, is what assigns it, and why it is spelled
+  /// `autoincrement()` although the sequence is shared.
+  zomoNumber         Int               @unique @default(autoincrement())
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   accountType        ClientAccountType
   firstName          String?
@@ -1408,6 +1483,12 @@ model ClientProfile {
   /// When the client last answered the question themselves. `null` for a
   /// client who has only ever had the column default.
   marketingConsentAt DateTime?
+  /// `REGULAR` (pay each order at checkout) or `INVOICE` (book without paying,
+  /// invoiced by email, paid by bank transfer). Set only by staff in the admin
+  /// Clients list, and only to `INVOICE` for a `BUSINESS` account
+  /// (`clientPaymentTypeRefusal`). Read once per order, at booking, into
+  /// `Order.paymentType` — changing it never touches orders already placed.
+  paymentType        ClientPaymentType @default(REGULAR)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 }
@@ -1434,6 +1515,36 @@ model MarketingConsentEvent {
   createdAt DateTime               @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Someone who has booked **without an account**, identified by the phone they
+/// left at checkout — the holder of a guest's **Zomo ID**, `GC-100005`.
+///
+/// A guest has no `User` and no `ClientProfile`, so without this row there is
+/// nothing to hang a permanent number on. One row per distinct phone:
+/// `POST /api/orders/[id]/pay` upserts it by `phone` in the transaction that
+/// writes the order's `guestPhone`, and links the order through
+/// `Order.guestClientId`, so a returning guest who types the same number keeps
+/// the same `GC`. The phone is unverified (no OTP — see `Order.guestPhone`), so
+/// this is "the same number was typed", not "the same person"; the admin shows
+/// such a client as *Not authorized*.
+///
+/// Created on payment rather than on `POST /api/orders` because that is when a
+/// guest first gives a phone; an `INITIATED` guest order has none to key on.
+/// Contact names and email stay on each `Order` — they are what the guest
+/// typed for that booking and may differ between bookings.
+model GuestClient {
+  id         String   @id @default(cuid())
+  /// E.164, normalised by `normalizePhoneNumber` exactly as `Order.guestPhone`
+  /// is. Unique: it is the identity, and the upsert's conflict target.
+  phone      String   @unique
+  /// From `zomo_account_number_seq`, shared with `ClientProfile` and
+  /// `DriverProfile` — see `ClientProfile.zomoNumber`. Prefix always `GC`
+  /// (`formatGuestZomoId`, `src/lib/zomo-id.ts`).
+  zomoNumber Int      @unique @default(autoincrement())
+  createdAt  DateTime @default(now())
+
+  orders Order[]
 }
 
 /// A single freight job placed by a client and fulfilled either by an independent
@@ -1835,6 +1946,14 @@ model Order {
   guestPhone     String?
   guestEmail     String?
 
+  /// The guest's **Zomo ID** row (`GC-100005`) — see `GuestClient`. Linked by
+  /// `POST /api/orders/[id]/pay` in the transaction that writes `guestPhone`,
+  /// so it is null exactly when `guestPhone` is: on every account order and on
+  /// a guest order not yet paid. `SetNull` so the row can be removed without
+  /// taking order history with it.
+  guestClientId String?
+  guestClient   GuestClient? @relation(fields: [guestClientId], references: [id], onDelete: SetNull)
+
   /// The language the client was reading the site in when they paid — the
   /// language every email about this order is written in
   /// (`src/lib/email/order-emails/send.ts`). Written by
@@ -1925,6 +2044,51 @@ model Order {
   // see the field, so an individual's order always has null here.
   purchaseOrderRef String?
 
+  /// How this order is paid, snapshotted server-side by `POST /api/orders` from
+  /// the client's `ClientProfile.paymentType` at the moment of booking
+  /// (`orderPaymentTypeFor`, `src/lib/orders/invoice-rules.ts`): `INVOICE` only
+  /// for a `BUSINESS` profile set to `INVOICE` then; a guest is always
+  /// `REGULAR`. Never taken from the browser, and never changed afterwards.
+  ///
+  /// An `INVOICE` order is created with `paymentMethodType: BANK_TRANSFER` and
+  /// a `PENDING` `Payment` (provider `"invoice"`) and is settled to `PENDING`
+  /// at once — no checkout. `POST /api/orders/[id]/pay` refuses it. Invoice
+  /// is post-payment: the job credits the driver's wallet on completion with
+  /// no gateway confirmation (`walletCreditDecisionFor`, rule 2). "Mark
+  /// invoice paid" in admin only records the company's transfer — `Payment`
+  /// `PAID`, `paidAt`, bank reference — with no wallet effect
+  /// (`markInvoicePaid`, `src/lib/orders/invoice-payment.ts`).
+  paymentType ClientPaymentType @default(REGULAR)
+  /// When the invoice email (the order confirmation with the order-details PDF
+  /// attached) was last accepted by the email provider. `null` until then —
+  /// including when the send failed, which never fails the booking — so the
+  /// admin order page can show it and offer "Resend invoice". Always `null`
+  /// on a `REGULAR` order.
+  invoiceSentAt DateTime?
+
+  /// Lifecycle times, each written by the same statement that makes the
+  /// transition (the rule lives in `src/lib/orders/lifecycle-times.ts`):
+  ///
+  /// - `claimedAt`: the order left the open market — a company claimed it
+  ///   (`PENDING -> CLAIMED`) or a driver took it (`PENDING -> ACCEPTED`,
+  ///   `claimOrderForDriver`; a driver's claim is also its acceptance, so both
+  ///   columns get the same instant).
+  /// - `acceptedAt`: the order got its driver and vehicle — a driver's own
+  ///   claim, or a company dispatching its claimed order (`CLAIMED ->
+  ///   ACCEPTED`).
+  /// - `cancelledAt`: the order was cancelled (client cancel of an unpaid
+  ///   order, company cancel).
+  ///
+  /// Nothing moves an order back to `PENDING` today; should something do so,
+  /// it clears `claimedAt` and `acceptedAt` (see the rule module), so the
+  /// columns always describe the current claim. Null on every order that has
+  /// not made the transition — and on every order made it before these
+  /// columns existed: there is no reliable source to backfill them from
+  /// (`updatedAt` is overwritten by any later write).
+  claimedAt   DateTime?
+  acceptedAt  DateTime?
+  cancelledAt DateTime?
+
   inTransitAt    DateTime?
   completedAt    DateTime?
   /// DEPRECATED, historic only: loading/unloading minutes once reported at
@@ -1973,6 +2137,8 @@ model Order {
   /// `JOB_OVERTIME` — and the hold written when it was deliberately skipped.
   walletEntries    WalletLedgerEntry[]
   walletCreditHold WalletCreditHold?
+  /// Money staff returned to the client, recorded by hand (`Refund`).
+  refunds          Refund[]
 
   /// Proof of delivery, part two: the recipient's signature, as the object path
   /// of a PNG in the **private** `delivery-proofs` Storage bucket — a path, not
@@ -1998,6 +2164,7 @@ model Order {
 
   @@index([clientId])
   @@index([driverId])
+  @@index([guestClientId])
   @@index([companyId])
   @@index([vehicleId])
   // Indexed because of `onDelete: SetNull`: without it Postgres sequentially
@@ -2328,6 +2495,11 @@ model DeviceToken {
 enum DriverNotificationType {
   LOAD_OFFER
   ROUTE_ALERT
+  /// An order assigned to (or claimed by) the recipient was cancelled by Zomo
+  /// staff. `data` is `{ type: "ORDER_CANCELLED", orderId }`. Appended after
+  /// the driver app shipped: an app that does not know it shows the entry's
+  /// `title`/`body` and has nothing to open on tap.
+  ORDER_CANCELLED
 }
 
 /// One entry in a driver's in-app notification inbox
@@ -2887,6 +3059,10 @@ model Payment {
   orderId           String        @unique
   order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   provider          String
+  /// The provider's own id for the payment. For an invoice order
+  /// (`provider: "invoice"`) it is the bank transfer reference staff typed
+  /// when marking the invoice paid, if any — free text, not unique, because
+  /// one transfer can pay several invoices.
   providerPaymentId String?
   amount            Float
   status            PaymentStatus @default(PENDING)
@@ -2895,12 +3071,14 @@ model Payment {
   updatedAt         DateTime      @updatedAt
 
   /// **Funds confirmed received by a payment gateway** — the only fact that
-  /// lets a job credit a driver's wallet. Deliberately distinct from `status`
+  /// lets a card job credit a driver's wallet. Deliberately distinct from `status`
   /// and `provider`: with no gateway integrated, `POST /api/orders/[id]/pay`
   /// writes `PAID` for a card without charging anything and `provider: "none"`,
-  /// so neither proves money arrived. Null on every row until a real gateway
-  /// exists. Written by exactly one function, `confirmGatewayPayment`
-  /// (`src/lib/orders/payment-settlement.ts`), and never by a route.
+  /// so neither proves money arrived. Null on every card row until a real
+  /// gateway exists. An invoice order's payment is never confirmed here: it
+  /// credits the driver on completion without one (`walletCreditDecisionFor`).
+  /// Written by exactly one function, `confirmGatewayPayment`
+  /// (`src/lib/orders/payment-settlement.ts`), and never directly by a route.
   gatewayConfirmedAt DateTime?
   /// Which gateway confirmed, e.g. `"tbc-pay"`. Never `"none"`.
   gatewayName        String?
@@ -2917,7 +3095,15 @@ model Payment {
   cardBrand String?
   cardLast4 String?
 
+  /// Retrieval reference number (RRN) from the acquiring bank: the bank's own
+  /// reference for the card transaction, the one bank statements and dispute
+  /// requests quote. Written by a future gateway integration; null on every
+  /// row until one exists. Not unique — the bank's guarantee, not ours.
+  /// Indexed for the admin Orders list's "Bank RRN" filter.
+  bankRrn String?
+
   @@unique([gatewayName, gatewayReference])
+  @@index([bankRrn])
 }
 
 /**
@@ -3048,7 +3234,10 @@ enum WalletEntryType {
   WITHDRAWAL
   /// A paid withdrawal whose transfer was returned. Credit.
   WITHDRAWAL_REVERSAL
-  /// A manual correction by staff, with a reason. Either sign.
+  /// A manual correction by staff, with a reason. Either sign. Also the
+  /// debit that charges a driver for a refund (`refundId` set, reason
+  /// "Refund RF-… for GE-…"), so the driver app shows it as the adjustment it
+  /// already knows rather than as a type it has never seen.
   ADJUSTMENT
 }
 
@@ -3077,6 +3266,13 @@ model WalletLedgerEntry {
   reason       String?
   /// `User.id` of the staff member, for entries a person caused.
   createdById  String?
+  /// The refund whose driver charge this entry is (an `ADJUSTMENT` debit,
+  /// posted when the refund is marked completed). Unique: one refund charges
+  /// its driver at most once, however often "complete" is pressed. `orderId`
+  /// stays null on these rows — `(orderId, type)` is unique, and one order may
+  /// have several refunds; the order is reached through the refund.
+  refundId     String?     @unique
+  refund       Refund?     @relation(fields: [refundId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
 
@@ -3218,4 +3414,188 @@ model CrmSurveyResponse {
   createdAt DateTime  @default(now())
 
   @@index([surveyId])
+}
+
+/// Where a website support-chat conversation stands for staff.
+///
+/// `OPEN` — the assistant is handling it (nothing for staff to do).
+/// `NEEDS_REVIEW` — the assistant could not answer something and said so; the
+/// conversation shows in admin → Support → Chats so staff can read it and add
+/// a knowledge-base article that fills the gap.
+/// `REVIEWED` — a staff member has looked at it.
+enum SupportChatStatus {
+  OPEN
+  NEEDS_REVIEW
+  REVIEWED
+}
+
+/// Who wrote a support-chat turn.
+enum SupportChatRole {
+  USER
+  ASSISTANT
+}
+
+/// One conversation in the website support chat (the AI assistant on zomo.ge).
+///
+/// Anyone may chat: `visitorId` is a random id kept in a cookie, and `userId` is
+/// set when the visitor is signed in (it lets the assistant look up that
+/// account's own orders, and nobody else's).
+model SupportChatConversation {
+  id String @id @default(cuid())
+
+  /// Random id from the `zomo_chat_vid` cookie; ties anonymous turns together.
+  visitorId String
+  userId    String?
+  user      User?   @relation("SupportChatOwner", fields: [userId], references: [id], onDelete: SetNull)
+
+  locale ContentLocale
+
+  status         SupportChatStatus @default(OPEN)
+  /// The assistant's own one-line summary of what it could not answer.
+  escalationNote String?
+  escalatedAt    DateTime?
+
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   User?     @relation("SupportChatReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  messageCount  Int      @default(0)
+  lastMessageAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages SupportChatMessage[]
+
+  @@index([status, lastMessageAt])
+  @@index([visitorId])
+  @@index([userId])
+}
+
+/// One visible turn of a support chat.
+///
+/// `content` is the text shown in the chat. `apiMessages` is what this turn
+/// appended to the Claude API conversation, verbatim (a USER turn: the one user
+/// message; an ASSISTANT turn: every assistant/tool-result message of the tool
+/// loop, thinking blocks included). Replaying the turns' `apiMessages` in order
+/// rebuilds the exact, append-only history the API expects.
+model SupportChatMessage {
+  id             String                  @id @default(cuid())
+  conversationId String
+  conversation   SupportChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role        SupportChatRole
+  content     String
+  apiMessages Json
+
+  inputTokens  Int?
+  outputTokens Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+/// A knowledge-base article the support-chat assistant answers from, edited in
+/// admin → Support → Knowledge base. Every published article is given to the
+/// assistant in both languages; it answers only from these (plus the visitor's
+/// own orders), never from guesses.
+model SupportArticle {
+  id String @id @default(cuid())
+
+  /// Short grouping label shown in admin, e.g. "Pricing", "Payments".
+  category String @default("General")
+
+  titleKa String
+  titleEn String
+  /// Plain text / light Markdown.
+  bodyKa  String
+  bodyEn  String
+
+  published Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  updatedById String?
+  updatedBy   User?   @relation("SupportArticleEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, sortOrder])
+}
+
+/// Where a `Refund` stands.
+enum RefundStatus {
+  /// Recorded by staff; the money is not yet back with the client.
+  PENDING
+  /// Staff confirmed the client has the money back. Final. A driver charge is
+  /// posted to the wallet at this moment, never before.
+  COMPLETED
+  /// Voided while pending (recorded by mistake). Final; counts towards no cap.
+  CANCELLED
+}
+
+/// Money returned to the client of an order, **recorded by hand** by staff on
+/// the admin order page — there is no payment gateway to refund through, so
+/// this row is the record of a transfer made outside the system.
+///
+/// Rules (`src/lib/orders/refund-rules.ts`, pure):
+/// - only an order whose `Payment.status` is `PAID` can be refunded;
+/// - several partial refunds are allowed, but the sum of the order's
+///   non-`CANCELLED` refunds never exceeds what the client paid (the admin
+///   "Total paid", `adminOrderMoney(order).paidAmount`);
+/// - `driverChargeAmount`, when set, is taken from the driver's wallet: never
+///   more than the driver earned on the order (`driverPayout +
+///   overtimeDriverPayout`) less the order's other non-`CANCELLED` charges,
+///   and only for a job whose pay goes to that driver's own wallet (a
+///   completed, non-cash job of an independent driver — not a fleet's job).
+///   The debit is an `ADJUSTMENT` `WalletLedgerEntry` (`refundId` unique)
+///   posted when the refund is `COMPLETED`, exactly once;
+/// - once the order's `COMPLETED` refunds reach the paid total, its
+///   `Payment.status` becomes `REFUNDED`. A partial refund leaves it `PAID`.
+///
+/// Amounts are GEL floats, like every `Order` money column; the rules compare
+/// them in integer tetri. Every create/complete/void writes an `AuditLog` row
+/// against the order (`refund.create` / `refund.complete` / `refund.cancel`).
+model Refund {
+  id String @id @default(cuid())
+
+  /// Human-readable `RF-10001`, from `refund_reference_seq` (starting at
+  /// 10001). Spelled as Postgres normalises it, for the reason
+  /// `Order.reference` records.
+  reference String @unique @default(dbgenerated("('RF-'::text || nextval('refund_reference_seq'::regclass))"))
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  /// Short label staff give the refund, e.g. "Damaged chair".
+  title  String
+  /// Why the money is returned. Internal; not shown to the client.
+  reason String
+  /// GEL returned to the client. Always > 0.
+  amount Float
+
+  /// GEL charged to the driver, or null for none. Always > 0 when set.
+  driverChargeAmount Float?
+  /// The driver charged: the order's driver when the refund was created. Set
+  /// exactly when `driverChargeAmount` is.
+  driverProfileId    String?
+  driverProfile      DriverProfile? @relation(fields: [driverProfileId], references: [id], onDelete: Restrict)
+
+  status RefundStatus @default(PENDING)
+
+  /// `User.id` of the staff member who recorded it / completed it / voided it.
+  createdById   String
+  completedById String?
+  cancelledById String?
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  cancelledAt DateTime?
+
+  /// The driver charge's ledger debit, once completed.
+  ledgerEntry WalletLedgerEntry?
+
+  @@index([orderId, createdAt])
+  @@index([driverProfileId])
 }

@@ -19,6 +19,7 @@ import {
   loadFits,
   type LoadDimensions,
 } from "@/lib/orders/vehicle-fit";
+import { orderLifecycleTimes } from "@/lib/orders/lifecycle-times";
 import { prisma } from "@/lib/prisma";
 
 /** What a successful claim answers with: the order's carrier-side fields. */
@@ -420,6 +421,7 @@ export async function claimOrderForDriver(
       driverId: userId,
       vehicleId: vehicle.id,
       status: OrderStatus.ACCEPTED,
+      ...orderLifecycleTimes("DRIVER_CLAIM"),
       driverClaimedAs:
         driverProfile.companyId === null
           ? DriverClaimCapacity.INDEPENDENT

@@ -28,6 +28,14 @@ import orderTracking from "./orderTracking.json";
 import orders from "./orders.json";
 import savedAddresses from "./savedAddresses.json";
 import serviceLanding from "./serviceLanding.json";
+import sitePages from "./sitePages.json";
+import faqPage from "./faqPage.json";
+import coveragePage from "./coveragePage.json";
+import driversPage from "./driversPage.json";
+import vehiclesCatalogue from "./vehiclesCatalogue.json";
+import howItWorksPage from "./howItWorksPage.json";
+import sitePageShell from "./sitePageShell.json";
+import supportChat from "./supportChat.json";
 import wallet from "./wallet.json";
 
 const messages = {
@@ -52,6 +60,14 @@ const messages = {
   orders,
   savedAddresses,
   serviceLanding,
+  sitePages,
+  faqPage,
+  coveragePage,
+  driversPage,
+  vehiclesCatalogue,
+  howItWorksPage,
+  sitePageShell,
+  supportChat,
   wallet,
 };
 

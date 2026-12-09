@@ -1,0 +1,92 @@
+{
+  "searchLabel": "Search questions",
+  "searchPlaceholder": "Search, e.g. price, helper, tracking",
+  "categoriesLabel": "Question categories",
+  "allQuestions": "All questions",
+  "noResults": "No questions match “{query}”. Try another word, or ask us below.",
+  "categories": {
+    "general": "General",
+    "prices": "Prices",
+    "booking": "Booking",
+    "vehicles": "Vehicles",
+    "drivers": "Drivers",
+    "tracking": "Tracking",
+    "business": "Business"
+  },
+  "questions": {
+    "prices": {
+      "priceChange": {
+        "question": "Can the price change after I book?",
+        "answer": "No. The price is recalculated the same way when you place the order, so the price you see is the price you pay. Drivers don't bid, and the price isn't negotiated at the door."
+      },
+      "helpersFloors": {
+        "question": "Do helpers and floors cost extra?",
+        "answer": "Yes, and they're priced up front. Add helpers and the floors at pickup and drop-off when you book, and they appear in the price before you confirm."
+      },
+      "vat": {
+        "question": "Is VAT included?",
+        "answer": "Yes. Every price on zomo includes VAT, and the order document shows the VAT amount separately."
+      }
+    },
+    "booking": {
+      "howToBook": {
+        "question": "How do I book a delivery?",
+        "answer": "Enter the pickup and drop-off addresses, choose what you're moving and a vehicle rated for it, add helpers if you need them, check the price and confirm."
+      },
+      "priceBeforeConfirm": {
+        "question": "Do I see the price before I confirm?",
+        "answer": "Yes. Before you confirm, the booking shows an itemised price for your route, the vehicle and any helpers and floors. That is the price you pay."
+      }
+    },
+    "vehicles": {
+      "refrigerated": {
+        "question": "Do you have refrigerated vehicles?",
+        "answer": "Yes. Refrigerated vehicle types show their temperature range on the Vehicles page.",
+        "link": "See refrigerated vehicles"
+      },
+      "loadingHelp": {
+        "question": "Can someone help with loading?",
+        "answer": "Yes. Add helpers when you book. They're priced up front and included in the price you see."
+      }
+    },
+    "drivers": {
+      "whoIsComing": {
+        "question": "Will I know who is coming?",
+        "answer": "Yes. Once a driver accepts your order, you see the driver, the vehicle and its plate number."
+      }
+    },
+    "tracking": {
+      "live": {
+        "question": "Can I see where the driver is?",
+        "answer": "Yes. Once a driver accepts your order, you can follow the vehicle live on a map."
+      },
+      "share": {
+        "question": "Can someone else follow the delivery?",
+        "answer": "Yes. Share the tracking link, and whoever opens it can follow the delivery — no account needed."
+      },
+      "proof": {
+        "question": "How do I know the cargo was delivered?",
+        "answer": "At drop-off the driver records proof of delivery — the recipient's signature and photos — and it is saved to your order."
+      }
+    },
+    "business": {
+      "company": {
+        "question": "Can I order as a company?",
+        "answer": "Yes. Open a business account with your company's legal name, VAT ID and legal address. They are printed on your order documents."
+      },
+      "invoice": {
+        "question": "Do I get an invoice?",
+        "answer": "Every order has an “Order details / invoice” PDF with your company details, the carrier, the route, the cargo, the services and the total, with VAT shown separately. You can download it in Georgian or English."
+      }
+    }
+  },
+  "help": {
+    "title": "Still have a question?",
+    "text": "Write to our support team and we'll get back to you."
+  },
+  "ready": {
+    "title": "Ready when you are",
+    "text": "See an itemised price for your route before you book.",
+    "cta": "Book a delivery"
+  }
+}

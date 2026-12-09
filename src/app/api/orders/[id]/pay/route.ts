@@ -14,6 +14,7 @@ import { toContentLocale } from "@/i18n/routing";
 import { auth } from "@/lib/auth";
 import { sendOrderEmail } from "@/lib/email/order-emails/send";
 import { readGuestOrderToken } from "@/lib/orders/guest-access";
+import { payRouteRefusesOrder } from "@/lib/orders/invoice-rules";
 import { ownedOrderWhere } from "@/lib/orders/load-accessible-order";
 import { parsePayOrderBody, type PayerKind } from "@/lib/orders/pay-input";
 import { settleOrderPayment } from "@/lib/orders/payment-settlement";
@@ -106,6 +107,7 @@ export async function POST(
       price: true,
       serviceLevelAdjustment: true,
       vatAmount: true,
+      paymentType: true,
     },
   });
 
@@ -113,6 +115,20 @@ export async function POST(
     return NextResponse.json(
       { error: t("common.shared.orderNotFound") },
       { status: 404 },
+    );
+  }
+
+  // An invoice order is paid by bank transfer against the emailed invoice and
+  // was settled when it was booked; it never takes a card or "pay later" here
+  // (`payRouteRefusesOrder`). Refused before anything else is read or
+  // written, whatever its status.
+  if (payRouteRefusesOrder(order)) {
+    return NextResponse.json(
+      {
+        error: t("errors.ordersPay.paidByInvoice"),
+        code: "PAID_BY_INVOICE",
+      },
+      { status: 409 },
     );
   }
 
@@ -258,6 +274,43 @@ export async function POST(
 
     if (count === 0) {
       return false;
+    }
+
+    // The guest's Zomo ID (`GC-…`, see `GuestClient`): one row per phone, so a
+    // guest who books again with the same number keeps the same ID. After the
+    // claim above rather than before it, so a lost race never mints a guest
+    // for an order it did not pay.
+    //
+    // Race-safe because Prisma runs this as a native
+    // `INSERT … ON CONFLICT ("phone") DO UPDATE` — the `where` names one unique
+    // field with the same value `create` writes, and nothing is nested — so two
+    // first-time guests paying with one phone at once both land on one row
+    // instead of one of them failing on the unique index (which would abort
+    // this whole transaction, payment included). The `update` rewrites the
+    // phone with itself only to keep it a `DO UPDATE`, which returns the
+    // existing row; the number is assigned by the database default.
+    //
+    // Looked up first, because the insert half evaluates the default — and so
+    // burns a sequence number — even when it then conflicts. Without the read,
+    // every repeat booking by a known guest would leave a gap in the numbers.
+    if (guestContact) {
+      const guest =
+        (await tx.guestClient.findUnique({
+          where: { phone: guestContact.phone },
+          select: { id: true },
+        })) ??
+        (await tx.guestClient.upsert({
+          where: { phone: guestContact.phone },
+          create: { phone: guestContact.phone },
+          update: { phone: guestContact.phone },
+          select: { id: true },
+        }));
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: { guestClientId: guest.id },
+        select: { id: true },
+      });
     }
 
     await tx.payment.upsert({

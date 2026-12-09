@@ -50,6 +50,10 @@ const SUCCESS_ORDER_SELECT = {
   serviceLevelAdjustment: true,
   vatAmount: true,
   paymentMethodType: true,
+  // An invoice client's order is paid by bank transfer against the emailed
+  // invoice: named as such, and never told it was settled at checkout.
+  paymentType: true,
+  invoiceSentAt: true,
   savedCard: { select: { brand: true, last4: true } },
   // `cardBrand`/`cardLast4` are a guest's one-off card: there is no saved card
   // to read them from on a guest order.
@@ -145,8 +149,10 @@ export default async function CheckoutSuccessPage({
   // How they settled, named the way the client chose it. `paymentMethodType` is
   // nullable on the column — orders placed before the payment step existed have
   // none — so the absent case says so rather than printing a blank.
-  const methodLabel =
-    order.paymentMethodType === null
+  const isInvoice = order.paymentType === "INVOICE";
+  const methodLabel = isInvoice
+    ? t("invoice")
+    : order.paymentMethodType === null
       ? t("notRecorded")
       : order.savedCard && order.paymentMethodType === "CARD"
         ? `${order.savedCard.brand} ${maskedCardNumber(order.savedCard.last4)}`
@@ -161,8 +167,14 @@ export default async function CheckoutSuccessPage({
   // no money has moved — and a `PENDING` one is Pay later, genuinely outstanding
   // until the driver is done. Anything else (a row that is missing on a legacy
   // order, or a status this flow does not write) gets no claim made about it.
-  const paymentNote =
-    order.payment?.status === PaymentStatus.PAID
+  //
+  // An invoice order says how it is paid instead — and only claims the
+  // invoice was emailed once the provider has accepted it (`invoiceSentAt`).
+  const paymentNote = isInvoice
+    ? order.invoiceSentAt
+      ? t("paidByInvoiceEmailed")
+      : t("paidByInvoiceSending")
+    : order.payment?.status === PaymentStatus.PAID
       ? t("settledAtCheckout")
       : order.payment?.status === PaymentStatus.PENDING
         ? t("dueAfterDelivery")

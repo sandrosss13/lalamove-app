@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import type { AdminRole } from "@prisma/client";
+import type { AdminRole, Prisma } from "@prisma/client";
 
 // Type-only import, so nothing of the sibling route's module reaches this one
 // at runtime — it is erased at compile time. Sharing the wire shape with the
@@ -10,8 +10,20 @@ import type { AdminVehiclePhotoRow } from "@/app/api/admin/content/vehicle-photo
 import { authorizeAdminApi } from "@/lib/admin/api-auth";
 import { writeAuditLog } from "@/lib/admin/audit";
 import { revalidateHomePage } from "@/lib/admin/home-page-data";
-import { ADMIN_VEHICLE_PHOTO_SELECT } from "@/lib/admin/vehicle-photos";
+import {
+  ADMIN_VEHICLE_PHOTO_SELECT,
+  SPEC_EDIT_ROLES,
+} from "@/lib/admin/vehicle-photos";
 import { prisma } from "@/lib/prisma";
+import {
+  BODY_TYPES,
+  LOADING_ACCESS_TYPES,
+  VEHICLES_PAGE_FIELD_KEYS,
+  VEHICLE_SPEC_FIELD_KEYS,
+  parseVehicleSpecFields,
+  parseVehiclesPageFields,
+  type VehicleFieldError,
+} from "@/lib/vehicles-page";
 
 /**
  * Staff who may attach or clear a vehicle type's marketing photo. Stated per
@@ -71,6 +83,8 @@ type VehiclePhotoUpdate = {
 const WRITABLE_KEYS: ReadonlySet<string> = new Set([
   "imageUrl",
   "showOnHomepage",
+  ...VEHICLES_PAGE_FIELD_KEYS,
+  ...VEHICLE_SPEC_FIELD_KEYS,
 ]);
 
 /**
@@ -117,21 +131,18 @@ function parseImageUrl(
 
 /**
  * Hand-rolled body validation, consistent with the rest of the API (the project
- * deliberately uses no validation library).
+ * deliberately uses no validation library). Covers the homepage fields only;
+ * the `/vehicles` page fields and the physical spec are validated by
+ * `parseVehiclesPageFields` / `parseVehicleSpecFields` (`src/lib/vehicles-page.ts`)
+ * once the row is loaded.
  *
- * **`imageUrl` and `showOnHomepage` are the only writable columns on this
- * endpoint, and that is the whole reason it exists separately from anything
- * else that could edit a `VehicleTypeSpec`.** Both are marketing-only: the
- * photo on the public card, and whether the public marketing surfaces show the
- * type at all (homepage order is set through the sibling `reorder` endpoint).
- * The rest of the model is operational data: `label` appears in the booking
- * picker and on every order; `category` decides which cargo categories may
- * select the vehicle; `maxPayloadKg` and the three cargo dimensions drive order
- * matching; `loadingAccessType` is a capability claim made to clients; the 1-1
- * `PricingRule` is what `src/lib/pricing.ts` charges. A `CONTENT_MANAGER` sets
- * marketing presentation — not the fleet's physical specification and not its
- * rates. Specifications change through `prisma/seed.ts`, never through the back
- * office.
+ * Writable here: the homepage presentation (`imageUrl`, `showOnHomepage`),
+ * the `/vehicles` page fields (`showOnVehiclesPage`, the two blurbs, the
+ * cooling range) and — for `SPEC_EDIT_ROLES` only — the physical spec
+ * (`maxPayloadKg`, the cargo dimensions, `loadingAccessType`, `bodyTypes`).
+ * Never writable: `code` (other tables and the UI key on it), `label`,
+ * `category` (decides which cargo categories may select the vehicle) and the
+ * 1-1 `PricingRule` (edited under Pricing).
  */
 function parseUpdateBody(
   body: unknown,
@@ -160,7 +171,7 @@ function parseUpdateBody(
 
   // An empty object would be a successful no-op write and an audit entry that
   // records nothing; refuse it so a broken client is noticed.
-  if (!("imageUrl" in record) && !("showOnHomepage" in record)) {
+  if (Object.keys(record).length === 0) {
     return { error: t("errors.adminContentVehiclePhotos.nothingToUpdate") };
   }
 
@@ -188,19 +199,71 @@ function parseUpdateBody(
   return { data };
 }
 
+/** A field error from `src/lib/vehicles-page.ts`, in the admin's language. */
+function translateFieldError(
+  error: VehicleFieldError,
+  t: RequestTranslator,
+): string {
+  const prefix = "errors.adminContentVehiclePhotos";
+  switch (error.code) {
+    case "notBoolean":
+      return t(`${prefix}.fieldMustBeBoolean`, { field: error.field });
+    case "descriptionInvalid":
+      return t(`${prefix}.descriptionInvalid`, {
+        field: error.field,
+        max: error.max,
+      });
+    case "temperatureInvalid":
+      return t(`${prefix}.temperatureInvalid`, {
+        field: error.field,
+        min: error.min,
+        max: error.max,
+      });
+    case "temperatureOrder":
+      return t(`${prefix}.temperatureOrder`);
+    case "specNumberInvalid":
+      return t(`${prefix}.specNumberInvalid`, {
+        field: error.field,
+        max: error.max,
+      });
+    case "heightInvalid":
+      return t(`${prefix}.heightInvalid`, { max: error.max });
+    case "loadingAccessInvalid":
+      return t(`${prefix}.loadingAccessInvalid`, {
+        options: LOADING_ACCESS_TYPES.join(", "),
+      });
+    case "bodyTypesInvalid":
+      return t(`${prefix}.bodyTypesInvalid`, {
+        options: BODY_TYPES.join(", "),
+      });
+  }
+}
+
+/** Only the keys of `data` whose value is not `undefined`. */
+function definedEntries<T extends object>(data: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
 /**
  * PATCH /api/admin/content/vehicle-photos/[id] — set or clear the marketing
  * photo on one vehicle type, and/or show or hide it on the homepage.
  *
- * Body: `{ imageUrl?: string | null, showOnHomepage?: boolean }`, at least one
- * key. Nothing about the vehicle's payload, dimensions, loading access or
- * pricing can be reached from here — see `parseUpdateBody` for why that
- * boundary is enforced rather than merely documented.
+ * Body: any non-empty subset of `imageUrl`, `showOnHomepage`,
+ * `showOnVehiclesPage`, `descriptionEn`, `descriptionKa`, `minTempC`,
+ * `maxTempC` and — for `SPEC_EDIT_ROLES` only (403 otherwise) —
+ * `maxPayloadKg`, `cargoLengthM`, `cargoWidthM`, `cargoHeightM`,
+ * `loadingAccessType`, `bodyTypes`. Pricing is never reachable from here.
  *
  * **Changes go live the moment this returns.** `GET /api/vehicle-types` is
- * public and uncached; a `VehicleTypeSpec` has no draft state. Hiding a type
- * affects only the marketing surfaces built from `useLandingVehicleTypes` —
- * the type stays bookable from the signed-in booking form.
+ * public and uncached; a `VehicleTypeSpec` has no draft state, and nothing
+ * caches the taxonomy server-side (`class-serviceability`, the load board,
+ * `POST /api/orders` and dispatch all read it fresh). A spec change therefore
+ * applies to the very next booking, cargo-fit check and dispatch match.
+ * This write touches the `VehicleTypeSpec` row only — no `Order` is
+ * modified. Hiding a type affects only the marketing surfaces — it stays
+ * bookable from the booking form.
  */
 export async function PATCH(
   request: Request,
@@ -246,13 +309,58 @@ export async function PATCH(
   }
 
   const { imageUrl, showOnHomepage } = parsed.data;
+  const record = rawBody as Record<string, unknown>;
+
+  const pageFields = parseVehiclesPageFields(record, existing);
+  if ("error" in pageFields) {
+    return NextResponse.json(
+      { error: translateFieldError(pageFields.error, t) },
+      { status: 400 },
+    );
+  }
+
+  const wantsSpecChange = VEHICLE_SPEC_FIELD_KEYS.some((key) => key in record);
+  if (
+    wantsSpecChange &&
+    !SPEC_EDIT_ROLES.includes(authorized.context.systemUserProfile.adminRole)
+  ) {
+    return NextResponse.json(
+      { error: t("errors.adminContentVehiclePhotos.specEditForbidden") },
+      { status: 403 },
+    );
+  }
+
+  const specFields = parseVehicleSpecFields(record);
+  if ("error" in specFields) {
+    return NextResponse.json(
+      { error: translateFieldError(specFields.error, t) },
+      { status: 400 },
+    );
+  }
+
+  const page = pageFields.data;
+  const spec = specFields.data;
 
   const updated = await prisma.vehicleTypeSpec.update({
     where: { id },
     // The writable columns are named literally rather than spread from the
-    // parsed object, so no future edit can widen what this endpoint writes by
+    // parsed objects, so no future edit can widen what this endpoint writes by
     // widening what it parses. `undefined` leaves a column untouched.
-    data: { imageUrl, showOnHomepage },
+    data: {
+      imageUrl,
+      showOnHomepage,
+      showOnVehiclesPage: page.showOnVehiclesPage,
+      descriptionEn: page.descriptionEn,
+      descriptionKa: page.descriptionKa,
+      minTempC: page.minTempC,
+      maxTempC: page.maxTempC,
+      maxPayloadKg: spec.maxPayloadKg,
+      cargoLengthM: spec.cargoLengthM,
+      cargoWidthM: spec.cargoWidthM,
+      cargoHeightM: spec.cargoHeightM,
+      loadingAccessType: spec.loadingAccessType,
+      bodyTypes: spec.bodyTypes,
+    },
     select: ADMIN_VEHICLE_PHOTO_SELECT,
   });
 
@@ -288,9 +396,52 @@ export async function PATCH(
     });
   }
 
+  const pageChanges = definedEntries(page);
+  if (Object.keys(pageChanges).length > 0) {
+    await writeAuditLog({
+      actorId: authorized.context.actorId,
+      action: "vehicle_type.vehicles_page_update",
+      entityType: "VehicleTypeSpec",
+      entityId: existing.id,
+      metadata: {
+        code: existing.code,
+        previous: Object.fromEntries(
+          Object.keys(pageChanges).map((key) => [
+            key,
+            existing[key as keyof typeof pageChanges] ?? null,
+          ]),
+        ),
+        next: pageChanges,
+      } as Prisma.InputJsonValue,
+    });
+  }
+
+  // Both ends recorded: a spec change alters cargo-fit and dispatch for every
+  // later booking, so the log has to show exactly what it was before.
+  const specChanges = definedEntries(spec);
+  if (Object.keys(specChanges).length > 0) {
+    await writeAuditLog({
+      actorId: authorized.context.actorId,
+      action: "vehicle_type.spec_update",
+      entityType: "VehicleTypeSpec",
+      entityId: existing.id,
+      metadata: {
+        code: existing.code,
+        previous: Object.fromEntries(
+          Object.keys(specChanges).map((key) => [
+            key,
+            existing[key as keyof typeof specChanges],
+          ]),
+        ),
+        next: specChanges,
+      } as Prisma.InputJsonValue,
+    });
+  }
+
   // The landing sections read vehicle types client-side from the uncached
   // `GET /api/vehicle-types`, so this is belt-and-braces: it keeps any cached
-  // render of the homepage from outliving the change.
+  // render of the homepage — and of the `/vehicles` page, which
+  // `revalidateHomePage` also covers — from outliving the change.
   revalidateHomePage();
 
   const body: AdminVehiclePhotoResponse = { vehicleType: updated };

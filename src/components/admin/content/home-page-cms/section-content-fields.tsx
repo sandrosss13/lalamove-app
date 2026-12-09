@@ -169,6 +169,13 @@ function VehicleTypesFields({
           value={value.heading}
           onChange={(heading) => onChange({ ...value, heading })}
         />
+        <TextField
+          id="vehicles-see-more"
+          label={t("seeMoreLabel")}
+          hint={t("seeMoreHint")}
+          value={value.seeMoreLabel ?? ""}
+          onChange={(seeMoreLabel) => onChange({ ...value, seeMoreLabel })}
+        />
         <TextAreaField
           id="vehicles-intro"
           label={t("intro")}
@@ -192,6 +199,13 @@ function HowItWorksFields({ value, onChange }: FieldsProps<HowItWorksContent>) {
           label={t("heading")}
           value={value.heading}
           onChange={(heading) => onChange({ ...value, heading })}
+        />
+        <TextField
+          id="how-see-more"
+          label={t("seeMoreLabel")}
+          hint={t("seeMoreHint")}
+          value={value.seeMoreLabel ?? ""}
+          onChange={(seeMoreLabel) => onChange({ ...value, seeMoreLabel })}
         />
       </FieldGrid>
       <RepeatableList
@@ -235,6 +249,13 @@ function CoverageFields({ value, onChange }: FieldsProps<CoverageContent>) {
           label={t("heading")}
           value={value.heading}
           onChange={(heading) => onChange({ ...value, heading })}
+        />
+        <TextField
+          id="coverage-see-more"
+          label={t("seeMoreLabel")}
+          hint={t("seeMoreHint")}
+          value={value.seeMoreLabel ?? ""}
+          onChange={(seeMoreLabel) => onChange({ ...value, seeMoreLabel })}
         />
         <TextField
           id="coverage-cta-label"
@@ -368,6 +389,13 @@ function FaqFields({ value, onChange }: FieldsProps<FaqContent>) {
           label={t("heading")}
           value={value.heading}
           onChange={(heading) => onChange({ ...value, heading })}
+        />
+        <TextField
+          id="faq-see-more"
+          label={t("seeMoreLabel")}
+          hint={t("seeMoreHint")}
+          value={value.seeMoreLabel ?? ""}
+          onChange={(seeMoreLabel) => onChange({ ...value, seeMoreLabel })}
         />
         <TextAreaField
           id="faq-intro"

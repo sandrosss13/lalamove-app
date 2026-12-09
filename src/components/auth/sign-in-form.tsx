@@ -5,6 +5,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
+import {
+  takeLocaleCarryover,
+  useLocaleSwitchCarryover,
+} from "@/lib/locale-switch-carryover";
 import { AccountTypeStep } from "@/components/auth/account-type-step";
 import {
   AuthHeading,
@@ -314,6 +318,9 @@ type ResetRequestState = "idle" | "sending" | "sent";
  * does not serve falls back to step 1 rather than rendering a portal the host
  * would never accept a session for.
  */
+/** This form's `sessionStorage` slot for a language switch. */
+const SIGN_IN_CARRYOVER_KEY = "signIn";
+
 export function SignInForm({
   audience,
   roleQuery,
@@ -435,6 +442,27 @@ export function SignInForm({
     setResetEmailError(null);
     setResetError(null);
   }
+
+  // A language switch remounts this form blank; carry the identifier typed so
+  // far across it (`src/lib/locale-switch-carryover.ts`) — never the password
+  // or a one-time code. The step, role and account type are in the URL.
+  useLocaleSwitchCarryover(SIGN_IN_CARRYOVER_KEY, () =>
+    loading || phoneLoading ? null : { method, email, phone },
+  );
+  React.useEffect(() => {
+    const saved = takeLocaleCarryover(SIGN_IN_CARRYOVER_KEY);
+    if (typeof saved !== "object" || saved === null) {
+      return;
+    }
+    const record = saved as Record<string, unknown>;
+    const text = (value: unknown) =>
+      typeof value === "string" ? value.slice(0, 320) : "";
+    if (record.method === "phone" || record.method === "email") {
+      setMethod(record.method);
+    }
+    setEmail(text(record.email));
+    setPhone(text(record.phone));
+  }, []);
 
   /* --- Navigation ------------------------------------------------------- */
 

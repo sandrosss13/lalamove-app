@@ -47,6 +47,20 @@ export type EmailMessage = {
    * reply goes to `EMAIL_FROM` — a no-reply address no one reads.
    */
   replyTo?: string;
+  /**
+   * Files attached to the message — today only the invoice PDF on an invoice
+   * order's confirmation (`./order-emails/send`). Resend takes the bytes
+   * directly; omitted or empty, the message carries none.
+   */
+  attachments?: EmailAttachment[];
+};
+
+export type EmailAttachment = {
+  /** What the recipient's mail client shows, e.g. `zomo-GE-48210-en.pdf`. */
+  filename: string;
+  content: Buffer;
+  /** e.g. `application/pdf`. */
+  contentType?: string;
 };
 
 export interface EmailSender {
@@ -118,6 +132,9 @@ export function resendEmailPayload(from: string, message: EmailMessage) {
     html: message.html,
     text: message.text,
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+    ...(message.attachments && message.attachments.length > 0
+      ? { attachments: message.attachments }
+      : {}),
   };
 }
 

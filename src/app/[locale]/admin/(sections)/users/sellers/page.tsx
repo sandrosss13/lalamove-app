@@ -33,7 +33,7 @@ import { formatCity } from "@/lib/format-city";
 import { useLocalizedCityOptions } from "@/lib/georgian-cities";
 
 /** Columns in the table, so the full-width state rows can span all of them. */
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 7;
 
 /** How long typing has to pause before the list is re-queried. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -203,8 +203,8 @@ export default function AdminSellersPage() {
         <Input
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder={tShared("searchByNameEmailOrPhone")}
-          aria-label={t("searchSellersByNameEmailOr")}
+          placeholder={tShared("searchByNameEmailPhoneOrZomoId")}
+          aria-label={t("searchSellersByNameEmailPhoneOrZomoId")}
           className="w-full max-w-72"
         />
         {data ? (
@@ -218,6 +218,7 @@ export default function AdminSellersPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>{tShared("zomoId")}</TableHead>
               <TableHead>{t("seller")}</TableHead>
               <TableHead>{tShared("type")}</TableHead>
               <TableHead>{tShared("contact")}</TableHead>
@@ -266,6 +267,9 @@ export default function AdminSellersPage() {
                   // children of `<tbody>`, so a fragment carries the key.
                   <Fragment key={seller.userId}>
                     <TableRow>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {seller.zomoId ?? "—"}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-medium">{seller.name}</span>

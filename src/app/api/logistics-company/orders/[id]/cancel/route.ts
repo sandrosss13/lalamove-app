@@ -5,6 +5,7 @@ import { getRequestTranslations } from "@/i18n/request-locale";
 import { auth } from "@/lib/auth";
 import { sendOrderEmail } from "@/lib/email/order-emails/send";
 import { CARRIER_ORDER_PARTY_SELECT } from "@/lib/order-response-select";
+import { orderLifecycleTimes } from "@/lib/orders/lifecycle-times";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -98,7 +99,7 @@ export async function POST(
         in: [OrderStatus.CLAIMED, OrderStatus.ACCEPTED, OrderStatus.IN_TRANSIT],
       },
     },
-    data: { status: OrderStatus.CANCELLED },
+    data: { status: OrderStatus.CANCELLED, ...orderLifecycleTimes("CANCEL") },
   });
 
   if (count === 0) {

@@ -310,7 +310,12 @@ export type BuildOrderEmailInput = {
   /** DRIVER_ASSIGNED: the carrying company's name, or null. */
   companyName?: string | null;
   /** ORDER_CANCELLED: who cancelled. Defaults to CARRIER. */
-  cancelledBy?: "CLIENT" | "CARRIER";
+  cancelledBy?: "CLIENT" | "CARRIER" | "ZOMO";
+  /**
+   * ORDER_CONFIRMED of an invoice order: the order-details document number
+   * (`INV-2026-…`) of the PDF attached as the invoice. Absent otherwise.
+   */
+  invoiceDocumentNumber?: string | null;
 };
 
 /**
@@ -321,6 +326,7 @@ export function buildOrderEmailData(
   input: BuildOrderEmailInput,
 ): OrderEmailData | null {
   const { source } = input;
+  const invoiceNumber = nonEmpty(input.invoiceDocumentNumber);
   const base = {
     locale: input.locale,
     reference: source.reference,
@@ -365,6 +371,9 @@ export function buildOrderEmailData(
         vatGel: roundGel(source.vatAmount),
         vatRate: source.vatRate,
         totalGel: confirmedTotalGel(source),
+        ...(invoiceNumber
+          ? { invoice: { documentNumber: invoiceNumber } }
+          : {}),
       };
     case "DRIVER_ASSIGNED":
       return {
@@ -422,13 +431,38 @@ export function orderEmailMessage(input: {
   kind: OrderEmailKind;
   orderId: string;
   replyTo: string | null;
+  /** Files to attach (the invoice PDF); omitted or empty, none. */
+  attachments?: EmailMessage["attachments"];
+  /**
+   * Replaces the default one-per-kind key — for a deliberate repeat that
+   * Resend must not drop as a duplicate (`invoiceResendIdempotencyKey`).
+   */
+  idempotencyKey?: string;
 }): EmailMessage {
   const replyTo = nonEmpty(input.replyTo);
 
   return {
     to: input.to,
     ...input.rendered,
-    idempotencyKey: orderEmailIdempotencyKey(input.kind, input.orderId),
+    idempotencyKey:
+      input.idempotencyKey ??
+      orderEmailIdempotencyKey(input.kind, input.orderId),
     ...(replyTo ? { replyTo } : {}),
+    ...(input.attachments && input.attachments.length > 0
+      ? { attachments: input.attachments }
+      : {}),
   };
+}
+
+/**
+ * Resend idempotency key for staff's "Resend invoice": unique per press
+ * (`nonce`, e.g. the press time), so Resend does not drop it as a repeat of
+ * the original confirmation, while a retried request carrying the same nonce
+ * still mails once.
+ */
+export function invoiceResendIdempotencyKey(
+  orderId: string,
+  nonce: string,
+): string {
+  return `order-email/INVOICE_RESEND/${orderId}/${nonce}`;
 }

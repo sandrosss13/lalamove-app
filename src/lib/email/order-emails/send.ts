@@ -6,6 +6,7 @@
  * | kind            | fired from                                                       |
  * | --------------- | ---------------------------------------------------------------- |
  * | ORDER_CONFIRMED | `POST /api/orders/[id]/pay`, when `settleOrderPayment` made the move |
+ * |                 | (an invoice order: `POST /api/orders`, which settles it at once)  |
  * | DRIVER_ASSIGNED | `claimOrderForDriver` (driver accept, hub offer accept) and      |
  * |                 | `POST /api/logistics-company/orders/[id]/dispatch`               |
  * | ORDER_DELIVERED | `POST /api/orders/[id]/complete`                                 |
@@ -20,6 +21,14 @@
  *
  * Everything heavy (Prisma, the catalogs, the renderer) is imported on call,
  * so a module importing this one (`driver-claim.ts`) loads no more than it did.
+ *
+ * **Invoice orders** (`Order.paymentType` INVOICE): their ORDER_CONFIRMED —
+ * fired from `POST /api/orders`, which settles them at booking — *is* the
+ * invoice. The order-details PDF (`INV-…`) is rendered and attached, the
+ * subject names its number, and once Resend accepts the message
+ * `Order.invoiceSentAt` is stamped. Staff's "Resend invoice" sends the same
+ * message again through `deliverInvoiceEmailNow`, which waits for the answer
+ * so the admin page can say whether it went.
  */
 
 import type { AppLocale } from "@/i18n/routing";
@@ -28,7 +37,7 @@ import { runAfterResponse } from "@/lib/email/run-after-response";
 
 export type SendOrderEmailOptions = {
   /** ORDER_CANCELLED only: who cancelled. Defaults to CARRIER. */
-  cancelledBy?: "CLIENT" | "CARRIER";
+  cancelledBy?: "CLIENT" | "CARRIER" | "ZOMO";
   /**
    * ORDER_CONFIRMED for a guest only: the raw guest token from the pay
    * request (`readGuestOrderToken`) — the only moment it exists — which
@@ -75,6 +84,7 @@ const ORDER_EMAIL_SELECT = {
     orderBy: { id: "asc" },
   },
   paymentMethodType: true,
+  paymentType: true,
   payment: { select: { status: true } },
   price: true,
   serviceLevelAdjustment: true,
@@ -111,21 +121,47 @@ export async function sendOrderEmail(
   options: SendOrderEmailOptions = {},
 ): Promise<void> {
   try {
-    await runAfterResponse(
-      () => deliverOrderEmail(orderId, kind, options),
-      `${LOG} ${kind} for order ${orderId} not delivered:`,
-    );
+    await runAfterResponse(async () => {
+      await deliverOrderEmail(orderId, kind, options);
+    }, `${LOG} ${kind} for order ${orderId} not delivered:`);
   } catch (error) {
     // `runAfterResponse` already catches `work`; this guards the scheduling.
     console.error(`${LOG} ${kind} for order ${orderId} not queued:`, error);
   }
 }
 
+/** What one delivery attempt did — read by staff's "Resend invoice". */
+export type OrderEmailDeliveryResult =
+  | { sent: true }
+  | {
+      sent: false;
+      /**
+       * `OrderEmailSkipReason`, `MISSING_DATA`, or `DEV_CONSOLE` (development
+       * with no provider: logged, not sent).
+       */
+      reason: string;
+    };
+
+/**
+ * Staff's "Resend invoice": the invoice order's confirmation, PDF attached,
+ * sent **now** and awaited, so the caller learns whether it went. Throws when
+ * the provider refuses the message (the caller reports it); a skip — no
+ * address, no provider — is a `{ sent: false }`. `nonce` makes the Resend
+ * idempotency key unique to this press (`invoiceResendIdempotencyKey`).
+ */
+export async function deliverInvoiceEmailNow(
+  orderId: string,
+  nonce: string,
+): Promise<OrderEmailDeliveryResult> {
+  return deliverOrderEmail(orderId, "ORDER_CONFIRMED", {}, { nonce });
+}
+
 async function deliverOrderEmail(
   orderId: string,
   kind: OrderEmailKind,
   options: SendOrderEmailOptions,
-): Promise<void> {
+  invoiceResend?: { nonce: string },
+): Promise<OrderEmailDeliveryResult> {
   const [
     { prisma },
     build,
@@ -138,12 +174,13 @@ async function deliverOrderEmail(
     import("@/lib/email/delivery"),
   ]);
 
-  const skip = (reason: string) =>
+  const skip = (reason: string): OrderEmailDeliveryResult => {
     console.warn(`${LOG} no ${kind} email for order ${orderId}: ${reason}`);
+    return { sent: false, reason };
+  };
 
   if (!canDeliverEmail(getEmailDelivery())) {
-    skip("EMAIL_UNCONFIGURED");
-    return;
+    return skip("EMAIL_UNCONFIGURED");
   }
 
   const order = await prisma.order.findUnique({
@@ -152,15 +189,21 @@ async function deliverOrderEmail(
   });
 
   if (!order) {
-    skip("ORDER_NOT_FOUND");
-    return;
+    return skip("ORDER_NOT_FOUND");
+  }
+
+  // The invoice rides on an invoice order's confirmation — and only there.
+  const isInvoice =
+    kind === "ORDER_CONFIRMED" && order.paymentType === "INVOICE";
+
+  if (invoiceResend && !isInvoice) {
+    return skip("NOT_INVOICE");
   }
 
   const recipient = build.orderEmailRecipient(order);
 
   if (!recipient.ok) {
-    skip(recipient.reason);
-    return;
+    return skip(recipient.reason);
   }
 
   const locale = build.orderEmailLocale(order.locale, options.requestLocale);
@@ -206,6 +249,11 @@ async function deliverOrderEmail(
     namespace: "orderEmails",
   }) as unknown as Translator;
 
+  // The order-details PDF, which is the invoice: built (and its `INV-…`
+  // number assigned, if this is its first build) in the email's language.
+  // A failure here throws — no invoice email is better than one without it.
+  const invoice = isInvoice ? await invoicePdf(orderId, locale, rootT) : null;
+
   const origin = clientOrigin();
   const replyTo = getEmailReplyTo();
   const data = build.buildOrderEmailData({
@@ -232,11 +280,11 @@ async function deliverOrderEmail(
       : null,
     companyName,
     cancelledBy: options.cancelledBy,
+    invoiceDocumentNumber: invoice?.documentNumber ?? null,
   });
 
   if (!data) {
-    skip("MISSING_DATA");
-    return;
+    return skip("MISSING_DATA");
   }
 
   const rendered = renderOrderEmail(data, emailT, {
@@ -248,13 +296,28 @@ async function deliverOrderEmail(
     kind,
     orderId,
     replyTo,
+    attachments: invoice ? [invoice.attachment] : undefined,
+    idempotencyKey: invoiceResend
+      ? build.invoiceResendIdempotencyKey(orderId, invoiceResend.nonce)
+      : undefined,
   });
 
   const sender = getEmailSender();
 
   if (sender) {
     await sender.send(message);
-    return;
+
+    // Only once the provider has accepted it: a failed send leaves the column
+    // null, which is what the admin page reads as "not sent".
+    if (invoice) {
+      await prisma.order.update({
+        where: { id: orderId },
+        data: { invoiceSentAt: new Date() },
+        select: { id: true },
+      });
+    }
+
+    return { sent: true };
   }
 
   // DEV_CONSOLE (the gate above has ruled out UNCONFIGURED): development only.
@@ -264,6 +327,49 @@ async function deliverOrderEmail(
       `  to:      ${message.to}`,
       `  subject: ${message.subject}`,
       `  kind:    ${kind} (order ${orderId})`,
+      ...(invoice
+        ? [
+            `  attachment: ${invoice.attachment.filename} (${invoice.attachment.content.length} bytes)`,
+          ]
+        : []),
     ].join("\n"),
   );
+
+  return { sent: false, reason: "DEV_CONSOLE" };
+}
+
+/** The invoice PDF for one order, as an attachment, plus its number. */
+async function invoicePdf(
+  orderId: string,
+  locale: AppLocale,
+  rootT: (key: string, values?: Record<string, string | number>) => string,
+): Promise<{
+  documentNumber: string;
+  attachment: import("@/lib/email/sender").EmailAttachment;
+}> {
+  const [{ buildServiceDocumentView }, pdf] = await Promise.all([
+    import("@/lib/orders/service-document-server"),
+    import("@/lib/waybill/render-pdf"),
+  ]);
+
+  const view = await buildServiceDocumentView(orderId);
+
+  if (!view) {
+    throw new Error(`No order-details document for order ${orderId}`);
+  }
+
+  const content = await pdf.renderServiceDocumentPdf(
+    view,
+    pdf.serviceDocumentPdfLabels(rootT),
+    { locale },
+  );
+
+  return {
+    documentNumber: view.documentNumber,
+    attachment: {
+      filename: pdf.serviceDocumentPdfFilename(view.reference, locale),
+      content,
+      contentType: "application/pdf",
+    },
+  };
 }

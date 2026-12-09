@@ -84,6 +84,18 @@ test.describe("isUnderConstructionExempt", () => {
     }
   });
 
+  test("exempts exactly the support chat page", () => {
+    expect(isUnderConstructionExempt("/support")).toBe(true);
+    for (const path of [
+      "/support/",
+      "/support/x",
+      "/ka/support",
+      "/supports",
+    ]) {
+      expect(isUnderConstructionExempt(path), path).toBe(false);
+    }
+  });
+
   test("exempts exactly the known service landing pages", () => {
     for (const path of [
       "/momsakhureba/binis-gadazidva",
@@ -368,6 +380,28 @@ test.describe("middleware with CLIENT_UNDER_CONSTRUCTION on", () => {
       robots: "noindex, nofollow",
     });
     expect(image).toMatchObject({ kind: "next", robots: null });
+  });
+
+  test("serves the support chat page live, not indexed", () => {
+    const [georgian, english, nested] = probe(env, [
+      { url: "https://zomo.ge/ka/support" },
+      { url: "https://zomo.ge/en/support" },
+      { url: "https://zomo.ge/en/support/extra" },
+    ]);
+
+    // Exempt from the gate, but not one of the pages the gate keeps indexable.
+    expect(georgian).toMatchObject({
+      kind: "next",
+      robots: "noindex, nofollow",
+    });
+    expect(english).toMatchObject({
+      kind: "next",
+      robots: "noindex, nofollow",
+    });
+    expect(nested).toMatchObject({
+      kind: "rewrite",
+      rewrite: "/en/coming-soon",
+    });
   });
 
   test("serves the service landing pages live and indexable", () => {

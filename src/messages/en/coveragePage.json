@@ -1,0 +1,21 @@
+{
+  "mapTitle": "Where we operate",
+  "mapAria": "Map of Georgia with the cities we serve",
+  "legendCityPage": "City page",
+  "legendSelected": "Selected",
+  "mapCaption": "Pick a city on the map or in the list.",
+  "searchLabel": "Find your city",
+  "searchPlaceholder": "Type a city…",
+  "cityPageNote": "City page",
+  "openCityPage": "Open the city page",
+  "noMatches": "No city on our list matches that name.",
+  "notListed": "Not on the list? Write to",
+  "notListedAfter": "and we'll tell you whether we can take it.",
+  "capitalTag": "Capital",
+  "withinTitle": "Within a city",
+  "withinText": "Moves across town — home to home, shop to customer, warehouse to site — priced on the real driving route.",
+  "betweenTitle": "Between cities",
+  "betweenText": "Loads between any two cities we operate in, priced on the real driving route, with the same itemised price shown before you book.",
+  "ctaTitle": "Moving within or between cities?",
+  "ctaText": "Book a van or a truck anywhere we operate."
+}

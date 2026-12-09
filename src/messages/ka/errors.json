@@ -58,6 +58,11 @@
   "adminContentPages": {
     "pageNotFound": "გვერდი ვერ მოიძებნა."
   },
+  "adminContentSitePages": {
+    "notString": "{field} უნდა იყოს ტექსტი.",
+    "listInvalid": "{field} უნდა იყოს მაქსიმუმ {max} სრული ჩანაწერის სია, ან null ნაგულისხმევისთვის.",
+    "unknownPage": "საიტის ასეთი გვერდი არ არსებობს."
+  },
   "adminContentTranslations": {
     "namespaceIsRequiredAndMustBe": "namespace სავალდებულოა და არ უნდა იყოს ცარიელი ტექსტი.",
     "translationEntryNotFound": "თარგმანის ჩანაწერი ვერ მოიძებნა.",
@@ -67,13 +72,22 @@
     "valuekaIsRequiredAndMustBe": "valueKa სავალდებულოა და არ უნდა იყოს ცარიელი ტექსტი."
   },
   "adminContentVehiclePhotos": {
+    "bodyTypesInvalid": "bodyTypes უნდა იყოს არაცარიელი სია განსხვავებული მნიშვნელობებით შემდეგიდან: {options}.",
     "categoryInvalid": "category უნდა იყოს MEDIUM_DUTY ან HEAVY_DUTY.",
+    "descriptionInvalid": "{field} უნდა იყოს მაქსიმუმ {max} სიმბოლოიანი ტექსტი, ან null მის გასასუფთავებლად.",
+    "fieldMustBeBoolean": "{field} უნდა იყოს true ან false.",
+    "heightInvalid": "cargoHeightM უნდა იყოს 0 (ღია ძარა, სიმაღლის შეზღუდვის გარეშე) ან 0-ზე მეტი და მაქსიმუმ {max} რიცხვი.",
     "idsMustBeDistinctIds": "ids უნდა იყოს ტრანსპორტის ტიპების განსხვავებული id-ების არაცარიელი მასივი.",
     "idsMustBelongToCategory": "ყველა id უნდა იყოს ამ კლასის ტრანსპორტის ტიპი. განაახლეთ სია და სცადეთ თავიდან.",
     "imageUrlNonEmptyOrNull": "imageUrl უნდა იყოს არაცარიელი სტრიქონი, ან null მის გასასუფთავებლად.",
-    "nothingToUpdate": "გამოგზავნეთ imageUrl და/ან showOnHomepage.",
+    "loadingAccessInvalid": "loadingAccessType უნდა იყოს ერთ-ერთი: {options}.",
+    "nothingToUpdate": "გამოგზავნეთ განსაახლებელი ერთი ველი მაინც.",
     "showOnHomepageMustBeBoolean": "showOnHomepage უნდა იყოს true ან false.",
-    "unexpectedFields": "ეს endpoint მხოლოდ imageUrl-ს და showOnHomepage-ს ცვლის. მოულოდნელი ველ(ებ)ი: {fields}. ავტომობილის მახასიათებლები და ფასები იცვლება seed-ის მეშვეობით და არა ბექ-ოფისიდან.",
+    "specEditForbidden": "ტრანსპორტის ტიპის ტვირთამწეობის, ზომების, ჩატვირთვის წესის ან ძარის ტიპების შეცვლა მხოლოდ სუპერადმინს შეუძლია.",
+    "specNumberInvalid": "{field} უნდა იყოს 0-ზე მეტი და მაქსიმუმ {max} რიცხვი.",
+    "temperatureInvalid": "{field} უნდა იყოს რიცხვი {min}-დან {max} °C-მდე, ან null მის გასასუფთავებლად.",
+    "temperatureOrder": "მინიმალური ტემპერატურა არ შეიძლება იყოს მაქსიმალურზე მაღალი.",
+    "unexpectedFields": "ეს endpoint არ ცვლის: {fields}. ფასები, დასახელება, კლასი და კოდი აქ არ რედაქტირდება.",
     "vehicleTypeNotFound": "ტრანსპორტის ტიპი ვერ მოიძებნა."
   },
   "adminDriverApplicationsApprove": {
@@ -541,7 +555,8 @@
     "fieldTooLong": "{field} არ უნდა აღემატებოდეს {max} სიმბოლოს.",
     "payLaterIsNotAvailable": "მოგვიანებით გადახდა მხოლოდ ბიზნეს ანგარიშებისთვისაა ხელმისაწვდომი. გთხოვთ, გადაიხადოთ ბარათით.",
     "paymentMethodTypeMustBeOneOf": "paymentMethodType უნდა იყოს ერთ-ერთი შემდეგიდან: {allowed}.",
-    "thisDeliveryHasAlreadyBeenPaid": "ამ მიწოდების საფასური უკვე გადახდილია და ის ჩვენს მძღოლებთანაა."
+    "thisDeliveryHasAlreadyBeenPaid": "ამ მიწოდების საფასური უკვე გადახდილია და ის ჩვენს მძღოლებთანაა.",
+    "paidByInvoice": "ეს შეკვეთა ინვოისით იხდება და არა ბარათით. ინვოისს ელფოსტაზე გიგზავნით დაჯავშნისას."
   },
   "ordersPod": {
     "couldNotVerifyUpload": "ატვირთვის შემოწმება ვერ მოხერხდა. გთხოვთ, ფაილი ხელახლა ატვირთოთ.",
@@ -643,5 +658,38 @@
     "requestKeyInvalid": "requestKey უნდა იყოს არაცარიელი ტექსტი, არაუმეტეს {max} სიმბოლოსი.",
     "requestKeyRequired": "requestKey სავალდებულოა: არაცარიელი ტექსტი, არაუმეტეს {max} სიმბოლოსი, ერთი და იგივე ამ მოთხოვნის ყოველი გამეორებისას.",
     "unknownCursor": "cursor არასწორია."
+  },
+  "adminClientPaymentType": {
+    "invalidPaymentType": "paymentType უნდა იყოს REGULAR ან INVOICE.",
+    "onlyBusinessClients": "ინვოისით გადახდა მხოლოდ ბიზნეს კლიენტებს შეუძლიათ."
+  },
+  "adminOrderInvoice": {
+    "notAnInvoiceOrder": "ეს შეკვეთა ინვოისით არ იხდება.",
+    "orderCancelled": "ეს შეკვეთა გაუქმებულია, ამიტომ მისი ინვოისი გადახდილად ვერ მოინიშნება.",
+    "cannotResendInThisStatus": "ინვოისის გაგზავნა მხოლოდ დაჯავშნილ, გაუუქმებელ შეკვეთაზეა შესაძლებელი.",
+    "referenceTooLong": "რეფერენსი არ უნდა აღემატებოდეს {max} სიმბოლოს.",
+    "invoiceNotSent": "ინვოისი არ გაიგზავნა ({reason})."
+  },
+  "adminOrderCancel": {
+    "reasonRequired": "მიუთითეთ შეკვეთის გაუქმების მიზეზი.",
+    "reasonTooLong": "მიზეზი არ უნდა აღემატებოდეს {max} სიმბოლოს.",
+    "notCancellable": "ეს შეკვეთა უკვე დასრულებული ან გაუქმებულია, ამიტომ მისი გაუქმება შეუძლებელია."
+  },
+  "adminOrderRefund": {
+    "titleRequired": "მიუთითეთ თანხის დაბრუნების სათაური.",
+    "titleTooLong": "სათაური არ უნდა აღემატებოდეს {max} სიმბოლოს.",
+    "reasonRequired": "მიუთითეთ თანხის დაბრუნების მიზეზი.",
+    "reasonTooLong": "მიზეზი არ უნდა აღემატებოდეს {max} სიმბოლოს.",
+    "invalidAmount": "მიუთითეთ დასაბრუნებელი თანხა, ნულზე მეტი, მაქსიმუმ ორი ათწილადი ნიშნით.",
+    "invalidDriverCharge": "მიუთითეთ მძღოლისთვის დასაკისრებელი თანხა, ნულზე მეტი, მაქსიმუმ ორი ათწილადი ნიშნით, ან დატოვეთ ცარიელი.",
+    "notPaid": "თანხის დაბრუნება შესაძლებელია მხოლოდ იმ შეკვეთაზე, რომლის გადახდის სტატუსია „გადახდილი“.",
+    "exceedsPaid": "ამ შეკვეთაზე დაბრუნებული თანხა ვერ გადააჭარბებს კლიენტის მიერ გადახდილს. კიდევ შეიძლება დაბრუნდეს მაქსიმუმ {remaining}.",
+    "driverChargeNotAllowed": "ამ შეკვეთისთვის მძღოლს თანხას ვერ დააკისრებთ: მისი ანაზღაურება დამოუკიდებელი მძღოლის საფულეში არ ირიცხება (ავტოპარკის სამუშაო, ნაღდი ანგარიშსწორება ან დაუსრულებელი შეკვეთა).",
+    "driverChargeExceedsAmount": "მძღოლისთვის დაკისრებული თანხა ვერ იქნება დასაბრუნებელ თანხაზე მეტი.",
+    "driverChargeExceedsEarnings": "მძღოლისთვის დაკისრებული თანხა ვერ გადააჭარბებს ამ შეკვეთაზე მის გამომუშავებას. კიდევ შეიძლება დაეკისროს მაქსიმუმ {remaining}.",
+    "refundNotFound": "თანხის დაბრუნება ვერ მოიძებნა.",
+    "refundCancelled": "ეს თანხის დაბრუნება გაუქმებულია, ამიტომ მისი დასრულება შეუძლებელია.",
+    "refundCompleted": "ეს თანხის დაბრუნება დასრულებულია, ამიტომ მისი გაუქმება შეუძლებელია.",
+    "driverHasNoWallet": "მძღოლი ავტოპარკს შეუერთდა და აღარ აქვს საფულე, საიდანაც თანხა ჩამოიჭრება. გააუქმეთ ეს თანხის დაბრუნება და ხელახლა შექმენით მძღოლისთვის თანხის დაკისრების გარეშე."
   }
 }

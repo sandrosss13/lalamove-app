@@ -86,6 +86,13 @@ export type OrderConfirmedData = OrderEmailBase & {
   vatRate?: number;
   /** Amount charged at checkout, GEL (VAT included). */
   totalGel: number;
+  /**
+   * Set on an **invoice order's** confirmation only (`Order.paymentType`
+   * INVOICE): the order-details PDF is attached as the invoice, the subject
+   * names its number, and the payment line reads "Invoice". Null/absent on
+   * every other confirmation.
+   */
+  invoice?: { documentNumber: string } | null;
 };
 
 export type DriverAssignedData = OrderEmailBase & {
@@ -119,8 +126,11 @@ export type OrderDeliveredData = OrderEmailBase & {
 
 export type OrderCancelledData = OrderEmailBase & {
   kind: "ORDER_CANCELLED";
-  /** CLIENT: they cancelled it themselves. CARRIER: the logistics company did. */
-  cancelledBy: "CLIENT" | "CARRIER";
+  /**
+   * CLIENT: they cancelled it themselves. CARRIER: the logistics company did.
+   * ZOMO: Zomo staff did, from the admin order page.
+   */
+  cancelledBy: "CLIENT" | "CARRIER" | "ZOMO";
   /** A payment had been taken — the email then points to support for a refund. */
   wasPaid: boolean;
 };

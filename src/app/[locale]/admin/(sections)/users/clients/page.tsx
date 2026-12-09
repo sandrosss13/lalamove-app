@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import type { ClientAccountType } from "@prisma/client";
+import type { ClientAccountType, ClientPaymentType } from "@prisma/client";
 
 // Type-only import, so nothing of the server route (Prisma, Better Auth) is
 // pulled into this client bundle — it is erased at compile time. Sharing the
@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/table";
 
 /** Columns in the table, so the full-width state rows can span all of them. */
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 8;
 
 /** How long typing has to pause before the list is re-queried. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -105,6 +105,7 @@ function DetailField({
 export default function AdminClientsPage() {
   const t = useTranslations("admin.adminUsersClients");
   const tShared = useTranslations("common.shared");
+  const tPaymentType = useTranslations("admin.clientPaymentType");
   const format = useFormatter();
   const formatDate = (iso: string) =>
     format.dateTime(new Date(iso), ACCOUNT_DATE_FORMAT);
@@ -118,6 +119,9 @@ export default function AdminClientsPage() {
   const [suspendTarget, setSuspendTarget] = useState<SuspendTarget | null>(
     null,
   );
+  // The client whose payment type is being switched, and why it failed.
+  const [paymentTypeBusy, setPaymentTypeBusy] = useState<string | null>(null);
+  const [paymentTypeError, setPaymentTypeError] = useState<string | null>(null);
   // Bumped after a suspension changes, purely to re-run the fetch below so the
   // table shows the state the database now holds rather than a patched copy.
   const [reloadToken, setReloadToken] = useState(0);
@@ -179,14 +183,51 @@ export default function AdminClientsPage() {
 
   const items = data?.items ?? [];
 
+  /**
+   * Switches a business client between Regular and Invoice
+   * (`PATCH /api/admin/users/clients/[userId]/payment-type`, which re-checks
+   * the role and that the client is a business), then re-reads the list.
+   */
+  async function changePaymentType(
+    userId: string,
+    paymentType: ClientPaymentType,
+  ) {
+    setPaymentTypeBusy(userId);
+    setPaymentTypeError(null);
+
+    try {
+      const response = await fetch(
+        `/api/admin/users/clients/${encodeURIComponent(userId)}/payment-type`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentType }),
+        },
+      );
+
+      if (!response.ok) {
+        setPaymentTypeError(
+          await readErrorMessage(response, t("couldNotChangePaymentType")),
+        );
+        return;
+      }
+
+      setReloadToken((token) => token + 1);
+    } catch {
+      setPaymentTypeError(t("couldNotChangePaymentType"));
+    } finally {
+      setPaymentTypeBusy(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Input
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder={tShared("searchByNameEmailOrPhone")}
-          aria-label={t("searchClientsByNameEmailOr")}
+          placeholder={tShared("searchByNameEmailPhoneOrZomoId")}
+          aria-label={t("searchClientsByNameEmailPhoneOrZomoId")}
           className="w-full max-w-72"
         />
         {data ? (
@@ -196,13 +237,21 @@ export default function AdminClientsPage() {
         ) : null}
       </div>
 
+      {paymentTypeError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {paymentTypeError}
+        </p>
+      ) : null}
+
       <div className="overflow-hidden rounded-xl border border-border">
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>{tShared("zomoId")}</TableHead>
               <TableHead>{tShared("client")}</TableHead>
               <TableHead>{tShared("contact")}</TableHead>
               <TableHead>{tShared("type")}</TableHead>
+              <TableHead>{tPaymentType("label")}</TableHead>
               <TableHead>{tShared("orders")}</TableHead>
               <TableHead>{tShared("status")}</TableHead>
               <TableHead className="text-right">{tShared("actions")}</TableHead>
@@ -248,6 +297,9 @@ export default function AdminClientsPage() {
                   // children of `<tbody>`, so a fragment carries the key.
                   <Fragment key={client.userId}>
                     <TableRow>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {client.zomoId}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-medium">{client.name}</span>
@@ -271,6 +323,44 @@ export default function AdminClientsPage() {
                         <Badge variant="outline">
                           {tShared(ACCOUNT_TYPE_LABEL_KEYS[client.accountType])}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {/* Invoice is for business clients only, so an
+                            individual gets the label and no switch — unless
+                            they are somehow Invoice, which can always be
+                            undone. */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant={
+                              client.paymentType === "INVOICE"
+                                ? "secondary"
+                                : "outline"
+                            }
+                          >
+                            {tPaymentType(client.paymentType)}
+                          </Badge>
+                          {(client.accountType === "BUSINESS" ||
+                            client.paymentType === "INVOICE") &&
+                          !client.deactivatedAt ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={paymentTypeBusy !== null}
+                              onClick={() =>
+                                void changePaymentType(
+                                  client.userId,
+                                  client.paymentType === "INVOICE"
+                                    ? "REGULAR"
+                                    : "INVOICE",
+                                )
+                              }
+                            >
+                              {client.paymentType === "INVOICE"
+                                ? t("switchToRegular")
+                                : t("switchToInvoice")}
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                       <TableCell>{client.orderCount}</TableCell>
                       <TableCell>

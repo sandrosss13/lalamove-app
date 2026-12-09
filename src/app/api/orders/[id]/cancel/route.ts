@@ -7,6 +7,7 @@ import {
 } from "@/i18n/request-locale";
 import { auth } from "@/lib/auth";
 import { sendOrderEmail } from "@/lib/email/order-emails/send";
+import { orderLifecycleTimes } from "@/lib/orders/lifecycle-times";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -92,7 +93,7 @@ export async function POST(
   // row beside it.
   const { count } = await prisma.order.updateMany({
     where: { id, clientId, status: OrderStatus.INITIATED },
-    data: { status: OrderStatus.CANCELLED },
+    data: { status: OrderStatus.CANCELLED, ...orderLifecycleTimes("CANCEL") },
   });
 
   if (count === 0) {

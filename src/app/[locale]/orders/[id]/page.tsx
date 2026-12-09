@@ -15,11 +15,8 @@ import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { useCargoCategoryLabel } from "@/lib/cargo";
 import { assemblyLineTexts } from "@/lib/orders/assembly-format";
-import {
-  orderChargeTotal,
-  orderSubtotal,
-  vatPercent,
-} from "@/lib/pricing-engine";
+import { clientPriceBreakdown } from "@/lib/client-price-breakdown";
+import { orderChargeTotal, orderSubtotal } from "@/lib/pricing-engine";
 import { prisma } from "@/lib/prisma";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import {
@@ -39,7 +36,6 @@ import {
 import {
   formatBookedDistanceKm,
   formatScheduledAt,
-  helperFeeSplit,
   useCheckoutLabels,
 } from "../../checkout/checkout-format";
 import { CancelOrderButton } from "./cancel-order-button";
@@ -411,11 +407,15 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
   const serviceLevelLabel = useServiceLevelLabel();
   const labels = useCheckoutLabels();
   const helperLocations = labels.helperLocations(order);
-  // Each end's quoted helper charge beside its crew, so the client reads what
-  // the pickup and the drop-off helpers cost separately (v1 orders only).
-  const helperSplit = helperFeeSplit(order);
-  const withFee = (label: string, fee: number | undefined): string =>
-    fee !== undefined && fee > 0 ? `${label} · ${formatGel(fee)}` : label;
+  // The short price breakdown the checkout shows: Transportation (tier folded
+  // in), one Helpers figure and the assembly fee, VAT-inclusive when the order
+  // carries VAT, summing to the total in the status panel exactly.
+  const priceLines = clientPriceBreakdown({
+    subtotal: orderSubtotal(order),
+    helperFee: order.helperFee,
+    assemblyFee: order.assemblyFee,
+    total: orderChargeTotal(order),
+  });
 
   return (
     <section
@@ -461,11 +461,11 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
           <>
             <DetailRow
               label={tCheckout("helpersAtPickup")}
-              value={withFee(helperLocations.pickup, helperSplit?.pickup)}
+              value={helperLocations.pickup}
             />
             <DetailRow
               label={tCheckout("helpersAtDropoff")}
-              value={withFee(helperLocations.dropoff, helperSplit?.dropoff)}
+              value={helperLocations.dropoff}
             />
           </>
         ) : (
@@ -484,7 +484,9 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
               ...assemblyLineTexts(order.items, (kind) =>
                 tShared(`assemblyKind.${kind}`),
               ),
-              ...(order.assemblyFee > 0 ? [formatGel(order.assemblyFee)] : []),
+              ...(priceLines.assembly > 0
+                ? [formatGel(priceLines.assembly)]
+                : []),
             ].join("\n")}
             className="whitespace-pre-line sm:col-span-2"
           />
@@ -493,21 +495,17 @@ function DetailsPanel({ order }: { order: OrderDetail }) {
           label={tShared("serviceLevel")}
           value={serviceLevelLabel(order.serviceLevel)}
         />
-        {/* VAT, when the order carries any (never on a pre-VAT order):
-            the pre-VAT subtotal and the VAT on top of it. */}
-        {order.vatAmount > 0 ? (
-          <>
-            <DetailRow
-              label={tShared("subtotalExclVat")}
-              value={formatGel(orderSubtotal(order))}
-              numeric
-            />
-            <DetailRow
-              label={tShared("vatLine", { rate: vatPercent(order.vatRate) })}
-              value={formatGel(order.vatAmount)}
-              numeric
-            />
-          </>
+        <DetailRow
+          label={tShared("transportation")}
+          value={formatGel(priceLines.transportation)}
+          numeric
+        />
+        {priceLines.helpers > 0 ? (
+          <DetailRow
+            label={tShared("helpers")}
+            value={formatGel(priceLines.helpers)}
+            numeric
+          />
         ) : null}
         <DetailRow
           label={tShared("distance")}

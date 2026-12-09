@@ -3,7 +3,8 @@
     "confirmed": "Order {reference} is booked",
     "driverAssigned": "A driver has been assigned to order {reference}",
     "delivered": "Order {reference} has been delivered",
-    "cancelled": "Order {reference} has been cancelled"
+    "cancelled": "Order {reference} has been cancelled",
+    "invoice": "Invoice {number} for order {reference}"
   },
   "chip": {
     "confirmed": "Booking confirmed",
@@ -59,7 +60,9 @@
       "DISASSEMBLY_REASSEMBLY": "disassembly & reassembly"
     },
     "vat": "VAT {rate}%",
-    "totalInclVat": "Total incl. VAT"
+    "totalInclVat": "Total incl. VAT",
+    "paymentInvoice": "Invoice",
+    "paymentInvoiceDue": "Invoice · awaiting bank transfer"
   },
   "confirmed": {
     "heading": "Your order is booked",
@@ -68,7 +71,8 @@
     "track": "Track your order",
     "changeLead": "Need to change something?",
     "changeLink": "View your order",
-    "note": "Please have the items ready at the pickup time. The driver will call you on arrival."
+    "note": "Please have the items ready at the pickup time. The driver will call you on arrival.",
+    "invoiceAttached": "Your invoice {number} is attached to this email as a PDF. Please pay it by bank transfer."
   },
   "driverAssigned": {
     "heading": "A driver is on your order",
@@ -99,6 +103,8 @@
     "introClientNoDate": "As you asked, we've cancelled your order.",
     "introCarrier": "We're sorry — the carrier had to cancel your order for {date}. Please contact us and we'll help you rebook.",
     "introCarrierNoDate": "We're sorry — the carrier had to cancel your order. Please contact us and we'll help you rebook.",
+    "introZomo": "We're sorry — we had to cancel your order for {date}. Please contact us and we'll help you rebook.",
+    "introZomoNoDate": "We're sorry — we had to cancel your order. Please contact us and we'll help you rebook.",
     "refund": "A payment was taken for this order. Contact support and we'll sort out your refund.",
     "bookAgain": "Book again",
     "notYou": {

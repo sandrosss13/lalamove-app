@@ -58,6 +58,11 @@
   "adminContentPages": {
     "pageNotFound": "Page not found."
   },
+  "adminContentSitePages": {
+    "notString": "{field} must be text.",
+    "listInvalid": "{field} must be a list of at most {max} complete entries, or null to use the default.",
+    "unknownPage": "Unknown site page."
+  },
   "adminContentTranslations": {
     "namespaceIsRequiredAndMustBe": "namespace is required and must be a non-empty string.",
     "translationEntryNotFound": "Translation entry not found.",
@@ -67,13 +72,22 @@
     "valuekaIsRequiredAndMustBe": "valueKa is required and must be a non-empty string."
   },
   "adminContentVehiclePhotos": {
+    "bodyTypesInvalid": "bodyTypes must be a non-empty list of distinct values from: {options}.",
     "categoryInvalid": "category must be MEDIUM_DUTY or HEAVY_DUTY.",
+    "descriptionInvalid": "{field} must be text of at most {max} characters, or null to clear it.",
+    "fieldMustBeBoolean": "{field} must be true or false.",
+    "heightInvalid": "cargoHeightM must be 0 (open body, no height limit) or a number greater than 0 and at most {max}.",
     "idsMustBeDistinctIds": "ids must be a non-empty array of distinct vehicle type ids.",
     "idsMustBelongToCategory": "Every id must be a vehicle type in this duty class. Reload the list and try again.",
     "imageUrlNonEmptyOrNull": "imageUrl must be a non-empty string, or null to clear it.",
-    "nothingToUpdate": "Send imageUrl and/or showOnHomepage.",
+    "loadingAccessInvalid": "loadingAccessType must be one of: {options}.",
+    "nothingToUpdate": "Send at least one field to update.",
     "showOnHomepageMustBeBoolean": "showOnHomepage must be true or false.",
-    "unexpectedFields": "This endpoint only sets imageUrl and showOnHomepage. Unexpected field(s): {fields}. Vehicle specifications and pricing are changed through the seed, not the back office.",
+    "specEditForbidden": "Only a super admin can change a vehicle type's payload, dimensions, loading access or body types.",
+    "specNumberInvalid": "{field} must be a number greater than 0 and at most {max}.",
+    "temperatureInvalid": "{field} must be a number between {min} and {max} °C, or null to clear it.",
+    "temperatureOrder": "The minimum temperature cannot be higher than the maximum.",
+    "unexpectedFields": "This endpoint does not set: {fields}. Pricing, label, category and code are not editable here.",
     "vehicleTypeNotFound": "Vehicle type not found."
   },
   "adminDriverApplicationsApprove": {
@@ -541,7 +555,8 @@
     "fieldTooLong": "{field} must be {max} characters or fewer.",
     "payLaterIsNotAvailable": "Pay later is only available to business accounts. Please pay by card.",
     "paymentMethodTypeMustBeOneOf": "paymentMethodType must be one of: {allowed}.",
-    "thisDeliveryHasAlreadyBeenPaid": "This delivery has already been paid for and is with our drivers."
+    "thisDeliveryHasAlreadyBeenPaid": "This delivery has already been paid for and is with our drivers.",
+    "paidByInvoice": "This order is paid by invoice, not at checkout. We email the invoice to you when you book."
   },
   "ordersPod": {
     "couldNotVerifyUpload": "We could not verify the upload. Please upload the file again.",
@@ -643,5 +658,38 @@
     "requestKeyInvalid": "requestKey must be a non-empty string of at most {max} characters.",
     "requestKeyRequired": "requestKey is required: a non-empty string of at most {max} characters, the same one on every retry of this request.",
     "unknownCursor": "cursor is not valid."
+  },
+  "adminClientPaymentType": {
+    "invalidPaymentType": "paymentType must be REGULAR or INVOICE.",
+    "onlyBusinessClients": "Only business clients can pay by invoice."
+  },
+  "adminOrderInvoice": {
+    "notAnInvoiceOrder": "This order is not paid by invoice.",
+    "orderCancelled": "This order is cancelled, so its invoice cannot be marked paid.",
+    "cannotResendInThisStatus": "The invoice can only be sent for a booked, not cancelled order.",
+    "referenceTooLong": "The reference must be {max} characters or fewer.",
+    "invoiceNotSent": "The invoice was not sent ({reason})."
+  },
+  "adminOrderCancel": {
+    "reasonRequired": "Enter a reason for cancelling the order.",
+    "reasonTooLong": "The reason must be {max} characters or fewer.",
+    "notCancellable": "This order is already completed or cancelled, so it cannot be cancelled."
+  },
+  "adminOrderRefund": {
+    "titleRequired": "Enter a title for the refund.",
+    "titleTooLong": "The title must be {max} characters or fewer.",
+    "reasonRequired": "Enter a reason for the refund.",
+    "reasonTooLong": "The reason must be {max} characters or fewer.",
+    "invalidAmount": "Enter a refund amount greater than zero, with at most two decimals.",
+    "invalidDriverCharge": "Enter a driver charge greater than zero, with at most two decimals, or leave it empty.",
+    "notPaid": "Only an order whose payment is Paid can be refunded.",
+    "exceedsPaid": "Refunds on this order cannot exceed what the client paid. At most {remaining} can still be refunded.",
+    "driverChargeNotAllowed": "The driver cannot be charged for this order: its pay does not go to an independent driver's wallet (a fleet's job, a cash job or an order that was not completed).",
+    "driverChargeExceedsAmount": "The driver charge cannot be larger than the refund.",
+    "driverChargeExceedsEarnings": "The driver charge cannot exceed what the driver earned on this order. At most {remaining} can still be charged.",
+    "refundNotFound": "Refund not found.",
+    "refundCancelled": "This refund was voided, so it cannot be completed.",
+    "refundCompleted": "This refund is completed, so it cannot be voided.",
+    "driverHasNoWallet": "The driver has joined a fleet and no longer has a wallet to charge. Void this refund and record it again without a driver charge."
   }
 }

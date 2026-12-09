@@ -16,7 +16,8 @@
     "yourDelivery": "Your delivery",
     "helpersAtPickup": "Helpers at pickup",
     "helpersAtDropoff": "Helpers at drop-off",
-    "helperServices": "Helper services"
+    "paidByInvoice": "Paid by invoice",
+    "paidByInvoiceNote": "Your account pays by invoice, so there is no card payment. We email the invoice to you as soon as the booking is confirmed."
   },
   "checkoutPaymentPanel": {
     "cardAriaLabel": "{brand} card ending {last4} — expires {expiry}",
@@ -57,7 +58,10 @@
     "trackThisDelivery": "Track this delivery",
     "viewYourOrders": "View your orders",
     "youReAllSet": "You’re all set",
-    "yourDeliveryIsBooked": "Your delivery is booked"
+    "yourDeliveryIsBooked": "Your delivery is booked",
+    "invoice": "Invoice",
+    "paidByInvoiceEmailed": "Paid by invoice — we’ve emailed it to you. Please pay it by bank transfer.",
+    "paidByInvoiceSending": "Paid by invoice — we’re emailing it to you now. Please pay it by bank transfer."
   },
   "guestCheckoutSuccess": {
     "backToHome": "← Home",
