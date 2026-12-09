@@ -39,6 +39,12 @@ export const SHORTCUT_ESTIMATE_CARGO_CATEGORY: Record<
   furniture: "FURNITURE_FURNISHINGS",
   // KITCHEN_APPLIANCES opens on FRIDGE_SINGLE.
   appliances: "APPLIANCES",
+  // Commercial and its sub-cards: shop and warehouse stock, whichever kind.
+  commercial: "RETAIL_STOCK",
+  "commercial-automotive": "RETAIL_STOCK",
+  "commercial-pharma": "RETAIL_STOCK",
+  "commercial-food": "RETAIL_STOCK",
+  "commercial-other": "RETAIL_STOCK",
   // BOXES_PARCELS opens on BOX_SMALL.
   boxes: "RETAIL_STOCK",
   // CHILLED_FOOD opens on CHILLED_CRATE. The cold chain is a body requirement
@@ -46,8 +52,6 @@ export const SHORTCUT_ESTIMATE_CARGO_CATEGORY: Record<
   chilled: "RETAIL_STOCK",
   // BUILDING_MATERIALS opens on CEMENT_BAG_25.
   building: "CONSTRUCTION_MATERIALS",
-  // EVENT_EQUIPMENT opens on FOLDING_TABLE.
-  event: "EVENT_EQUIPMENT",
   pallets: "INDUSTRIAL_SUPPLIES",
 };
 

@@ -361,6 +361,20 @@ export type HubJobStopContact = {
  * something (a helper, a floor above ground or an elevator) and fall back to
  * `helperCount` otherwise.
  */
+/**
+ * A furniture service the client booked on one item line (furniture
+ * disassembly / assembly), e.g. "Double bed frame × 1 — Disassembly &
+ * reassembly". `label` is the line's snapshot label in the client's booking
+ * language. No money: what the service pays the driver is `assemblyPayout`,
+ * already inside `driverPayout`.
+ */
+export type HubAssemblyItem = {
+  label: string;
+  quantity: number;
+  /** Take it apart at the pickup / put it together at the drop-off / both. */
+  assemblyService: "DISASSEMBLY" | "ASSEMBLY" | "DISASSEMBLY_REASSEMBLY";
+};
+
 export type HubStopWork = {
   /** Helpers booked at this stop, 0–4. */
   helpers: number;
@@ -371,11 +385,9 @@ export type HubStopWork = {
   /** Whether a passenger elevator can be used at this stop. */
   passengerElevator: boolean;
   /**
-   * Whether marking the job delivered must report the helpers' actual minutes
-   * at this stop: true only on a pricing-model-v1 order with helpers booked
-   * here. Older orders (whose per-stop helpers were backfilled from
-   * `helperCount`) are false — the server would discard the figure. Gate the
-   * minutes input on this, never on `helpers > 0`.
+   * @deprecated Always `false`. Helper overtime was removed, so marking a job
+   * delivered never asks for helper minutes. Kept so older app builds, which
+   * gate a minutes input on it, keep working.
    */
   helperMinutesRequired: boolean;
 };
@@ -393,6 +405,10 @@ export type HubJobsItem = {
   /** `driverPayout + overtimeDriverPayout` — the carrier's total for the job. */
   fare: number;
   driverPayout: number;
+  /**
+   * Overtime was removed: 0 on every new job; only historic jobs carry a
+   * non-zero value. Kept (never absent) so clients summing it stay numeric.
+   */
   overtimeDriverPayout: number;
   helperCount: number;
   /** The work at each stop — see `HubStopWork`. */
@@ -514,15 +530,24 @@ export type HubJobSheetResponse = {
    */
   helperPayout: number | null;
   /**
-   * Null when `status` is `CANCELLED` — see `driverPayout`. Includes the
-   * driver's share of the vehicle waiting overtime AND all of the helper
-   * overtime, both settled at completion.
+   * The furniture disassembly / assembly part of `driverPayout` (already
+   * included in it): the transport part is `driverPayout - helperPayout -
+   * assemblyPayout`. 0 when none was booked; null when `CANCELLED`. Optional
+   * (added later): an older server omits it, read as 0.
+   */
+  assemblyPayout?: number | null;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
+  /**
+   * Null when `status` is `CANCELLED` — see `driverPayout`. Historic only:
+   * waiting and helper overtime were removed, so it is 0 on new jobs.
    */
   overtimeDriverPayout: number | null;
   waitingMinutes: number | null;
   /**
-   * The helper minutes reported at each stop at completion. Null until then,
-   * and at a stop that had no helpers.
+   * The helper minutes reported at each stop at completion, on historic jobs
+   * only. Always null on new jobs (no longer collected), like
+   * `waitingMinutes`.
    */
   pickupHelperMinutes: number | null;
   dropoffHelperMinutes: number | null;
@@ -714,9 +739,9 @@ export type PodPhotoDeleteResponse = OrderProofOfDelivery;
  * has no capture screen, is exempted by a request header the app must not
  * send.)
  *
- * Overtime is computed server-side from `waitingMinutes`; the driver's share
- * is `overtimeDriverPayout` on the job sheet afterwards. The free allowance and
- * the per-minute rate are not on the wire.
+ * No time is charged: waiting and helper overtime were removed. The legacy
+ * minute fields below are still accepted (any value, or absent) and ignored —
+ * never a 400, never stored — so an older app build keeps completing.
  *
  * Errors (`OrderActionErrorResponse`): `UNAUTHENTICATED`,
  * `PASSWORD_CHANGE_REQUIRED`, `INVALID_REQUEST`, `NOT_FOUND`, `NOT_ASSIGNED`,
@@ -724,17 +749,11 @@ export type PodPhotoDeleteResponse = OrderProofOfDelivery;
  * `SERVER_ERROR`.
  */
 export type OrderCompleteRequest = {
-  /** Whole minutes spent loading and unloading, 0 or more. Required. */
-  waitingMinutes: number;
-  /**
-   * Whole minutes the helpers worked at each stop, 0 to 1440. **Required for a
-   * stop whose `HubStopWork.helpers` is above 0** (else 400
-   * `INVALID_REQUEST`); ignored — and may be omitted or null — for a stop with
-   * no helpers. Helper overtime is computed server-side from these and paid
-   * to the driver in full inside `overtimeDriverPayout`; the included minutes
-   * and the rate are not on the wire.
-   */
+  /** @deprecated Ignored by the server (waiting overtime was removed). */
+  waitingMinutes?: number | null;
+  /** @deprecated Ignored by the server (helper overtime was removed). */
   pickupHelperMinutes?: number | null;
+  /** @deprecated Ignored by the server (helper overtime was removed). */
   dropoffHelperMinutes?: number | null;
   /** Who took delivery. Optional; trimmed; 200 characters at most. */
   receivedBy?: string | null;
@@ -1539,6 +1558,14 @@ export type LoadBoardItem = {
    * transport part is `driverPayout - helperPayout`. 0 when no helpers.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (included in
+   * it, not on top); the transport part is then `driverPayout - helperPayout
+   * - assemblyPayout`. Optional (added later): absent = 0.
+   */
+  assemblyPayout?: number;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
   /** `driverPayout` per kilometre, or null when the trip has no distance. */
   ratePerKm: number | null;
   serviceLevel: string;
@@ -2407,6 +2434,14 @@ export type HubOffer = {
    * transport part is `driverPayout - helperPayout`. 0 when no helpers.
    */
   helperPayout: number;
+  /**
+   * The furniture disassembly / assembly part of `driverPayout` (included in
+   * it, not on top); the transport part is then `driverPayout - helperPayout
+   * - assemblyPayout`. Optional (added later): absent = 0.
+   */
+  assemblyPayout?: number;
+  /** The items with a furniture service booked. Optional; absent = none. */
+  assemblyItems?: HubAssemblyItem[];
   /** The route's length, pickup to drop-off. */
   distanceKm: number;
   /** How far the driver is from the pickup; null when either is unknown. */
@@ -2765,7 +2800,8 @@ export type WalletSummaryResponse = {
 
 /**
  * - `JOB_PAYOUT` (+) — a completed job's payout; `job` is set.
- * - `JOB_OVERTIME` (+) — the same job's waiting-time overtime; `job` is set.
+ * - `JOB_OVERTIME` (+) — the same job's overtime; `job` is set. Historic only:
+ *   overtime was removed, so no new ones are written.
  * - `WITHDRAWAL` (−) — a withdrawal that was paid; `withdrawal` is set.
  * - `WITHDRAWAL_REVERSAL` (+) — a paid withdrawal the bank returned;
  *   `withdrawal` is set.

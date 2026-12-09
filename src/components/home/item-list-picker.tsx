@@ -47,6 +47,11 @@ import {
 import type { ItemGroupCode } from "@/lib/goods-shortcuts";
 import { searchCatalogue, type CatalogueItem } from "@/lib/item-catalogue";
 import {
+  CUSTOM_ASSEMBLY_GROUPS,
+  isCustomAssemblyGroup,
+  type CustomAssemblyGroup,
+} from "@/lib/orders/assembly";
+import {
   CUSTOM_SIZE_PRESETS,
   MAX_PALLET_COUNT,
   PALLET_CONTENTS,
@@ -141,13 +146,20 @@ export type ItemListPickerProps = {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Browse groups, in `ItemGroup` enum order, with their keys under
+ * Browse groups, in the order the picker lists them, with their keys under
  * `home.itemListPicker.groups`. A `Record` so a new group fails typecheck here.
+ * Only groups with at least one item in the catalogue are offered
+ * (`BrowseGroups`), so the retired `EVENT_EQUIPMENT`, whose items are all
+ * deactivated, never shows.
  */
 const GROUP_KEYS: Record<ItemGroupCode, string> = {
   LIVING_ROOM: "livingRoom",
   BEDROOM: "bedroom",
   KITCHEN_APPLIANCES: "kitchenAppliances",
+  COMMERCIAL_AUTOMOTIVE: "commercialAutomotive",
+  COMMERCIAL_PHARMA: "commercialPharma",
+  COMMERCIAL_FOOD_BEVERAGE: "commercialFoodBeverage",
+  COMMERCIAL_OTHER: "commercialOther",
   OFFICE: "office",
   BOXES_PARCELS: "boxesParcels",
   OUTDOOR_SPORTS: "outdoorSports",
@@ -157,6 +169,12 @@ const GROUP_KEYS: Record<ItemGroupCode, string> = {
 };
 
 const GROUP_ORDER = Object.keys(GROUP_KEYS) as ItemGroupCode[];
+
+/** The room choices of the "Other item" form: none, then the two rooms. */
+const CUSTOM_ROOM_OPTIONS: readonly (CustomAssemblyGroup | null)[] = [
+  null,
+  ...CUSTOM_ASSEMBLY_GROUPS,
+];
 
 function isGroupCode(value: string): value is ItemGroupCode {
   return Object.hasOwn(GROUP_KEYS, value);
@@ -261,6 +279,10 @@ export function ItemListPicker({
   const modeName = useId();
   const otherItemButtonRef = useRef<HTMLButtonElement>(null);
   const [customOpen, setCustomOpen] = useState(false);
+  // The browse tab on screen, so the "Other item" form can preselect its room.
+  const [browsedGroup, setBrowsedGroup] = useState<
+    ItemGroupCode | "ALL" | null
+  >(null);
 
   const isBusiness = accountType === "BUSINESS";
   const activeMode = effectiveMode(mode, accountType);
@@ -377,6 +399,7 @@ export function ItemListPicker({
                   initialGroup={initialGroup}
                   listedByCode={listedByCode}
                   onPick={addItem}
+                  onSelectedChange={setBrowsedGroup}
                 />
               )}
             </>
@@ -409,6 +432,9 @@ export function ItemListPicker({
 
           {customOpen ? (
             <CustomItemForm
+              defaultRoom={
+                isCustomAssemblyGroup(browsedGroup) ? browsedGroup : null
+              }
               onCancel={closeCustom}
               onAdd={(draft) => {
                 onLinesChange(addCustomItem(lines, draft));
@@ -733,11 +759,14 @@ function BrowseGroups({
   initialGroup,
   listedByCode,
   onPick,
+  onSelectedChange,
 }: {
   catalogue: CatalogueItem[];
   initialGroup: ItemGroupCode | "ALL" | null;
   listedByCode: ReadonlyMap<string, number>;
   onPick: (code: string) => void;
+  /** Told which group is on screen, whenever it changes. */
+  onSelectedChange?: (group: ItemGroupCode | "ALL") => void;
 }) {
   const t = useTranslations("home.itemListPicker");
   const selectId = useId();
@@ -760,6 +789,10 @@ function BrowseGroups({
     requested === "ALL" || (requested && groups.includes(requested))
       ? requested
       : (groups[0] ?? "ALL");
+
+  useEffect(() => {
+    onSelectedChange?.(selected);
+  }, [onSelectedChange, selected]);
 
   if (groups.length === 0) {
     return null;
@@ -1047,13 +1080,20 @@ type ExactKey = (typeof EXACT_FIELDS)[number]["key"];
 function CustomItemForm({
   onAdd,
   onCancel,
+  defaultRoom = null,
 }: {
   onAdd: (draft: CustomItemDraft) => void;
   onCancel: () => void;
+  /**
+   * The room preselected for the item: the browse tab the client is on when
+   * it is the living room or the bedroom, else none.
+   */
+  defaultRoom?: CustomAssemblyGroup | null;
 }) {
   const t = useTranslations("home.itemListPicker");
   const baseId = useId();
   const labelRef = useRef<HTMLInputElement>(null);
+  const [room, setRoom] = useState<CustomAssemblyGroup | null>(defaultRoom);
   const [label, setLabel] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [preset, setPreset] = useState<CustomSizePreset>("M");
@@ -1109,6 +1149,7 @@ function CustomItemForm({
       onAdd({
         label: trimmed,
         quantity,
+        customGroup: room,
         exact: {
           lengthM,
           widthM,
@@ -1119,7 +1160,7 @@ function CustomItemForm({
       return;
     }
 
-    onAdd({ label: trimmed, quantity, preset });
+    onAdd({ label: trimmed, quantity, customGroup: room, preset });
   }
 
   const errorId = `${baseId}-error`;
@@ -1186,6 +1227,48 @@ function CustomItemForm({
           />
         </div>
       </div>
+
+      {/* Optional room: an item in the living room or the bedroom can be
+          booked for disassembly / assembly in step 7. */}
+      <fieldset>
+        <legend className={LEGEND_CLASSES}>{t("customRoomLegend")}</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {CUSTOM_ROOM_OPTIONS.map((option) => {
+            const selected = option === room;
+            const name =
+              option === null
+                ? t("customRoomNone")
+                : t(`groups.${GROUP_KEYS[option]}`);
+            return (
+              <label
+                key={option ?? "NONE"}
+                className={cn(
+                  RADIO_CARD_CLASSES,
+                  "items-center justify-center p-2.5 text-center",
+                  selected
+                    ? PICK_CARD_SELECTED_CLASSES
+                    : PICK_CARD_IDLE_CLASSES,
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`${baseId}-room`}
+                  value={option ?? ""}
+                  checked={selected}
+                  onChange={() => setRoom(option)}
+                  className="sr-only"
+                />
+                <span className="text-[0.8125rem] font-semibold text-paper">
+                  {name}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs leading-snug text-muted">
+          {t("customRoomHint")}
+        </p>
+      </fieldset>
 
       <fieldset
         disabled={

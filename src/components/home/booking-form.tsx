@@ -18,9 +18,7 @@ import {
 } from "@/components/home/booking-submit";
 import { formatDistanceKm, formatGel } from "@/components/home/booking-format";
 import {
-  HELPER_TIME_NOTE_VALUES,
   NO_LOCATION_HELP,
-  helperTimeNoteValues,
   isQuoteExpired,
   locationHelpBody,
   locationHelpFromOrder,
@@ -29,7 +27,6 @@ import {
   pricingRefusalOf,
   quotedTotalChanged,
   transportCharge,
-  type HelperTimeNoteValues,
   type LocationHelp,
 } from "@/components/home/booking-pricing";
 import {
@@ -46,6 +43,7 @@ import {
   TruckGlyph,
   VanGlyph,
 } from "@/components/home/booking-form-primitives";
+import { AssemblyField } from "@/components/home/assembly-field";
 import {
   CargoPhotosField,
   MAX_CARGO_PHOTOS,
@@ -54,11 +52,16 @@ import {
 import {
   addPalletLine,
   activeLines,
+  assemblyEligibleLines,
   effectiveMode,
   inferPalletContents,
   linesFromOrderItems,
+  setLineAssembly,
+  toAssemblyPayload,
   toItemsPayload,
   toLoadLines,
+  withEligibleAssemblyOnly,
+  type AssemblyPreviewConfig,
   type PickerLine,
   type PickerMode,
   type StoredOrderItem,
@@ -124,12 +127,16 @@ import {
   type LoadPlan,
 } from "@/lib/orders/load-plan";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
+import { vatPercent, type ClientCharge } from "@/lib/pricing-engine";
 import {
   GOODS_SHORTCUTS,
   isGoodsShortcutCode,
   shortcutsFor,
+  subShortcutsOf,
+  topLevelCodeOf,
   type GoodsShortcut,
   type GoodsShortcutCode,
+  type ItemGroupCode,
 } from "@/lib/goods-shortcuts";
 
 /** A single map coordinate, as `AddressAutocomplete` reports it. Mirrors
@@ -190,6 +197,11 @@ type Quote = {
   pickupHelperFee?: number;
   dropoffHelperFee?: number;
   helperFee: number;
+  /**
+   * Furniture disassembly / assembly on the listed items, priced by the
+   * server. Absent on an older response (read as 0).
+   */
+  assemblyFee?: number;
   price: number;
   /**
    * The tariff version this quote was computed at — sent back with the
@@ -198,15 +210,6 @@ type Quote = {
    */
   tariffVersion?: number;
   quoteExpiresAt?: string;
-  /**
-   * The live helper-time rules (`PricingConfig`) the "extra helper time" note
-   * quotes — see `helperTimeNoteValues`. Absent on an older response.
-   */
-  helperRules?: {
-    includedMinutes: number;
-    overtimeIncrementMinutes: number;
-    overtimeFeePerIncrement: number;
-  };
 };
 
 /**
@@ -228,7 +231,16 @@ type ServiceLevelPrices = Record<ServiceLevel, number>;
  * persisted row records the tier the order was booked at and what that tier
  * adjusted the fare by, not the three prices that were on offer at the time.
  */
-type Estimate = Quote & { serviceLevels: ServiceLevelPrices };
+type Estimate = Quote & {
+  serviceLevels: ServiceLevelPrices;
+  /**
+   * Each tier's figure itemised: pre-VAT subtotal, VAT and the VAT-inclusive
+   * total (= `serviceLevels`). Absent on an older response (read as no VAT).
+   */
+  serviceLevelCharges?: Record<ServiceLevel, ClientCharge>;
+  /** `PricingConfig.vatRate` the quote was computed at. */
+  vatRate?: number;
+};
 
 /**
  * The one field of the created order this form reads back: its id.
@@ -400,6 +412,49 @@ function goodsShortcutByCode(
  */
 function initialItemLines(shortcut: GoodsShortcut | null): PickerLine[] {
   return shortcut?.mode === "pallets" ? addPalletLine([]) : [];
+}
+
+/**
+ * One step-3 goods card: an `aria-pressed` pick card, matching the vehicle
+ * grid below. Shared by the top row and a parent's sub-cards, so the two rows
+ * cannot drift apart.
+ */
+function GoodsShortcutCard({
+  shortcut,
+  selected,
+  onPick,
+}: {
+  shortcut: GoodsShortcut;
+  selected: boolean;
+  onPick: (shortcut: GoodsShortcut) => void;
+}) {
+  // Shared with the landing page's tiles: one wording for the same shortcut
+  // wherever it appears.
+  const tGoods = useTranslations("common.goodsShortcut");
+  const { code, Icon } = shortcut;
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onPick(shortcut)}
+      className={`${PICK_CARD_BASE_CLASSES} gap-1.5 ${
+        selected ? PICK_CARD_SELECTED_CLASSES : PICK_CARD_IDLE_CLASSES
+      }`}
+    >
+      <Icon
+        aria-hidden="true"
+        className={`size-5 ${selected ? "text-accent" : "text-muted"}`}
+      />
+      <span className="pr-4 text-[0.8125rem] leading-snug font-semibold text-paper">
+        {tGoods(`${code}.title`)}
+      </span>
+      <span className="text-xs leading-snug text-muted">
+        {tGoods(`${code}.description`)}
+      </span>
+      {selected ? <SelectedTick /> : null}
+    </button>
+  );
 }
 /** Placeholder for a figure that isn't known yet. */
 const EMPTY_STAT = "—";
@@ -969,9 +1024,6 @@ export function BookingForm({
     // local zone the `Date` is constructed in.
     timeSlotFormatter.format(new Date(2000, 0, 1, slot.hour, slot.minute));
   const tShared = useTranslations("common.shared");
-  // The goods shortcuts' titles and descriptions, shared with the landing
-  // page's tiles — one wording for the same shortcut wherever it appears.
-  const tGoods = useTranslations("common.goodsShortcut");
   const router = useRouter();
 
   // The shared radio `name` binding the three load-space radios together, for
@@ -1131,8 +1183,20 @@ export function BookingForm({
       initialItems?.lines ??
       initialItemLines(goodsShortcutByCode(initialGoods)),
   );
+  /**
+   * The catalogue group the picker is asked to open on. Kept apart from
+   * `goodsShortcut` because a parent card (Commercial) has no group of its
+   * own: picking it reveals its sub-cards and must leave the picker on
+   * whatever group it was showing, not reset it. Only a card with a group
+   * moves it (`handleGoodsShortcut`).
+   */
+  const [pickerGroup, setPickerGroup] = useState<ItemGroupCode | null>(
+    () => goodsShortcutByCode(initialGoods)?.group ?? null,
+  );
   const activeMode = effectiveMode(loadMode, accountType);
-  const selectedGoodsShortcut = goodsShortcutByCode(goodsShortcut);
+  /** The top-row card the current pick belongs to (a sub-card's parent). */
+  const topLevelGoods =
+    goodsShortcut === null ? null : topLevelCodeOf(goodsShortcut);
 
   /** The item catalogue in the UI language, fetched once per page load. */
   const {
@@ -1199,6 +1263,9 @@ export function BookingForm({
     // `GoodsShortcut` types its code as a plain string.
     if (isGoodsShortcutCode(shortcut.code)) {
       setGoodsShortcut(shortcut.code);
+    }
+    if (shortcut.group !== null) {
+      setPickerGroup(shortcut.group);
     }
     setLoadMode(shortcut.mode);
     // Pallets opens on one group to fill in, exactly as flipping the picker's
@@ -1404,15 +1471,6 @@ export function BookingForm({
   );
 
   const [estimate, setEstimate] = useState<Estimate | null>(null);
-  /**
-   * The helper-time note's figures: the engine defaults until a quote lands,
-   * then the live rules that quote carried. Kept apart from `estimate` (which
-   * any input change clears) so the note under the helper inputs does not
-   * flicker back to the defaults while the next quote is on its way.
-   */
-  const [helperNote, setHelperNote] = useState<HelperTimeNoteValues>(
-    HELPER_TIME_NOTE_VALUES,
-  );
   const [estimating, setEstimating] = useState(false);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   /**
@@ -1546,6 +1604,73 @@ export function BookingForm({
     }
     return null;
   }, [plan, catalogue, itemLines, activeMode]);
+
+  /**
+   * The furniture assembly knobs (reassembly discount, custom-room prices)
+   * the step-7 block previews option prices with. The engine defaults until
+   * `/api/pricing/assembly` answers; the quote is always the server's figure.
+   */
+  const [assemblyConfig, setAssemblyConfig] =
+    useState<AssemblyPreviewConfig | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/pricing/assembly")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => {
+        if (!active || typeof payload !== "object" || payload === null) {
+          return;
+        }
+        const { reassemblyDiscount, custom } = payload as {
+          reassemblyDiscount?: unknown;
+          custom?: Record<
+            string,
+            { disassemblyPrice?: unknown; assemblyPrice?: unknown }
+          >;
+        };
+        const num = (value: unknown, fallback: number) =>
+          typeof value === "number" && Number.isFinite(value)
+            ? value
+            : fallback;
+        setAssemblyConfig({
+          reassemblyDiscount: num(reassemblyDiscount, 0.1),
+          customLivingRoomDisassemblyPrice: num(
+            custom?.LIVING_ROOM?.disassemblyPrice,
+            50,
+          ),
+          customLivingRoomAssemblyPrice: num(
+            custom?.LIVING_ROOM?.assemblyPrice,
+            60,
+          ),
+          customBedroomDisassemblyPrice: num(
+            custom?.BEDROOM?.disassemblyPrice,
+            70,
+          ),
+          customBedroomAssemblyPrice: num(custom?.BEDROOM?.assemblyPrice, 90),
+        });
+      })
+      .catch(() => {
+        // The defaults stand; the server prices the booking either way.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** The listed lines offering furniture disassembly / assembly (step 7). */
+  const assemblyLines = useMemo(
+    () =>
+      assemblyEligibleLines(
+        itemLines,
+        activeMode,
+        catalogue,
+        assemblyConfig ?? undefined,
+      ),
+    [itemLines, activeMode, catalogue, assemblyConfig],
+  );
+  const assemblyLineIds = useMemo(
+    () => new Set(assemblyLines.map((line) => line.id)),
+    [assemblyLines],
+  );
 
   const {
     vehicleTypes,
@@ -2023,9 +2148,10 @@ export function BookingForm({
 
   // Keyed off the raw address *text*, not `pickupLocation`/`dropoffLocation`:
   // those only populate once a suggestion is picked from the browser-side
-  // Google Places autocomplete, but `/api/pricing/estimate` geocodes whatever
-  // address string it's given itself, server-side — it needs no client-side
-  // resolution at all. The automatic estimate below is debounced instead, so
+  // Google Places autocomplete. When they have, they are sent with the quote
+  // and priced from as-is; when they have not, `/api/pricing/estimate` falls
+  // back to geocoding the address string server-side — so a quote never has
+  // to wait for a pick. The automatic estimate below is debounced instead, so
   // typing an address does not spend a request per keystroke.
   const pricingInputsReady =
     sectionAnswered.route &&
@@ -2063,6 +2189,15 @@ export function BookingForm({
           vehicleTypeCode: pricedVehicleTypeCode,
           cargoCategory,
           ...locationHelpBody(pickupHelp, dropoffHelp),
+          // Furniture assembly picked in step 7: the serviced lines only,
+          // without prices — the server prices them from the catalogue.
+          assembly: toAssemblyPayload(itemLines, activeMode, assemblyLineIds),
+          // The exact points the user picked, so the route and the price are
+          // computed between the pins they see rather than wherever the
+          // server's geocoder would put the address text. `null` (no pick
+          // yet) makes the server geocode that address instead.
+          pickupLocation,
+          dropoffLocation,
         }),
         signal: controller.signal,
       });
@@ -2097,7 +2232,6 @@ export function BookingForm({
 
       const quoted = payload as Estimate;
       setEstimate(quoted);
-      setHelperNote(helperTimeNoteValues(quoted.helperRules));
       return quoted;
     } catch {
       if (!controller.signal.aborted) {
@@ -2294,6 +2428,11 @@ export function BookingForm({
             scheduledAt: scheduledDateTime.toISOString(),
             pickupAddress,
             dropoffAddress,
+            // The picked points, exactly as the quote above was priced from:
+            // the route re-quotes with them, and stores them as the order's
+            // coordinates. `null` falls back to geocoding the address.
+            pickupLocation,
+            dropoffLocation,
             // The delivery-info captured at each end. `JSON.stringify` drops an
             // `undefined` value entirely, which is exactly the "no contact for
             // this stop" the endpoint reads as an empty block.
@@ -2304,7 +2443,12 @@ export function BookingForm({
             // resolves them against the catalogue, re-runs `planLoad` and
             // writes the derived weight, envelope, volume, category and body
             // itself — which is why no cargo figure is sent.
-            items: toItemsPayload(itemLines, activeMode),
+            // A service left on a line that is no longer eligible (its room
+            // cleared) is dropped, exactly as the quote above dropped it.
+            items: toItemsPayload(
+              withEligibleAssemblyOnly(itemLines, assemblyLineIds),
+              activeMode,
+            ),
             // Still required by the shared `parseQuoteFields` the route parses
             // with, so still sent — as the plan's derivation, which the route
             // overwrites with its own from the same function.
@@ -2454,9 +2598,13 @@ export function BookingForm({
    * than by applying a percentage here: both figures are the server's, so the
    * line can never disagree with the total printed under it.
    */
+  const serviceLevelCharge = estimate?.serviceLevelCharges?.[serviceLevel];
   const serviceLevelDelta = estimate
-    ? estimate.serviceLevels[serviceLevel] - estimate.price
+    ? (serviceLevelCharge?.subtotal ?? estimate.serviceLevels[serviceLevel]) -
+      estimate.price
     : 0;
+  /** The VAT on the selected tier; 0 (no VAT lines) on an older response. */
+  const serviceLevelVat = serviceLevelCharge?.vatAmount ?? 0;
 
   /**
    * The line under the bottom bar's total, naming what that figure is for.
@@ -2464,6 +2612,8 @@ export function BookingForm({
    * is only settled once the taxonomy has loaded and filtered.
    */
   const totalCaption = [
+    // The bar's figure is VAT-inclusive; say so where it is printed.
+    serviceLevelVat > 0 ? tShared("inclVat") : undefined,
     selectedServiceLevelOption
       ? t(selectedServiceLevelOption.titleKey)
       : undefined,
@@ -2768,44 +2918,48 @@ export function BookingForm({
                 catalogue group (or, for a business, on Pallets) and decides
                 nothing else — the cargo category is derived from the items.
                 `aria-pressed` buttons, matching the cargo-category grid this
-                replaced and the vehicle grid below. */}
+                replaced and the vehicle grid below. A sub-card's pick keeps
+                its parent pressed in the top row (`topLevelCodeOf`). */}
             <StepCard
               step={3}
               title={t("whatAreYouMoving")}
               description={t("pickTheClosestMatchYoullList")}
             >
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {shortcutsFor(accountType).map((shortcut) => {
-                  const { code, Icon } = shortcut;
-                  const selected = code === goodsShortcut;
-
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => handleGoodsShortcut(shortcut)}
-                      className={`${PICK_CARD_BASE_CLASSES} gap-1.5 ${
-                        selected
-                          ? PICK_CARD_SELECTED_CLASSES
-                          : PICK_CARD_IDLE_CLASSES
-                      }`}
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className={`size-5 ${selected ? "text-accent" : "text-muted"}`}
-                      />
-                      <span className="pr-4 text-[0.8125rem] leading-snug font-semibold text-paper">
-                        {tGoods(`${code}.title`)}
-                      </span>
-                      <span className="text-xs leading-snug text-muted">
-                        {tGoods(`${code}.description`)}
-                      </span>
-                      {selected ? <SelectedTick /> : null}
-                    </button>
-                  );
-                })}
+                {shortcutsFor(accountType).map((shortcut) => (
+                  <GoodsShortcutCard
+                    key={shortcut.code}
+                    shortcut={shortcut}
+                    selected={shortcut.code === topLevelGoods}
+                    onPick={handleGoodsShortcut}
+                  />
+                ))}
               </div>
+              {/* A parent card (Commercial) reveals its sub-cards here; each
+                  opens the picker on its own catalogue group. */}
+              {topLevelGoods === "commercial" ? (
+                <div
+                  role="group"
+                  aria-label={t("commercialKindLegend")}
+                  className="mt-4 flex flex-col gap-2"
+                >
+                  <p aria-hidden="true" className={PANEL_LABEL_CLASSES}>
+                    {t("commercialKindLegend")}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {subShortcutsOf("commercial", accountType).map(
+                      (shortcut) => (
+                        <GoodsShortcutCard
+                          key={shortcut.code}
+                          shortcut={shortcut}
+                          selected={shortcut.code === goodsShortcut}
+                          onPick={handleGoodsShortcut}
+                        />
+                      ),
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </StepCard>
 
             <StepCard
@@ -2823,7 +2977,7 @@ export function BookingForm({
                   submits them. The picker keeps only presentation state. */}
               <ItemListPicker
                 accountType={accountType}
-                initialGroup={selectedGoodsShortcut?.group ?? null}
+                initialGroup={pickerGroup}
                 mode={loadMode}
                 onModeChange={setLoadMode}
                 lines={itemLines}
@@ -3389,11 +3543,20 @@ export function BookingForm({
                   // a business keeps typing it here.
                   floorInContactInfo={!isBusiness}
                   onEditContactInfo={(end) => setContactModalFor(end)}
-                  timeNote={helperNote}
                   suggestion={
                     twoPersonItemLabel !== null
                       ? t("twoPeopleRecommended", { item: twoPersonItemLabel })
                       : null
+                  }
+                />
+
+                <AssemblyField
+                  lines={assemblyLines}
+                  disabled={submitting}
+                  onChange={(lineId, service) =>
+                    setItemLines((current) =>
+                      setLineAssembly(current, lineId, service),
+                    )
                   }
                 />
 
@@ -3590,6 +3753,12 @@ export function BookingForm({
                         ) : null}
                       </>
                     )}
+                    {(estimate.assemblyFee ?? 0) > 0 ? (
+                      <BreakdownRow
+                        label={tShared("assemblyFee")}
+                        value={formatGel(estimate.assemblyFee ?? 0)}
+                      />
+                    ) : null}
                     {/* What those lines add up to, and then what the chosen
                         tier does to it. The quoted fare has to be named before
                         an uplift or a discount can be shown against it, and the
@@ -3624,8 +3793,29 @@ export function BookingForm({
                         value={`−${formatGel(Math.abs(serviceLevelDelta))}`}
                       />
                     ) : null}
+                    {/* VAT on top of everything above (transport incl.
+                        the tier, helpers, assembly): the pre-VAT subtotal,
+                        the VAT line, then the VAT-inclusive total. */}
+                    {serviceLevelCharge && serviceLevelVat > 0 ? (
+                      <>
+                        <BreakdownRow
+                          label={tShared("subtotalExclVat")}
+                          value={formatGel(serviceLevelCharge.subtotal)}
+                        />
+                        <BreakdownRow
+                          label={tShared("vatLine", {
+                            rate: vatPercent(serviceLevelCharge.vatRate),
+                          })}
+                          value={formatGel(serviceLevelVat)}
+                        />
+                      </>
+                    ) : null}
                     <BreakdownRow
-                      label={tShared("total")}
+                      label={
+                        serviceLevelVat > 0
+                          ? tShared("totalInclVat")
+                          : tShared("total")
+                      }
                       value={formatGel(estimate.serviceLevels[serviceLevel])}
                     />
                   </dl>
@@ -3642,15 +3832,6 @@ export function BookingForm({
                   {serviceLevelDelta !== 0 ? (
                     <p className="mt-1.5 text-xs text-muted">
                       {t("tierAppliesToTransport")}
-                    </p>
-                  ) : null}
-                  {estimate.helperFee > 0 ? (
-                    <p className="mt-1.5 text-xs text-muted">
-                      {t("helperOvertimeNote", {
-                        minutes: helperNote.includedMinutes,
-                        fee: helperNote.fee,
-                        increment: helperNote.incrementMinutes,
-                      })}
                     </p>
                   ) : null}
                 </>
@@ -3729,12 +3910,13 @@ export function BookingForm({
               className={`mt-3 lg:mt-0 lg:block ${mapVisible ? "block" : "hidden"}`}
             >
               <RoutePreviewMap
-                // Once an estimate has resolved, its LocationIQ-geocoded points
-                // are what the route line and the price are actually based on —
-                // preferred here over the Places autocomplete pin so the
-                // markers and the route line agree. Before that (or if pricing
-                // fell back and returned none), the Places pin is the best
-                // coordinate available.
+                // Once an estimate has resolved, its points are what the route
+                // line and the price are actually based on — preferred here so
+                // the markers and the route line always agree. They are the
+                // Places pins themselves whenever the form had them to send;
+                // only an address sent without one is geocoded server-side.
+                // Before an estimate (or if pricing returned none), the Places
+                // pin is the best coordinate available.
                 pickup={estimate?.pickup ?? pickupLocation}
                 pickupLabel={pickupAddress}
                 dropoff={estimate?.dropoff ?? dropoffLocation}

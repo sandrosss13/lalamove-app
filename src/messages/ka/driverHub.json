@@ -384,7 +384,8 @@
     "overtimePayout": "ზეგანაკვეთური ანაზღაურება",
     "overtimePayoutWaiting": "ზეგანაკვეთური ანაზღაურება · {minutes} წთ ლოდინი",
     "payout": "ანაზღაურება",
-    "transportPayout": "ტრანსპორტირება"
+    "transportPayout": "ტრანსპორტირება",
+    "assemblyPayout": "ავეჯის დაშლა / აწყობა"
   },
   "hubOnlineToggle": {
     "updating": "ახლდება…"
@@ -402,22 +403,13 @@
     "confirming": "დადასტურება…",
     "couldNotComplete": "მიწოდების დასრულება ვერ მოხერხდა.",
     "couldNotStart": "მიწოდების დაწყება ვერ მოხერხდა.",
-    "enterHelperMinutesDropoff": "მიუთითეთ დამხმარეების დრო ჩაბარების ადგილზე წუთების მთელი რიცხვით, 0-დან {max}-მდე.",
-    "enterHelperMinutesPickup": "მიუთითეთ დამხმარეების დრო აყვანის ადგილზე წუთების მთელი რიცხვით, 0-დან {max}-მდე.",
-    "enterTheWaitingTimeAsA": "შეიყვანეთ ლოდინის დრო წუთებში (მთელი რიცხვი) ან 0.",
-    "helperTimeAtDropoff": "დამხმარეების დრო ჩაბარებისას",
-    "helperTimeAtPickup": "დამხმარეების დრო აყვანისას",
-    "helperTimeHelp": "{count, plural, one {# დამხმარის} other {# დამხმარის}} მიერ ამ გაჩერებაზე ნამუშევარი წუთები, მთელი რიცხვით. დაჯავშნილზე მეტი დრო ზეგანაკვეთურ ანაზღაურებას ემატება.",
     "markDelivered": "მონიშნეთ ჩაბარებულად",
-    "minutes": "წუთი",
     "nameOfWhoeverTookTheGoods": "მიმღების სახელი, ვინც აიღო ტვირთი",
     "networkError": "სერვერთან დაკავშირება ვერ მოხერხდა. შეამოწმეთ კავშირი და სცადეთ ხელახლა.",
     "receivedByOptional": "მიიღო (არასავალდებულო)",
     "startDelivery": "მიწოდების დაწყება",
     "starting": "იწყება…",
-    "thisEndsTheJobAndCannot": "ეს ასრულებს შეკვეთას და მისი გაუქმება შეუძლებელია.",
-    "waitingTimeBeyondTheFreeAllowance": "უფასო ლიმიტს გადაცილებული ლოდინის დრო ამატებს ზეგანაკვეთურ ანაზღაურებას ამ შეკვეთაზე, ამიტომ ეს ციფრი მოქმედებს თქვენს გასამრჯელოზე.",
-    "wholeMinutesSpentWaitingAtEither": "ნებისმიერ გაჩერებაზე ლოდინში დახარჯული სრული წუთები. ჩაწერეთ 0, თუ ასეთი არ ყოფილა."
+    "thisEndsTheJobAndCannot": "ეს ასრულებს შეკვეთას და მისი გაუქმება შეუძლებელია."
   },
   "jobSheetParts": {
     "awaitingDispatch": "ელოდება დანიშვნას",
@@ -539,7 +531,6 @@
     "coldChainMismatchNote": "ეს გადაზიდვა საჭიროებს ცივ ჯაჭვს, მაგრამ მაცივარ-ფურგონით არ არის დაჯავშნილი. მიღებამდე დარწმუნდით, რომ თქვენი ავტომობილი ტვირთს გრილად შეინახავს.",
     "hazmatNote": "საშიში ტვირთი. მიღებამდე დარწმუნდით, რომ თქვენ და თქვენს ავტომობილს გაქვთ მოქმედი ADR სერტიფიკატი — ეს ავტომატურად არ მოწმდება.",
     "noneDeclared": "არ არის მითითებული",
-    "payoutSplit": "ტრანსპორტირება {transport} · დამხმარეები {helpers}",
     "rowDimensions": "ზომები",
     "rowDropoffWork": "ჩაბარებისას",
     "rowHandling": "მოპყრობა",
@@ -551,7 +542,11 @@
     "rowVolume": "მოცულობა",
     "rowWeight": "წონა",
     "statusOpenFirstToConfirm": "ღია · პირველი დამდასტურებელი იღებს",
-    "youClaimedThisLoadContactDetails": "თქვენ აიღეთ ეს ტვირთი. საკონტაქტო დეტალები მოცემულია თქვენი შეკვეთის ფურცელში."
+    "youClaimedThisLoadContactDetails": "თქვენ აიღეთ ეს ტვირთი. საკონტაქტო დეტალები მოცემულია თქვენი შეკვეთის ფურცელში.",
+    "rowAssembly": "დაშლა / აწყობა",
+    "payoutSplitTransport": "ტრანსპორტირება {amount}",
+    "payoutSplitHelpers": "დამხმარეები {amount}",
+    "payoutSplitAssembly": "დაშლა / აწყობა {amount}"
   },
   "loadsDetailSheet": {
     "rejectThisLoad": "გადაზიდვის უარყოფა",

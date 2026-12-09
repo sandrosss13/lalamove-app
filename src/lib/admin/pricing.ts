@@ -6,7 +6,6 @@ import type { GeorgianCity, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import {
-  DEFAULT_HELPER_FLOOR_BANDS,
   DEFAULT_PRICING_CONFIG,
   type PricingConfigValues,
 } from "@/lib/pricing-engine";
@@ -37,8 +36,6 @@ export type AdminVehicleTariffRow = {
     intercityPricePerKm: number;
     cityCommissionRate: number;
     intercityCommissionRate: number;
-    freeLoadingMinutes: number;
-    overtimeRatePerMinute: number;
     updatedAt: string;
   } | null;
 };
@@ -60,9 +57,6 @@ export type AdminPricingSnapshot = {
    */
   config: PricingConfigValues;
   configIsDefault: boolean;
-  bands: { minFloor: number; ratePerHelper: number }[];
-  /** True when the band table is empty and the engine uses the defaults. */
-  bandsAreDefault: boolean;
   vehicles: AdminVehicleTariffRow[];
   routes: AdminRouteAllowanceRow[];
 };
@@ -76,10 +70,14 @@ function configValues(row: PricingConfigValues | null): PricingConfigValues {
     quoteValidityMinutes: row.quoteValidityMinutes,
     tariffVersion: row.tariffVersion,
     maxHelpers: row.maxHelpers,
-    helperIncludedMinutes: row.helperIncludedMinutes,
-    helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
-    helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
+    helperRatePerFloor: row.helperRatePerFloor,
+    vatRate: row.vatRate,
+    reassemblyDiscount: row.reassemblyDiscount,
+    customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
+    customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
+    customBedroomDisassemblyPrice: row.customBedroomDisassemblyPrice,
+    customBedroomAssemblyPrice: row.customBedroomAssemblyPrice,
   };
 }
 
@@ -93,47 +91,38 @@ export async function readPricingConfig(
 
 /** Everything the Pricing tabs show, read in parallel. */
 export async function loadAdminPricingSnapshot(): Promise<AdminPricingSnapshot> {
-  const [{ config, isDefault }, bandRows, vehicleRows, routeRows] =
-    await Promise.all([
-      readPricingConfig(),
-      prisma.helperFloorBand.findMany({
-        select: { minFloor: true, ratePerHelper: true },
-        orderBy: { minFloor: "asc" },
-      }),
-      prisma.vehicleTypeSpec.findMany({
-        select: {
-          id: true,
-          code: true,
-          label: true,
-          pricingRule: {
-            select: {
-              cityBaseFare: true,
-              cityPricePerKm: true,
-              cityPricePerMinute: true,
-              cityMinimumFare: true,
-              intercityBaseFare: true,
-              intercityPricePerKm: true,
-              cityCommissionRate: true,
-              intercityCommissionRate: true,
-              freeLoadingMinutes: true,
-              overtimeRatePerMinute: true,
-              updatedAt: true,
-            },
+  const [{ config, isDefault }, vehicleRows, routeRows] = await Promise.all([
+    readPricingConfig(),
+    prisma.vehicleTypeSpec.findMany({
+      select: {
+        id: true,
+        code: true,
+        label: true,
+        pricingRule: {
+          select: {
+            cityBaseFare: true,
+            cityPricePerKm: true,
+            cityPricePerMinute: true,
+            cityMinimumFare: true,
+            intercityBaseFare: true,
+            intercityPricePerKm: true,
+            cityCommissionRate: true,
+            intercityCommissionRate: true,
+            updatedAt: true,
           },
         },
-        // Smallest vehicle first reads like the sheet does.
-        orderBy: [{ maxPayloadKg: "asc" }, { label: "asc" }],
-      }),
-      prisma.routeAllowance.findMany({
-        orderBy: [{ cityA: "asc" }, { cityB: "asc" }],
-      }),
-    ]);
+      },
+      // Smallest vehicle first reads like the sheet does.
+      orderBy: [{ maxPayloadKg: "asc" }, { label: "asc" }],
+    }),
+    prisma.routeAllowance.findMany({
+      orderBy: [{ cityA: "asc" }, { cityB: "asc" }],
+    }),
+  ]);
 
   return {
     config,
     configIsDefault: isDefault,
-    bands: bandRows.length > 0 ? bandRows : [...DEFAULT_HELPER_FLOOR_BANDS],
-    bandsAreDefault: bandRows.length === 0,
     vehicles: vehicleRows.map((vehicle) => ({
       vehicleTypeSpecId: vehicle.id,
       code: vehicle.code,

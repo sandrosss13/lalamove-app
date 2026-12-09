@@ -17,7 +17,8 @@
  * Since v1 (`src/lib/pricing-engine.ts`) the platform's cut comes off the
  * **transport charge plus its tier adjustment only**. Helpers are a flat
  * pass-through service: the client pays `helperFee`, the driver receives all
- * of it as `helperPayout`.
+ * of it as `helperPayout`. Furniture assembly (`assemblyFee`) is treated the
+ * same way and lands in `assemblyPayout`.
  *
  * ```ts
  * // 1. At creation — `quotedOrderPayout` below:
@@ -25,9 +26,9 @@
  * transportPay = driverPayoutFor(basis, commissionRate)   // commission = basis - transportPay
  * driverPayout = transportPay + helperFee                  // helperPayout = helperFee
  *
- * // 2. At completion — `overtimeDriverPayoutFor` below, at the rate STORED on
- * //    the order: the commissioned share of the vehicle waiting overtime plus
- * //    100% of the helper overtime, in `Order.overtimeDriverPayout`.
+ * // 2. At completion — nothing. Waiting and helper overtime were removed, so
+ * //    `Order.overtimeDriverPayout` stays 0 on new orders (historic orders
+ * //    keep what completion wrote then).
  *
  * // 3. At every read — no call at all: display the stored columns, summed by
  * //    `totalDriverEarnings`.
@@ -37,6 +38,11 @@
  * bills `roundCurrency(price + serviceLevelAdjustment)`, and 85% (or 88%…) of a
  * float sum carrying binary dust lands a tetri away from the same share of the
  * clean figure on a measurable fraction of amounts.
+ *
+ * **VAT is not in any of this.** The client is charged
+ * `price + serviceLevelAdjustment + vatAmount` (`orderChargeTotal` in
+ * `src/lib/pricing-engine.ts`), but VAT belongs to ZOMO: the commission basis
+ * and every payout figure here are computed BEFORE VAT and never move with it.
  *
  * `commissionRate` is per vehicle and trip type (`PricingRule.cityCommissionRate`
  * / `intercityCommissionRate`, resolved by `commissionRateFor`). Pre-v1 orders
@@ -98,10 +104,9 @@ function roundCurrency(value: number): number {
  * what it is rather than `price`, because `Order.price` is the wrong figure at
  * the creation call site. Since pricing model v1 it is
  * `roundCurrency(transportFare + serviceLevelAdjustment)` at creation (helpers
- * are not commissioned — use `quotedOrderPayout`, which adds them back) and
- * `Order.overtimeFee` at completion (use `overtimeDriverPayoutFor`, which adds
- * the helper overtime). The "only figure a driver may be shown" rule above
- * applies to the stored `driverPayout`, which includes the helper pass-through.
+ * are not commissioned — use `quotedOrderPayout`, which adds them back). The
+ * "only figure a driver may be shown" rule above applies to the stored
+ * `driverPayout`, which includes the helper pass-through.
  *
  * `commissionRate` is an explicit parameter rather than being read implicitly
  * from the constant above, because order creation must pass the RESOLVED rate —
@@ -169,7 +174,9 @@ export type QuotedOrderPayout = {
   driverTransportPayout: number;
   /** = `helperFee`, passed through uncommissioned. `Order.helperPayout`. */
   helperPayout: number;
-  /** `driverTransportPayout + helperPayout` — `Order.driverPayout`. */
+  /** = `assemblyFee`, passed through uncommissioned. `Order.assemblyPayout`. */
+  assemblyPayout: number;
+  /** `driverTransportPayout + helperPayout + assemblyPayout` — `Order.driverPayout`. */
   driverPayout: number;
 };
 
@@ -185,11 +192,14 @@ export function quotedOrderPayout({
   transportFare,
   serviceLevelAdjustment,
   helperFee,
+  assemblyFee = 0,
   commissionRate,
 }: {
   transportFare: number;
   serviceLevelAdjustment: number;
   helperFee: number;
+  /** Furniture assembly — passed through exactly like `helperFee`. */
+  assemblyFee?: number;
   commissionRate: number;
 }): QuotedOrderPayout {
   const commissionBasis = roundCurrency(transportFare + serviceLevelAdjustment);
@@ -198,35 +208,15 @@ export function quotedOrderPayout({
     commissionRate,
   );
   const helperPayout = roundCurrency(helperFee);
+  const assemblyPayout = roundCurrency(assemblyFee);
   return {
     commissionBasis,
     commission: roundCurrency(commissionBasis - driverTransportPayout),
     driverTransportPayout,
     helperPayout,
-    driverPayout: roundCurrency(driverTransportPayout + helperPayout),
+    assemblyPayout,
+    driverPayout: roundCurrency(
+      driverTransportPayout + helperPayout + assemblyPayout,
+    ),
   };
-}
-
-/**
- * `Order.overtimeDriverPayout` at completion: the driver's commissioned share
- * of the vehicle waiting overtime (`Order.overtimeFee`) PLUS 100% of the helper
- * overtime (`Order.helperOvertimeFee`). Helper overtime is folded into this one
- * column rather than given its own payout column so every earnings surface,
- * export and the wallet's `JOB_OVERTIME` posting — which all read
- * `overtimeDriverPayout` — include it without change.
- *
- * `commissionRate` must be the rate STORED on the order.
- */
-export function overtimeDriverPayoutFor({
-  overtimeFee,
-  helperOvertimeFee,
-  commissionRate,
-}: {
-  overtimeFee: number;
-  helperOvertimeFee: number;
-  commissionRate: number;
-}): number {
-  return roundCurrency(
-    driverPayoutFor(overtimeFee, commissionRate) + helperOvertimeFee,
-  );
 }

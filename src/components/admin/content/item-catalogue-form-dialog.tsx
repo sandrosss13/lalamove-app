@@ -26,6 +26,7 @@ import {
   ITEM_FIGURE_BOUNDS,
   ITEM_GROUPS,
   lengthBelowWidth,
+  MAX_ASSEMBLY_PRICE,
   MAX_SORT_ORDER,
   MIN_SORT_ORDER,
   parseCreateItemBody,
@@ -157,6 +158,15 @@ export function ItemCatalogueFormDialog({
     item ? String(item.sortOrder) : "",
   );
   const [active, setActive] = useState(item?.active ?? true);
+  const [assemblyService, setAssemblyService] = useState(
+    item?.assemblyService ?? false,
+  );
+  const [disassemblyPrice, setDisassemblyPrice] = useState(
+    String(item?.disassemblyPrice ?? 0),
+  );
+  const [assemblyPrice, setAssemblyPrice] = useState(
+    String(item?.assemblyPrice ?? 0),
+  );
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +210,9 @@ export function ItemCatalogueFormDialog({
           ? null
           : toNumber(trimmedSortOrder),
       active,
+      assemblyService,
+      disassemblyPrice: toNumber(disassemblyPrice),
+      assemblyPrice: toNumber(assemblyPrice),
     };
 
     // The same parser the route runs, restated here purely for the faster
@@ -549,6 +562,56 @@ export function ItemCatalogueFormDialog({
                 </Label>
               </div>
             </div>
+
+            {/* Furniture disassembly / assembly. Only the furniture groups
+                (living room, bedroom, kitchen & appliances, office) offer it
+                in the booking form, whatever is ticked here. */}
+            <fieldset className="flex flex-col gap-3 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">
+                {t("admin.itemCatalogueFormDialog.assemblyLegend")}
+              </legend>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="item-assembly-service"
+                  checked={assemblyService}
+                  onCheckedChange={(checked) =>
+                    setAssemblyService(checked === true)
+                  }
+                  disabled={pending}
+                />
+                <Label htmlFor="item-assembly-service">
+                  {t("admin.itemCatalogueFormDialog.assemblyService")}
+                </Label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    ["disassemblyPrice", disassemblyPrice, setDisassemblyPrice],
+                    ["assemblyPrice", assemblyPrice, setAssemblyPrice],
+                  ] as const
+                ).map(([field, value, setValue]) => (
+                  <div key={field} className="flex flex-col gap-1.5">
+                    <Label htmlFor={`item-${field}`}>
+                      {t(`admin.itemCatalogueFormDialog.${field}`)}
+                    </Label>
+                    <Input
+                      id={`item-${field}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={MAX_ASSEMBLY_PRICE}
+                      step="any"
+                      value={value}
+                      onChange={(event) => setValue(event.target.value)}
+                      disabled={pending || !assemblyService}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("admin.itemCatalogueFormDialog.assemblyHint")}
+              </p>
+            </fieldset>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">

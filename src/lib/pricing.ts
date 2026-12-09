@@ -8,9 +8,10 @@
  * Pricing model v1: the formulas are pure functions in
  * `src/lib/pricing-engine.ts` (re-exported below where callers already
  * imported them from here). This module is the Prisma-reading half: it loads
- * the vehicle's `PricingRule`, the `PricingConfig` singleton, the
- * `HelperFloorBand` rows and the `RouteAllowance` for the trip's city pair,
- * geocodes and routes, then hands everything to `computeQuote`.
+ * the vehicle's `PricingRule`, the `PricingConfig` singleton and the
+ * `RouteAllowance` for the trip's city pair,
+ * places both endpoints (the client's own coordinates where it sent them,
+ * geocoding otherwise) and routes, then hands everything to `computeQuote`.
  *
  * Server-only in practice — it reads pricing data through Prisma and pulls in
  * the geocoding module, which reads env vars. (Importing it without querying,
@@ -30,6 +31,7 @@ import {
   geocodeAddress,
   getRoute,
   haversineDistanceKm,
+  isWithinGeorgia,
   type LatLng,
   type Route,
 } from "@/lib/geo";
@@ -38,7 +40,6 @@ import {
   commissionRateFor,
   computeQuote,
   crewHelperCount,
-  DEFAULT_HELPER_FLOOR_BANDS,
   DEFAULT_PRICING_CONFIG,
   hasUsableRates,
   isManualQuoteRequired,
@@ -47,7 +48,6 @@ import {
   quoteExpiresAt,
   roundCurrency,
   serviceLevelAdjustment,
-  type HelperFloorBandValues,
   type LocationHelp,
   type PriceBreakdown,
   type PricingConfigValues,
@@ -56,7 +56,12 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export {
+  clientChargeForServiceLevel,
   clientTotalForServiceLevel,
+  orderChargeTotal,
+  vatAmountFor,
+  withVat,
+  type ClientCharge,
   POOLING_DISCOUNT,
   PRIORITY_UPLIFT,
   serviceLevelAdjustment,
@@ -103,6 +108,23 @@ export type QuoteInput = {
    * endpoint ignores it.
    */
   tariffVersion: number | null;
+  /**
+   * The exact pickup point the client picked (the booking form's Google
+   * Places selection), when it sent one. Preferred over geocoding
+   * `pickupAddress`: LocationIQ often places Georgian addresses somewhere
+   * else, which moved the map markers and priced the wrong route. `null` or
+   * absent → `estimateDelivery` geocodes the address text, as before.
+   * Validated by `parseQuoteFields` to lie inside Georgia.
+   */
+  pickupLocation?: LatLng | null;
+  /** The dropoff's counterpart of `pickupLocation`. */
+  dropoffLocation?: LatLng | null;
+  /**
+   * Furniture assembly charge, priced on the SERVER from catalogue / config
+   * prices (`priceAssemblyLines`) — never parsed from a request body.
+   * Omitted = 0. Added to `price` like the helper fee.
+   */
+  assemblyFee?: number;
 };
 
 /** Re-exported tier type: an alias of the generated `ServiceLevel` enum. */
@@ -145,39 +167,17 @@ export type DeliveryEstimate = {
    * in a client or driver response; order creation stamps it on the order.
    */
   commissionRate: number;
+  /**
+   * `PricingConfig.vatRate` — VAT added on top of the tier subtotal
+   * (`clientChargeForServiceLevel`). Order creation stamps it on the order.
+   */
+  vatRate: number;
   /** `PricingConfig.tariffVersion` the quote was computed at. */
   tariffVersion: number;
   quotedAt: Date;
   /** `quotedAt + quoteValidityMinutes`. */
   quoteExpiresAt: Date;
-  /**
-   * The live helper-time rules (`PricingConfig`), so the booking form's
-   * "extra helper time" note quotes what completion will actually bill.
-   * Client-facing: they are published rates, not internal figures.
-   */
-  helperRules: HelperTimeRules;
 };
-
-/** The helper overtime rules a client is told about, from `PricingConfig`. */
-export type HelperTimeRules = {
-  /** Helper minutes per location included in the quoted helper fee. */
-  includedMinutes: number;
-  /** Overtime is charged per started increment of this many minutes... */
-  overtimeIncrementMinutes: number;
-  /** ...at this many GEL per helper per increment. */
-  overtimeFeePerIncrement: number;
-};
-
-/** `HelperTimeRules` off a config row (or the engine defaults). */
-export function helperTimeRulesOf(
-  config: PricingConfigValues,
-): HelperTimeRules {
-  return {
-    includedMinutes: config.helperIncludedMinutes,
-    overtimeIncrementMinutes: config.helperOvertimeIncrementMinutes,
-    overtimeFeePerIncrement: config.helperOvertimeFeePerIncrement,
-  };
-}
 
 /**
  * Either a resolved estimate, or why one could not be produced — so every caller
@@ -218,12 +218,6 @@ export function quoteFailureStatus(
 /* Tariff data                                                               */
 /* ------------------------------------------------------------------------- */
 
-/** The platform-wide tariff: config singleton plus helper floor bands. */
-export type PricingTariff = {
-  config: PricingConfigValues;
-  bands: HelperFloorBandValues[];
-};
-
 /**
  * Read the `PricingConfig` singleton, falling back to `DEFAULT_PRICING_CONFIG`
  * when the row is missing (so an unseeded database still quotes).
@@ -240,25 +234,14 @@ export async function loadPricingConfig(): Promise<PricingConfigValues> {
     quoteValidityMinutes: row.quoteValidityMinutes,
     tariffVersion: row.tariffVersion,
     maxHelpers: row.maxHelpers,
-    helperIncludedMinutes: row.helperIncludedMinutes,
-    helperOvertimeIncrementMinutes: row.helperOvertimeIncrementMinutes,
-    helperOvertimeFeePerIncrement: row.helperOvertimeFeePerIncrement,
     elevatorDiscount: row.elevatorDiscount,
-  };
-}
-
-/** Config plus floor bands (defaults when the band table is empty). */
-export async function loadPricingTariff(): Promise<PricingTariff> {
-  const [config, bandRows] = await Promise.all([
-    loadPricingConfig(),
-    prisma.helperFloorBand.findMany({
-      select: { minFloor: true, ratePerHelper: true },
-      orderBy: { minFloor: "asc" },
-    }),
-  ]);
-  return {
-    config,
-    bands: bandRows.length > 0 ? bandRows : [...DEFAULT_HELPER_FLOOR_BANDS],
+    helperRatePerFloor: row.helperRatePerFloor,
+    vatRate: row.vatRate,
+    reassemblyDiscount: row.reassemblyDiscount,
+    customLivingRoomDisassemblyPrice: row.customLivingRoomDisassemblyPrice,
+    customLivingRoomAssemblyPrice: row.customLivingRoomAssemblyPrice,
+    customBedroomDisassemblyPrice: row.customBedroomDisassemblyPrice,
+    customBedroomAssemblyPrice: row.customBedroomAssemblyPrice,
   };
 }
 
@@ -315,6 +298,12 @@ const LOCATION_FIELDS = [
  * `tariffVersion` (optional positive integer) is the version the client was
  * quoted at; see `QuoteInput.tariffVersion`.
  *
+ * `pickupLocation`/`dropoffLocation` (optional, may be `null`) are the exact
+ * `{ lat, lng }` points the client picked; see `QuoteInput.pickupLocation`.
+ * When present each must be an object of two finite numbers inside Georgia
+ * (`isWithinGeorgia`) — they are pricing inputs, so a point elsewhere is
+ * refused rather than quoted.
+ *
  * `t` localises the messages into the caller's request locale; without it the
  * English original is returned.
  */
@@ -335,6 +324,8 @@ export function parseQuoteFields(
     cargoCategory,
     helperCount,
     tariffVersion,
+    pickupLocation,
+    dropoffLocation,
   } = record;
 
   if (typeof pickupAddress !== "string" || pickupAddress.trim().length === 0) {
@@ -494,6 +485,28 @@ export function parseQuoteFields(
     };
   }
 
+  const locations: Partial<Record<"pickup" | "dropoff", LatLng | null>> = {};
+  for (const [end, value] of [
+    ["pickup", pickupLocation],
+    ["dropoff", dropoffLocation],
+  ] as const) {
+    if (value === undefined || value === null) {
+      locations[end] = null;
+      continue;
+    }
+    const location = parseLocation(value);
+    if (!location) {
+      return {
+        error: message(
+          "common.pricing.locationInvalid",
+          `${end}Location must be a point (lat, lng) inside Georgia.`,
+          { field: `${end}Location` },
+        ),
+      };
+    }
+    locations[end] = location;
+  }
+
   return {
     data: {
       pickupAddress: pickupAddress.trim(),
@@ -504,8 +517,34 @@ export function parseQuoteFields(
       dropoffHelp,
       helperCount: crewHelperCount(pickupHelp, dropoffHelp),
       tariffVersion: typeof tariffVersion === "number" ? tariffVersion : null,
+      pickupLocation: locations.pickup ?? null,
+      dropoffLocation: locations.dropoff ?? null,
     },
   };
+}
+
+/**
+ * A client-supplied `{ lat, lng }` as a `LatLng`, or `null` when it is not
+ * one: not an object, a coordinate that is not a finite number (`NaN` and
+ * `Infinity` cannot survive JSON, but a direct caller could pass them), or a
+ * point outside Georgia. Extra properties are dropped rather than carried
+ * into the quote.
+ */
+function parseLocation(value: unknown): LatLng | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { lat, lng } = value as Record<string, unknown>;
+  if (
+    typeof lat !== "number" ||
+    typeof lng !== "number" ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  ) {
+    return null;
+  }
+  const location = { lat, lng };
+  return isWithinGeorgia(location) ? location : null;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -514,15 +553,22 @@ export function parseQuoteFields(
 
 /**
  * Resolve the vehicle type and its rates, check the cargo may travel in it,
- * check the helper counts against the config, geocode both addresses, route
+ * check the helper counts against the config, place both endpoints, route
  * between them, then derive the itemised price with `computeQuote`.
+ *
+ * An endpoint is placed at the client's own `pickupLocation`/`dropoffLocation`
+ * when the input carries one (the exact Places pick the user saw on the map);
+ * only an endpoint without one is geocoded from its address text, and fails
+ * `unresolved_address` when LocationIQ cannot place it. Everything downstream —
+ * the route, the distance, the returned `pickup`/`dropoff`, and so the order's
+ * stored coordinates — uses those points.
  *
  * Cheap local checks come first so no LocationIQ lookup is spent on a request
  * that cannot be quoted. Distance and duration come from the real driving
  * route where possible, degrading to `haversineDistanceKm` at
  * `AVERAGE_SPEED_KMH` when routing is unavailable.
  *
- * A route longer than `PricingConfig.manualQuoteThresholdKm` (600 km) is not
+ * A route longer than `PricingConfig.manualQuoteThresholdKm` (1200 km) is not
  * priced: it fails with `manual_quote_required`.
  *
  * The trip's cities are resolved from the address strings with
@@ -539,15 +585,18 @@ export async function estimateDelivery(
     cargoCategory,
     pickupHelp,
     dropoffHelp,
+    pickupLocation,
+    dropoffLocation,
+    assemblyFee = 0,
   }: QuoteInput,
   now: Date = new Date(),
 ): Promise<DeliveryEstimateResult> {
-  const [spec, tariff] = await Promise.all([
+  const [spec, config] = await Promise.all([
     prisma.vehicleTypeSpec.findUnique({
       where: { code: vehicleTypeCode },
       include: { pricingRule: true },
     }),
-    loadPricingTariff(),
+    loadPricingConfig(),
   ]);
 
   // A type with no pricing rule cannot be quoted at all. The seed always creates
@@ -570,7 +619,6 @@ export async function estimateDelivery(
     };
   }
 
-  const { config, bands } = tariff;
   if (
     pickupHelp.helpers > config.maxHelpers ||
     dropoffHelp.helpers > config.maxHelpers
@@ -582,9 +630,13 @@ export async function estimateDelivery(
     };
   }
 
+  // The client's point wins: it is the one the user picked and saw on the
+  // map, and geocoding the text instead is what put Georgian addresses in the
+  // wrong place. Geocoding is the fallback, spent only on an endpoint the
+  // client did not place.
   const [pickup, dropoff] = await Promise.all([
-    geocodeAddress(pickupAddress),
-    geocodeAddress(dropoffAddress),
+    pickupLocation ?? geocodeAddress(pickupAddress),
+    dropoffLocation ?? geocodeAddress(dropoffAddress),
   ]);
 
   if (!pickup) {
@@ -642,8 +694,9 @@ export async function estimateDelivery(
       dropoffCity,
       pickupHelp,
       dropoffHelp,
+      assemblyFee,
     },
-    { rates: rule, config, bands, routes },
+    { rates: rule, config, routes },
   );
   const tripType: TripType = breakdown.tripType;
 
@@ -660,10 +713,10 @@ export async function estimateDelivery(
       dropoffCity,
       breakdown,
       commissionRate: commissionRateFor(rule, tripType),
+      vatRate: config.vatRate,
       tariffVersion: config.tariffVersion,
       quotedAt: now,
       quoteExpiresAt: quoteExpiresAt(now, config.quoteValidityMinutes),
-      helperRules: helperTimeRulesOf(config),
     },
   };
 }

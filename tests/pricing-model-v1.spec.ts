@@ -10,10 +10,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import {
-  overtimeDriverPayoutFor,
-  quotedOrderPayout,
-} from "@/lib/orders/payout";
+import { quotedOrderPayout } from "@/lib/orders/payout";
 import { parseQuoteFields } from "@/lib/pricing";
 import {
   classifyTrip,
@@ -22,18 +19,13 @@ import {
   computeQuote,
   computeTransport,
   crewHelperCount,
-  DEFAULT_HELPER_FLOOR_BANDS,
   DEFAULT_PRICING_CONFIG,
-  helperFloorRate,
-  helperOvertimeFeeFor,
-  helperOvertimeIncrements,
   helperStandardFee,
   hasUsableRates,
   isManualQuoteRequired,
   ROAD_DETOUR_FACTOR,
   NO_HELP,
   normaliseCityPair,
-  orderHelperOvertimeFee,
   quoteExpiresAt,
   returnAllowanceFor,
   serviceLevelAdjustment,
@@ -93,7 +85,12 @@ test.describe("the sheet's verification case", () => {
         passengerElevator: false,
       },
     },
-    { rates: MINIVAN, routes: ROUTES },
+    // The v1.0 sheet priced helpers at 17 GEL per floor (v1.3 default: 10).
+    {
+      rates: MINIVAN,
+      routes: ROUTES,
+      config: { ...DEFAULT_PRICING_CONFIG, helperRatePerFloor: 17 },
+    },
   );
 
   test("prices transport at 400.21 with the return leg itemised", () => {
@@ -106,11 +103,11 @@ test.describe("the sheet's verification case", () => {
     expect(breakdown.transportFare).toBe(400.21);
   });
 
-  test("prices helpers at 2*15 + 2*25 = 80 and the total at 480.21", () => {
-    expect(breakdown.pickupHelperFee).toBe(30);
-    expect(breakdown.dropoffHelperFee).toBe(50);
-    expect(breakdown.helperFee).toBe(80);
-    expect(breakdown.price).toBe(480.21);
+  test("prices helpers at 2*3*17 + 2*6*17 = 306 and the total at 706.21", () => {
+    expect(breakdown.pickupHelperFee).toBe(102);
+    expect(breakdown.dropoffHelperFee).toBe(204);
+    expect(breakdown.helperFee).toBe(306);
+    expect(breakdown.price).toBe(706.21);
   });
 
   test("commissions 12% of transport only and passes helpers through", () => {
@@ -125,19 +122,8 @@ test.describe("the sheet's verification case", () => {
     });
     expect(payout.commission).toBe(48.03);
     expect(payout.driverTransportPayout).toBe(352.18);
-    expect(payout.helperPayout).toBe(80);
-    expect(payout.driverPayout).toBe(432.18);
-  });
-
-  test("60 minutes at each end is no helper overtime", () => {
-    expect(
-      orderHelperOvertimeFee({
-        pickupHelpers: 2,
-        pickupMinutes: 60,
-        dropoffHelpers: 2,
-        dropoffMinutes: 60,
-      }),
-    ).toBe(0);
+    expect(payout.helperPayout).toBe(306);
+    expect(payout.driverPayout).toBe(658.18);
   });
 });
 
@@ -352,96 +338,92 @@ test.describe("transport", () => {
 });
 
 test.describe("helpers", () => {
-  test("floor bands: 0-3 -> 15, 4-6 -> 25, 7-9 -> 35, 10+ -> 50", () => {
-    const expected: [number, number][] = [
-      [0, 15],
-      [3, 15],
-      [4, 25],
-      [6, 25],
-      [7, 35],
-      [9, 35],
-      [10, 50],
-      [42, 50],
-    ];
-    for (const [floor, rate] of expected) {
-      expect(helperFloorRate(floor)).toBe(rate);
-    }
+  const at = (
+    helpers: number,
+    floor: number,
+    elevator: "none" | "cargo" | "passenger" | "both" = "none",
+  ) => ({
+    helpers,
+    floor,
+    cargoElevator: elevator === "cargo" || elevator === "both",
+    passengerElevator: elevator === "passenger" || elevator === "both",
   });
 
-  test("bands need not be sorted, and an empty table uses the defaults", () => {
-    const shuffled = [...DEFAULT_HELPER_FLOOR_BANDS].reverse();
-    expect(helperFloorRate(5, shuffled)).toBe(25);
-    expect(helperFloorRate(8, [])).toBe(35);
+  test("the default rate is 10 GEL per floor, per helper (sheet v1.3)", () => {
+    expect(DEFAULT_PRICING_CONFIG.helperRatePerFloor).toBe(10);
   });
 
-  test("standard fee is helpers x floor rate", () => {
-    expect(
-      helperStandardFee({
-        helpers: 3,
-        floor: 8,
-        cargoElevator: false,
-        passengerElevator: false,
-      }),
-    ).toBe(105);
+  test("standard fee is helpers x floor x rate per floor", () => {
+    expect(helperStandardFee(at(2, 3))).toBe(60);
+    expect(helperStandardFee(at(4, 9))).toBe(360);
+    expect(helperStandardFee(at(1, 1))).toBe(10);
+    expect(helperStandardFee(at(3, 8))).toBe(240);
     expect(helperStandardFee(NO_HELP)).toBe(0);
-    expect(
-      helperStandardFee({
-        helpers: 0,
-        floor: 12,
-        cargoElevator: true,
-        passengerElevator: false,
-      }),
-    ).toBe(0);
+    expect(helperStandardFee(at(0, 12, "cargo"))).toBe(0);
+    // The owner's v1.0 examples at the old 17 GEL rate.
+    expect(helperStandardFee(at(2, 3), 17)).toBe(102);
+    expect(helperStandardFee(at(4, 9), 17)).toBe(612);
+  });
+
+  test("no floor: each helper costs one floor's rate, no elevator discount", () => {
+    expect(helperStandardFee(at(1, 0))).toBe(10);
+    expect(helperStandardFee(at(2, 0))).toBe(20);
+    expect(helperStandardFee(at(4, 0, "both"))).toBe(40);
+    expect(helperStandardFee(at(2, 0), 15)).toBe(30);
+    // Same as floor 1 without an elevator.
+    expect(helperStandardFee(at(2, 0))).toBe(helperStandardFee(at(2, 1)));
+  });
+
+  test("a negative floor is treated as no floor", () => {
+    expect(helperStandardFee(at(2, -1))).toBe(20);
+    expect(helperStandardFee(at(3, -5, "cargo"))).toBe(30);
   });
 
   test("a cargo elevator takes 30% off", () => {
-    // 2 * 50 * 0.7 = 70
-    expect(
-      helperStandardFee({
-        helpers: 2,
-        floor: 10,
-        cargoElevator: true,
-        passengerElevator: false,
-      }),
-    ).toBe(70);
-    // 1 * 15 * 0.7 = 10.5
-    expect(
-      helperStandardFee({
-        helpers: 1,
-        floor: 0,
-        cargoElevator: true,
-        passengerElevator: false,
-      }),
-    ).toBe(10.5);
+    // 2 * 3 * 10 * 0.7 = 42
+    expect(helperStandardFee(at(2, 3, "cargo"))).toBe(42);
+    // 1 * 1 * 10 * 0.7 = 7
+    expect(helperStandardFee(at(1, 1, "cargo"))).toBe(7);
   });
 
   test("a passenger elevator earns the same discount; both do not stack", () => {
-    // 2 * 50 * 0.7 = 70, either elevator
-    expect(
-      helperStandardFee({
-        helpers: 2,
-        floor: 10,
-        cargoElevator: false,
-        passengerElevator: true,
-      }),
-    ).toBe(70);
-    expect(
-      helperStandardFee({
-        helpers: 2,
-        floor: 10,
-        cargoElevator: true,
-        passengerElevator: true,
-      }),
-    ).toBe(70);
+    expect(helperStandardFee(at(2, 3, "passenger"))).toBe(42);
+    expect(helperStandardFee(at(2, 3, "both"))).toBe(42);
     // No helpers: the ticks are information only.
-    expect(
-      helperStandardFee({
-        helpers: 0,
-        floor: 10,
-        cargoElevator: false,
-        passengerElevator: true,
-      }),
-    ).toBe(0);
+    expect(helperStandardFee(at(0, 10, "passenger"))).toBe(0);
+  });
+
+  test("the rate and the discount are parameters", () => {
+    // 2 * 3 * 20 = 120; with a 50% elevator discount 60.
+    expect(helperStandardFee(at(2, 3), 20)).toBe(120);
+    expect(helperStandardFee(at(2, 3, "cargo"), 20, 0.5)).toBe(60);
+    expect(helperStandardFee(at(2, 3), 0)).toBe(0);
+    // Rounded to tetri: 1 * 7 * 12.345 = 86.415 -> 86.42.
+    expect(helperStandardFee(at(1, 7), 12.345)).toBe(86.42);
+  });
+
+  test("computeQuote prices helpers at the config's rate per floor", () => {
+    const quote = computeQuote(
+      {
+        distanceKm: 10,
+        durationMinutes: 20,
+        pickupCity: "TBILISI",
+        dropoffCity: "TBILISI",
+        pickupHelp: at(2, 3),
+        dropoffHelp: at(2, 3, "cargo"),
+      },
+      {
+        rates: MINIVAN,
+        config: { ...DEFAULT_PRICING_CONFIG, helperRatePerFloor: 20 },
+      },
+    );
+    // Pickup 2*3*20 = 120; dropoff 120 * 0.7 = 84.
+    expect(quote.pickupHelperFee).toBe(120);
+    expect(quote.dropoffHelperFee).toBe(84);
+    expect(quote.helperFee).toBe(204);
+    expect(quote.price).toBe(
+      Math.round((quote.transportFare + 204) * 100) / 100,
+    );
   });
 
   test("helperCount is the larger crew of the two ends", () => {
@@ -464,61 +446,15 @@ test.describe("helpers", () => {
   });
 });
 
-test.describe("helper overtime", () => {
-  test("rounds every started 30 minutes beyond the included 60 up", () => {
-    const cases: [number, number][] = [
-      [0, 0],
-      [60, 0],
-      [61, 1],
-      [90, 1],
-      [91, 2],
-      [120, 2],
-      [121, 3],
-    ];
-    for (const [minutes, increments] of cases) {
-      expect(helperOvertimeIncrements(minutes)).toBe(increments);
+test.describe("no helper time limit", () => {
+  test("the config carries no helper-overtime rules", () => {
+    for (const retired of [
+      "helperIncludedMinutes",
+      "helperOvertimeIncrementMinutes",
+      "helperOvertimeFeePerIncrement",
+    ]) {
+      expect(DEFAULT_PRICING_CONFIG).not.toHaveProperty(retired);
     }
-  });
-
-  test("charges helpers x increments x 10, with no elevator discount", () => {
-    expect(helperOvertimeFeeFor({ helpers: 2, actualMinutes: 95 })).toBe(40);
-    expect(helperOvertimeFeeFor({ helpers: 3, actualMinutes: 61 })).toBe(30);
-    expect(helperOvertimeFeeFor({ helpers: 0, actualMinutes: 300 })).toBe(0);
-  });
-
-  test("sums both ends, treating unreported minutes as none", () => {
-    expect(
-      orderHelperOvertimeFee({
-        pickupHelpers: 2,
-        pickupMinutes: 100, // 2 increments -> 40
-        dropoffHelpers: 1,
-        dropoffMinutes: null,
-      }),
-    ).toBe(40);
-  });
-
-  test("follows configured rules", () => {
-    expect(
-      helperOvertimeFeeFor(
-        { helpers: 1, actualMinutes: 50 },
-        {
-          helperIncludedMinutes: 30,
-          helperOvertimeIncrementMinutes: 15,
-          helperOvertimeFeePerIncrement: 7.5,
-        },
-      ),
-    ).toBe(15);
-  });
-
-  test("reaches the driver in full, beside the commissioned waiting overtime", () => {
-    // Waiting overtime 20 at 12% -> 17.60, plus helper overtime 40 untouched.
-    expect(
-      overtimeDriverPayoutFor({
-        overtimeFee: 20,
-        helperOvertimeFee: 40,
-        commissionRate: 0.12,
-      }),
-    ).toBe(57.6);
   });
 });
 
@@ -568,9 +504,10 @@ test.describe("service level on transport only", () => {
 });
 
 test.describe("manual quote, usable rates and validity", () => {
-  test("only a route strictly over 600 km needs a manual quote", () => {
-    expect(isManualQuoteRequired(600)).toBe(false);
-    expect(isManualQuoteRequired(600.01)).toBe(true);
+  test("only a route strictly over 1200 km needs a manual quote", () => {
+    expect(isManualQuoteRequired(1200)).toBe(false);
+    expect(isManualQuoteRequired(1200.01)).toBe(true);
+    expect(isManualQuoteRequired(600.01, 600)).toBe(true);
     expect(isManualQuoteRequired(450, 400)).toBe(true);
   });
 

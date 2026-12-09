@@ -19,28 +19,13 @@ export type StopWork = {
   /** Whether a passenger elevator can be used there. */
   passengerElevator: boolean;
   /**
-   * Whether completing the job must report the helpers' actual minutes at this
-   * stop — see `helperMinutesRequired`. A boolean, not the tariff version it
-   * is derived from: the driver needs the decision, not the pricing detail.
+   * Always `false`. Completion once required the helpers' actual minutes at
+   * this stop (helper overtime); that charge was removed. Kept in the shape
+   * because the driver app (`HubStopWork` in the mobile API) still reads it
+   * and gates its "Mark delivered" form on it.
    */
   helperMinutesRequired: boolean;
 };
-
-/**
- * Whether completion must report helper minutes at a stop: only on a pricing
- * model v1 order (`tariffVersion !== null`) and only where helpers were
- * booked. Pre-v1 orders carry `pickupHelpers`/`dropoffHelpers` backfilled
- * from `helperCount` by the v1 migration, but they had no helper overtime, so
- * asking for minutes there would collect a figure the server discards. The
- * ONE rule: the driver screens gate on it through `StopWork`, and
- * `resolveHelperMinutes` (`src/lib/orders/completion.ts`) enforces it.
- */
-export function helperMinutesRequired(
-  tariffVersion: number | null,
-  helpers: number,
-): boolean {
-  return tariffVersion !== null && helpers > 0;
-}
 
 /** The `Order` columns `stopWorkOf` reads. */
 export type StopWorkColumns = {
@@ -52,8 +37,6 @@ export type StopWorkColumns = {
   dropoffFloor: number;
   dropoffCargoElevator: boolean;
   dropoffPassengerElevator: boolean;
-  /** Read only to derive `helperMinutesRequired`; never passed on. */
-  tariffVersion: number | null;
 };
 
 /** Both stops' work, from an order row. */
@@ -67,20 +50,14 @@ export function stopWorkOf(order: StopWorkColumns): {
       floor: order.pickupFloor,
       cargoElevator: order.pickupCargoElevator,
       passengerElevator: order.pickupPassengerElevator,
-      helperMinutesRequired: helperMinutesRequired(
-        order.tariffVersion,
-        order.pickupHelpers,
-      ),
+      helperMinutesRequired: false,
     },
     dropoffWork: {
       helpers: order.dropoffHelpers,
       floor: order.dropoffFloor,
       cargoElevator: order.dropoffCargoElevator,
       passengerElevator: order.dropoffPassengerElevator,
-      helperMinutesRequired: helperMinutesRequired(
-        order.tariffVersion,
-        order.dropoffHelpers,
-      ),
+      helperMinutesRequired: false,
     },
   };
 }

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 
 import { getRequestTranslations } from "@/i18n/request-locale";
+import { quoteAssemblyFee } from "@/lib/orders/assembly-server";
 import {
-  clientTotalForServiceLevel,
+  clientChargeForServiceLevel,
   estimateDelivery,
   parseQuoteFields,
   quoteFailureMessage,
@@ -18,9 +19,10 @@ import { getClientSupportPhone } from "@/lib/support-contact";
  * and quotes again, so one booking is a run of recalculations, not one call.
  *
  * A script still cannot burn through the LocationIQ key, because each allowed
- * call costs three LocationIQ requests — two geocode lookups plus the
- * directions call that routes between them — which caps one caller at 60
- * LocationIQ requests a minute.
+ * call costs at most three LocationIQ requests — a geocode lookup for each
+ * endpoint the client sent no coordinates for (the booking form sends both,
+ * so usually none) plus the directions call that routes between them — which
+ * caps one caller at 60 LocationIQ requests a minute.
  */
 const RATE_LIMIT = { limit: 20, windowMs: 60_000 };
 
@@ -53,20 +55,20 @@ function getCallerKey(request: Request): string {
  *
  * It returns the distance, the expected driving time and the fare breakdown,
  * plus the road geometry the booking form draws on its preview map, and the
- * geocoded pickup/dropoff points themselves — the caller already knows the
- * addresses it asked about, but not the exact coordinates LocationIQ resolved
- * them to, and the booking form needs those to place its markers on the same
- * points the route and the price are actually based on (Google's Places
- * autocomplete, which is what places the marker beforehand, can resolve a long
- * street to a different point along it than LocationIQ does).
+ * pickup/dropoff points the route and the price are actually based on. The
+ * booking form sends the exact points the user picked from Google's Places
+ * autocomplete (`pickupLocation`/`dropoffLocation`), and those are used as-is;
+ * only an endpoint sent without one is geocoded from its address with
+ * LocationIQ (which often misplaces Georgian addresses — the reason the
+ * client's point is preferred). Returning the points lets the form place its
+ * markers on exactly what was priced either way.
  *
  * It also returns the price at each of the three service levels, so the booking
  * form can show the tiers side by side without re-quoting per tier, plus the
  * pricing model v1 fields: `tripType`, `returnAllowance`, `returnFare`,
- * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, the resolved cities,
- * `tariffVersion`, `quoteExpiresAt` and the live `helperRules`
- * (`includedMinutes`, `overtimeIncrementMinutes`, `overtimeFeePerIncrement`).
- * A route over the manual-quote
+ * `transportFare`, `pickupHelperFee`/`dropoffHelperFee`, `assemblyFee` (the
+ * optional `assembly` list of serviced item lines, priced server-side), the resolved cities,
+ * `tariffVersion` and `quoteExpiresAt`. A route over the manual-quote
  * threshold fails 422 with `reason: "manual_quote_required"`.
  */
 export async function POST(request: Request): Promise<NextResponse> {
@@ -107,7 +109,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const result = await estimateDelivery(parsed.data);
+  // Optional furniture assembly (`assembly`: the item lines carrying a
+  // service). Priced from the catalogue and config here, never from the body,
+  // and added to `price` exactly like the helper fee.
+  const assembly = await quoteAssemblyFee(
+    (rawBody as Record<string, unknown>).assembly,
+    t,
+  );
+  if ("error" in assembly) {
+    return NextResponse.json({ error: assembly.error }, { status: 400 });
+  }
+
+  const result = await estimateDelivery({
+    ...parsed.data,
+    assemblyFee: assembly.assemblyFee,
+  });
   if (!result.ok) {
     // 422 for an unplaceable address or a route over the manual-quote
     // threshold (`manual_quote_required`); 400 for bad input.
@@ -138,17 +154,24 @@ export async function POST(request: Request): Promise<NextResponse> {
     dropoffCity,
     tariffVersion,
     quoteExpiresAt,
-    helperRules,
   } = result.estimate;
 
   // The booking form shows all three service-level totals side by side, so
   // they are derived here rather than over three more round trips. Pricing
-  // model v1: the tier applies to the transport charge only, and helpers are
-  // added on top — each figure is exactly what checkout will bill.
+  // model v1: the tier applies to the transport charge only, helpers and
+  // assembly are added on top, and VAT on top of that. `serviceLevels` is the
+  // VAT-INCLUSIVE total — exactly what checkout will bill — and
+  // `serviceLevelCharges` itemises each one (pre-VAT subtotal, VAT, total).
+  const { vatRate } = result.estimate;
+  const serviceLevelCharges = {
+    PRIORITY: clientChargeForServiceLevel("PRIORITY", breakdown, vatRate),
+    REGULAR: clientChargeForServiceLevel("REGULAR", breakdown, vatRate),
+    POOLING: clientChargeForServiceLevel("POOLING", breakdown, vatRate),
+  };
   const serviceLevels = {
-    PRIORITY: clientTotalForServiceLevel("PRIORITY", breakdown),
-    REGULAR: clientTotalForServiceLevel("REGULAR", breakdown),
-    POOLING: clientTotalForServiceLevel("POOLING", breakdown),
+    PRIORITY: serviceLevelCharges.PRIORITY.total,
+    REGULAR: serviceLevelCharges.REGULAR.total,
+    POOLING: serviceLevelCharges.POOLING.total,
   };
 
   // `commissionRate` is deliberately NOT returned: it is internal. Everything
@@ -162,15 +185,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       routePath,
       ...breakdown,
       serviceLevels,
+      serviceLevelCharges,
+      vatRate,
       pickupCity,
       dropoffCity,
       // Send `tariffVersion` back with the booking; a stale one is refused so
       // the client re-quotes. `quoteExpiresAt` is when the form should re-quote.
       tariffVersion,
       quoteExpiresAt: quoteExpiresAt.toISOString(),
-      // The live helper-time rules (included minutes, overtime increment and
-      // fee), so the form's "extra helper time" note is never a stale copy.
-      helperRules,
     },
     { status: 200 },
   );

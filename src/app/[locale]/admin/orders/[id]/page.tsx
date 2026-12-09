@@ -19,6 +19,7 @@ import { OrderPhotoGallery } from "@/components/order-photo-gallery";
 import { OrderDocumentDownload } from "@/components/orders/order-document-download";
 import { Badge } from "@/components/ui/badge";
 import { adminOrderTotalGel } from "@/lib/admin/orders-filters";
+import { orderSubtotal, vatPercent } from "@/lib/pricing-engine";
 import { cargoCategoryLabel, cargoHandlingTagLabel } from "@/lib/cargo";
 import { loadOrderPhotoViews } from "@/lib/order-photos/views";
 import {
@@ -160,6 +161,21 @@ export default async function AdminOrderDetailPage({
       pickupHelperFee: true,
       dropoffHelperFee: true,
       helperOvertimeFee: true,
+      assemblyFee: true,
+      // VAT on top of the client's subtotal; 0 on a pre-VAT order.
+      vatRate: true,
+      vatAmount: true,
+      // Lines with a furniture service booked, for the "Assembly" field.
+      items: {
+        where: { assemblyService: { not: null } },
+        orderBy: { id: "asc" },
+        select: {
+          label: true,
+          quantity: true,
+          assemblyService: true,
+          assemblyUnitPrice: true,
+        },
+      },
       price: true,
       serviceLevelAdjustment: true,
       commissionRate: true,
@@ -530,6 +546,24 @@ export default async function AdminOrderDetailPage({
             />
             <Field label={t("packaging")} value={order.packagingDescription} />
             <Field label={t("itemQuantity")} value={order.itemQuantity} />
+            {order.items.length > 0 ? (
+              <Field
+                label={t("assemblyServices")}
+                value={order.items.map((item, index) => (
+                  <span key={index} className="block">
+                    {`${item.label} × ${format.number(item.quantity)} — ${
+                      item.assemblyService
+                        ? tShared(`assemblyKind.${item.assemblyService}`)
+                        : ""
+                    }${
+                      item.assemblyUnitPrice !== null
+                        ? ` (${formatGel(item.assemblyUnitPrice)})`
+                        : ""
+                    }`}
+                  </span>
+                ))}
+              />
+            ) : null}
             <Field
               label={t("handling")}
               value={order.handlingTags
@@ -644,6 +678,12 @@ export default async function AdminOrderDetailPage({
                 value={formatGel(order.helperFee)}
               />
             ) : null}
+            {order.assemblyFee !== 0 ? (
+              <Field
+                label={tShared("assemblyFee")}
+                value={formatGel(order.assemblyFee)}
+              />
+            ) : null}
             <Field label={t("quotedPrice")} value={formatGel(order.price)} />
             {order.serviceLevelAdjustment !== 0 ? (
               <Field
@@ -663,8 +703,28 @@ export default async function AdminOrderDetailPage({
                 value={formatGel(order.helperOvertimeFee)}
               />
             ) : null}
+            {/* VAT (ZOMO's, never in the driver payout); absent on a
+                pre-VAT order. */}
+            {order.vatAmount !== 0 ? (
+              <>
+                <Field
+                  label={tShared("subtotalExclVat")}
+                  value={formatGel(orderSubtotal(order))}
+                />
+                <Field
+                  label={tShared("vatLine", {
+                    rate: vatPercent(order.vatRate),
+                  })}
+                  value={formatGel(order.vatAmount)}
+                />
+              </>
+            ) : null}
             <Field
-              label={tShared("total")}
+              label={
+                order.vatAmount !== 0
+                  ? tShared("totalInclVat")
+                  : tShared("total")
+              }
               value={<span className="font-semibold">{formatGel(total)}</span>}
             />
             <Field

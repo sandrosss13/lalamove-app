@@ -158,7 +158,7 @@ export function adminOrdersPageCount(total: number): number {
 /**
  * What the client is charged for an order, in GEL: the quoted `price`, the
  * service tier's `serviceLevelAdjustment` (stored beside `price`, not folded
- * into it — see the schema) and the overtime settled at completion — the
+ * into it — see the schema), the VAT stamped at booking (`vatAmount`) and the overtime settled at completion — the
  * vehicle waiting `overtimeFee` and, since pricing model v1, the
  * `helperOvertimeFee` (`src/lib/orders/completion.ts`). Both overtimes are
  * billed the same way: on top of the quoted total, after the fact.
@@ -172,12 +172,18 @@ export function adminOrdersPageCount(total: number): number {
 export function adminOrderTotalGel(order: {
   price: number;
   serviceLevelAdjustment: number;
+  /**
+   * VAT on top of the subtotal (`Order.vatAmount`; 0 on a pre-VAT order).
+   * Required, so a caller cannot forget to select it and under-report.
+   */
+  vatAmount: number;
   overtimeFee: number;
   helperOvertimeFee?: number;
 }): number {
   const sum =
     order.price +
     order.serviceLevelAdjustment +
+    order.vatAmount +
     order.overtimeFee +
     (order.helperOvertimeFee ?? 0);
 

@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OrderStatus } from "@prisma/client";
 import type {
+  AssemblyServiceKind,
   CargoCategory,
   ChassisType,
   ServiceLevel,
@@ -14,15 +15,16 @@ import { localeHref } from "@/i18n/server";
 import { auth } from "@/lib/auth";
 import { useCargoCategoryLabel } from "@/lib/cargo";
 import { loadBookingPaymentOptions } from "@/lib/home/booking-payment-options";
+import { assemblyLineTexts } from "@/lib/orders/assembly-format";
 import { loadAccessibleOrder } from "@/lib/orders/load-accessible-order";
-import { helperTimeRulesOf, loadPricingConfig } from "@/lib/pricing";
+import {
+  orderChargeTotal,
+  orderSubtotal,
+  vatPercent,
+} from "@/lib/pricing-engine";
 import { vehicleTypeSpecLabel } from "@/lib/vehicle-type-spec-labels";
 import { BreakdownRow } from "@/components/home/booking-form-primitives";
-import {
-  helperTimeNoteValues,
-  minimumFareApplied,
-  type HelperTimeNoteValues,
-} from "@/components/home/booking-pricing";
+import { minimumFareApplied } from "@/components/home/booking-pricing";
 import { formatGel, useServiceLevelLabel } from "@/components/orders-format";
 import { StopContactLines } from "@/components/orders/stop-contact-lines";
 import { stopInfoOf, type StopInfo } from "@/lib/orders/stop-info";
@@ -92,9 +94,20 @@ const CHECKOUT_ORDER_SELECT = {
   // which keeps its one helper line — see `helperFeeSplit`).
   pickupHelperFee: true,
   dropoffHelperFee: true,
+  // Furniture disassembly / assembly — a pass-through line like the helpers.
+  assemblyFee: true,
+  // The serviced lines, named in the summary ("Desk × 1 — Assembly").
+  items: {
+    where: { assemblyService: { not: null } },
+    orderBy: { id: "asc" },
+    select: { label: true, quantity: true, assemblyService: true },
+  },
   price: true,
   serviceLevel: true,
   serviceLevelAdjustment: true,
+  // VAT stamped at booking; both 0 on an order booked before VAT.
+  vatRate: true,
+  vatAmount: true,
   // Pricing model v1: the transport charge and its trip type (intercity
   // carries the return-trip allowance), the fare components the minimum-fare
   // note is judged from, and the helpers/floor/elevator at each end. All the
@@ -183,11 +196,12 @@ export default async function CheckoutPage({
     redirect(await localeHref(`/checkout/${order.id}/success`));
   }
 
-  // What the client owes: the quoted fare plus whatever the tier did to it.
-  // `overtimeFee` is deliberately excluded — it is settled after the delivery,
-  // against minutes nobody has spent yet, and putting it here would present a
-  // charge that does not exist as part of the total being paid.
-  const total = order.price + order.serviceLevelAdjustment;
+  // What the client owes: the quoted fare plus whatever the tier did to it,
+  // plus VAT — the same `orderChargeTotal` the pay endpoint bills.
+  // There is no after-the-fact time charge: helper and waiting overtime were
+  // removed, so this is the whole bill. (`overtimeFee` is only ever non-zero on
+  // historic orders, which never reach checkout again.)
+  const total = orderChargeTotal(order);
 
   // Which methods admin has switched on, the client's saved cards and their
   // account type — all three resolved server-side, because none is a decision
@@ -208,13 +222,6 @@ export default async function CheckoutPage({
         accountType: "INDIVIDUAL" as const,
       }
     : loadedPaymentOptions;
-
-  // The helper-time note quotes the LIVE rules (what completion will bill),
-  // not a copy of the defaults. Only read when the note will be shown.
-  const helperNote =
-    order.tariffVersion !== null && order.helperFee > 0
-      ? helperTimeNoteValues(helperTimeRulesOf(await loadPricingConfig()))
-      : null;
 
   return (
     // The background is painted on `main` rather than on the centred column so
@@ -238,11 +245,7 @@ export default async function CheckoutPage({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
           <div className="flex flex-col gap-6">
             <OrderSummaryPanel order={order} />
-            <PriceBreakdownPanel
-              order={order}
-              total={total}
-              helperNote={helperNote}
-            />
+            <PriceBreakdownPanel order={order} total={total} />
           </div>
 
           {/* Sticky only where there is room for it to be: on a tall column the
@@ -288,9 +291,17 @@ type CheckoutOrder = {
   helperFee: number;
   pickupHelperFee: number;
   dropoffHelperFee: number;
+  assemblyFee: number;
+  items: {
+    label: string;
+    quantity: number;
+    assemblyService: AssemblyServiceKind | null;
+  }[];
   price: number;
   serviceLevel: ServiceLevel;
   serviceLevelAdjustment: number;
+  vatRate: number;
+  vatAmount: number;
   vehicleTypeSpec: { code: string; label: string };
   baseFare: number;
   distanceFare: number;
@@ -391,6 +402,16 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
             value={labels.helperCount(order.helperCount)}
           />
         )}
+        {/* The furniture services booked, one line per item. */}
+        {order.items.some((item) => item.assemblyService !== null) ? (
+          <DetailRow
+            label={tShared("assemblyFee")}
+            value={assemblyLineTexts(order.items, (kind) =>
+              tShared(`assemblyKind.${kind}`),
+            ).join("\n")}
+            className="sm:col-span-2 whitespace-pre-line"
+          />
+        ) : null}
         {/* Also nullable, and for the same reason as the schedule. */}
         {order.bodyType ? (
           <DetailRow
@@ -422,19 +443,15 @@ function OrderSummaryPanel({ order }: { order: CheckoutOrder }) {
  * What it costs, itemised from the stored row.
  *
  * The lines reconcile exactly: transportation cost plus helper fee is the quoted
- * fare, and the tier's adjustment on top of that is the total. `overtimeFee` is
- * absent on purpose — it is charged after completion, and no figure that might
- * appear later belongs in a total being paid now.
+ * fare, the tier's adjustment on top of that is the subtotal, and VAT on top of
+ * that (when the order carries any) is the total.
  */
 function PriceBreakdownPanel({
   order,
   total,
-  helperNote,
 }: {
   order: CheckoutOrder;
   total: number;
-  /** The live helper-time rules, or null when the note is not shown. */
-  helperNote: HelperTimeNoteValues | null;
 }) {
   const helperSplit = helperFeeSplit(order);
   const t = useTranslations("checkout.checkout");
@@ -498,6 +515,12 @@ function PriceBreakdownPanel({
             value={formatGel(order.helperFee)}
           />
         ) : null}
+        {order.assemblyFee > 0 ? (
+          <BreakdownRow
+            label={tShared("assemblyFee")}
+            value={formatGel(order.assemblyFee)}
+          />
+        ) : null}
         {/* Exactly one of these, or neither: Regular is the tier the quote is
             already priced at, so it books at a zero adjustment and there is
             nothing to itemise. */}
@@ -519,11 +542,26 @@ function PriceBreakdownPanel({
           />
         ) : null}
 
+        {/* VAT on top of everything above; absent on an order booked before
+            VAT (vatAmount 0), which reads exactly as it always did. */}
+        {order.vatAmount > 0 ? (
+          <>
+            <BreakdownRow
+              label={tShared("subtotalExclVat")}
+              value={formatGel(orderSubtotal(order))}
+            />
+            <BreakdownRow
+              label={tShared("vatLine", { rate: vatPercent(order.vatRate) })}
+              value={formatGel(order.vatAmount)}
+            />
+          </>
+        ) : null}
+
         {/* Not a `BreakdownRow`: that primitive gives every line the same
             weight, and this is the figure the button beside it commits to. */}
         <div className="mt-1.5 flex items-baseline justify-between gap-4 border-t border-line pt-3">
           <dt className="text-sm font-semibold text-paper">
-            {tShared("total")}
+            {order.vatAmount > 0 ? tShared("totalInclVat") : tShared("total")}
           </dt>
           <dd className="font-price text-lg font-semibold text-paper tabular-nums">
             {formatGel(total)}
@@ -545,18 +583,6 @@ function PriceBreakdownPanel({
           {tBooking("tierAppliesToTransport")}
         </p>
       ) : null}
-      {helperNote ? (
-        <p className="mt-1.5 text-xs leading-snug text-muted">
-          {tBooking("helperOvertimeNote", {
-            minutes: helperNote.includedMinutes,
-            fee: helperNote.fee,
-            increment: helperNote.incrementMinutes,
-          })}
-        </p>
-      ) : null}
-      <p className="mt-3 text-xs leading-snug text-muted">
-        {t("loadingAndUnloadingTimeBeyondThe")}
-      </p>
     </section>
   );
 }

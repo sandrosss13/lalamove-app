@@ -22,7 +22,7 @@ export type AdminPricingResponse = AdminPricingSnapshot;
 
 /**
  * GET /api/admin/pricing — the whole tariff in one read: the `PricingConfig`
- * singleton, the helper floor bands, every vehicle type with its
+ * singleton (helper rate per floor included), every vehicle type with its
  * `PricingRule`, and every `RouteAllowance`.
  *
  * One endpoint for all four tabs (and the quote simulator) rather than one

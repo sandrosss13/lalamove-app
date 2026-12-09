@@ -15,6 +15,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   formatSynonymInput,
+  ITEM_GROUPS,
   isValidItemCode,
   nextSortOrder,
   parseCreateItemBody,
@@ -47,6 +48,9 @@ function sofa(overrides: Record<string, unknown> = {}) {
     cargoCategory: "FURNITURE_FURNISHINGS",
     sortOrder: 10,
     active: true,
+    assemblyService: false,
+    disassemblyPrice: 0,
+    assemblyPrice: 0,
     ...overrides,
   };
 }
@@ -230,6 +234,32 @@ test.describe("synonyms", () => {
     expect(errorKey(parseCreateItemBody(sofa({ synonymsEn: "couch" })))).toBe(
       `${K}.synonymsMustBeList`,
     );
+  });
+});
+
+test.describe("item groups", () => {
+  test("lists the commercial groups after the kitchen and the retired event group last", () => {
+    expect(ITEM_GROUPS).toEqual([
+      "LIVING_ROOM",
+      "BEDROOM",
+      "KITCHEN_APPLIANCES",
+      "COMMERCIAL_AUTOMOTIVE",
+      "COMMERCIAL_PHARMA",
+      "COMMERCIAL_FOOD_BEVERAGE",
+      "COMMERCIAL_OTHER",
+      "OFFICE",
+      "BOXES_PARCELS",
+      "OUTDOOR_SPORTS",
+      "CHILLED_FOOD",
+      "BUILDING_MATERIALS",
+      "EVENT_EQUIPMENT",
+    ]);
+  });
+
+  test("accepts a commercial group and still accepts the retired event group", () => {
+    for (const group of ["COMMERCIAL_PHARMA", "EVENT_EQUIPMENT"]) {
+      expect(errorKey(parseCreateItemBody(sofa({ group })))).toBeNull();
+    }
   });
 });
 

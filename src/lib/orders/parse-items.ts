@@ -34,6 +34,16 @@
 
 import type { Translator } from "@/i18n/translator";
 import {
+  DEFAULT_ASSEMBLY_CONFIG,
+  isAssemblyServiceKind,
+  isCustomAssemblyGroup,
+  priceAssemblyLines,
+  type AssemblyConfig,
+  type AssemblyLineRequest,
+  type AssemblyServiceKind,
+  type CustomAssemblyGroup,
+} from "@/lib/orders/assembly";
+import {
   CARGO_MEASUREMENT_BOUNDS,
   type CargoMeasurementBounds,
 } from "@/lib/cargo";
@@ -77,7 +87,13 @@ export const CUSTOM_LABEL_MAX_LENGTH = 80;
  * contents"). Without it a pallet of chilled food would book into a dry box.
  */
 export type OrderItemRequest =
-  | { kind: "CATALOGUE"; code: string; quantity: number }
+  | {
+      kind: "CATALOGUE";
+      code: string;
+      quantity: number;
+      /** Furniture service on this line; absent/null = none. */
+      assemblyService?: AssemblyServiceKind | null;
+    }
   | {
       kind: "CUSTOM";
       label: string;
@@ -86,6 +102,10 @@ export type OrderItemRequest =
       lengthM: number;
       widthM: number;
       heightM: number;
+      /** The room the client placed the item in; absent/null = none. */
+      customGroup?: CustomAssemblyGroup | null;
+      /** Furniture service on this line; needs a `customGroup`. */
+      assemblyService?: AssemblyServiceKind | null;
     }
   | {
       kind: "PALLET";
@@ -116,7 +136,10 @@ export type ItemsErrorKey =
   | "bodyConflict"
   | "bodyRequired"
   | "bodyMismatch"
-  | "overMaximum";
+  | "overMaximum"
+  | "assemblyServiceInvalid"
+  | "customGroupInvalid"
+  | "assemblyNotOffered";
 
 /**
  * Translate one items-path refusal. Exported so the route can raise
@@ -200,6 +223,26 @@ function parseMeasurement(
   return { value };
 }
 
+/** `assemblyService`: absent or null is none; otherwise one of the kinds. */
+function parseAssemblyService(
+  value: unknown,
+  field: string,
+  t: Translator,
+): ParseResult<AssemblyServiceKind | null> {
+  if (value === undefined || value === null) {
+    return { value: null };
+  }
+  if (!isAssemblyServiceKind(value)) {
+    return {
+      error: itemsError(t, "assemblyServiceInvalid", {
+        field,
+        allowed: "DISASSEMBLY, ASSEMBLY, DISASSEMBLY_REASSEMBLY",
+      }),
+    };
+  }
+  return { value };
+}
+
 function parseLine(
   value: unknown,
   field: string,
@@ -207,6 +250,15 @@ function parseLine(
 ): ParseResult<OrderItemRequest> {
   if (!isRecord(value)) {
     return { error: itemsError(t, "lineMustBeObject", { field }) };
+  }
+
+  const assemblyService = parseAssemblyService(
+    value.assemblyService,
+    `${field}.assemblyService`,
+    t,
+  );
+  if ("error" in assemblyService) {
+    return assemblyService;
   }
 
   switch (value.kind) {
@@ -231,6 +283,9 @@ function parseLine(
           kind: "CATALOGUE",
           code: code.trim(),
           quantity: quantity.value,
+          ...(assemblyService.value !== null
+            ? { assemblyService: assemblyService.value }
+            : {}),
         },
       };
     }
@@ -312,6 +367,19 @@ function parseLine(
       if ("error" in heightM) {
         return heightM;
       }
+      const { customGroup } = value;
+      if (
+        customGroup !== undefined &&
+        customGroup !== null &&
+        !isCustomAssemblyGroup(customGroup)
+      ) {
+        return {
+          error: itemsError(t, "customGroupInvalid", {
+            field: `${field}.customGroup`,
+            allowed: "LIVING_ROOM, BEDROOM",
+          }),
+        };
+      }
       return {
         value: {
           kind: "CUSTOM",
@@ -321,11 +389,21 @@ function parseLine(
           lengthM: lengthM.value,
           widthM: widthM.value,
           heightM: heightM.value,
+          ...(isCustomAssemblyGroup(customGroup) ? { customGroup } : {}),
+          ...(assemblyService.value !== null
+            ? { assemblyService: assemblyService.value }
+            : {}),
         },
       };
     }
 
     case "PALLET": {
+      // Pallets are never assembled.
+      if (assemblyService.value !== null) {
+        return {
+          error: itemsError(t, "assemblyNotOffered", { field }),
+        };
+      }
       const { palletType, contents } = value;
       if (
         typeof palletType !== "string" ||
@@ -458,6 +536,14 @@ export type CatalogueEntryForOrder = {
   requiredBody: ChassisTypeKey | null;
   handlingTags: readonly HandlingTagKey[];
   cargoCategory: CargoCategoryKey;
+  /**
+   * Furniture service columns. Optional so a caller that never books the
+   * service may leave them out; a missing flag reads as "not offered".
+   */
+  group?: string;
+  assemblyService?: boolean;
+  disassemblyPrice?: number;
+  assemblyPrice?: number;
 };
 
 /** One resolved line: what the plan reads, and what `OrderItem` snapshots. */
@@ -474,8 +560,31 @@ export type ResolvedOrderItem = {
     heightM: number;
     stackable: boolean;
     palletType: PalletType | null;
+    /** Present only when a furniture service is booked on the line. */
+    assemblyService?: AssemblyServiceKind;
+    /** The per-unit price locked at booking, with `assemblyService`. */
+    assemblyUnitPrice?: number;
+    /** CUSTOM lines the client placed in a room. */
+    customGroup?: CustomAssemblyGroup;
   };
 };
+
+/**
+ * The order's `assemblyFee`: each serviced line's locked unit price times its
+ * quantity, summed and rounded to tetri.
+ */
+export function assemblyFeeOf(
+  resolved: readonly Pick<ResolvedOrderItem, "snapshot">[],
+): number {
+  let total = 0;
+  for (const { snapshot } of resolved) {
+    if (snapshot.assemblyUnitPrice !== undefined) {
+      total +=
+        Math.round(snapshot.assemblyUnitPrice * snapshot.quantity * 100) / 100;
+    }
+  }
+  return Math.round(total * 100) / 100;
+}
 
 /**
  * Turn validated lines into load lines plus their `OrderItem` snapshots.
@@ -490,12 +599,18 @@ export type ResolvedOrderItem = {
  * `catalogue` holds only *active* entries; a code missing from it is an item
  * the client can no longer book, and the whole request is refused rather than
  * silently booked without it.
+ *
+ * A line asking for a furniture service is priced here from the catalogue
+ * row's own prices (or `assemblyConfig`'s custom-room prices) — never from
+ * anything the client sent — and refused (`assemblyNotOffered`) when the item
+ * is not eligible. The unit price is locked into the snapshot.
  */
 export function resolveOrderItems(
   items: readonly OrderItemRequest[],
   catalogue: readonly CatalogueEntryForOrder[],
   locale: "ka" | "en",
   t: Translator,
+  assemblyConfig: AssemblyConfig = DEFAULT_ASSEMBLY_CONFIG,
 ): ParseResult<ResolvedOrderItem[]> {
   const byCode = new Map(catalogue.map((entry) => [entry.code, entry]));
   const resolved: ResolvedOrderItem[] = [];
@@ -553,6 +668,58 @@ export function resolveOrderItems(
         break;
     }
 
+    let assembly: {
+      assemblyService?: AssemblyServiceKind;
+      assemblyUnitPrice?: number;
+      customGroup?: CustomAssemblyGroup;
+    } = {};
+    if (item.kind === "CUSTOM" && item.customGroup) {
+      assembly.customGroup = item.customGroup;
+    }
+    if (item.kind !== "PALLET" && item.assemblyService) {
+      const entry =
+        item.kind === "CATALOGUE" ? byCode.get(item.code) : undefined;
+      const priced = priceAssemblyLines(
+        [
+          item.kind === "CATALOGUE"
+            ? {
+                kind: "CATALOGUE",
+                code: item.code,
+                quantity: item.quantity,
+                assemblyService: item.assemblyService,
+              }
+            : {
+                kind: "CUSTOM",
+                customGroup: item.customGroup ?? null,
+                quantity: item.quantity,
+                assemblyService: item.assemblyService,
+              },
+        ],
+        entry
+          ? [
+              {
+                code: entry.code,
+                group: entry.group ?? "",
+                assemblyService: entry.assemblyService ?? false,
+                disassemblyPrice: entry.disassemblyPrice ?? 0,
+                assemblyPrice: entry.assemblyPrice ?? 0,
+              },
+            ]
+          : [],
+        assemblyConfig,
+      );
+      if ("ineligible" in priced || priced.lines[0] === undefined) {
+        return {
+          error: itemsError(t, "assemblyNotOffered", { field: label }),
+        };
+      }
+      assembly = {
+        ...assembly,
+        assemblyService: item.assemblyService,
+        assemblyUnitPrice: priced.lines[0].unitPrice,
+      };
+    }
+
     resolved.push({
       load,
       snapshot: {
@@ -566,6 +733,7 @@ export function resolveOrderItems(
         heightM: load.heightM,
         stackable: load.stackable,
         palletType,
+        ...assembly,
       },
     });
   }
@@ -678,4 +846,96 @@ export function describeLoad(
         packagingDescription: typed.packagingDescription,
         itemQuantity: summary,
       };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Furniture assembly on a quote                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The `assembly` list `POST /api/pricing/estimate` accepts: only the lines
+ * carrying a furniture service, each `{ kind: "CATALOGUE", code, quantity,
+ * assemblyService }` or `{ kind: "CUSTOM", customGroup, quantity,
+ * assemblyService }`. Absent or null is no assembly. The prices are looked up
+ * by the route — nothing here (or in the body) carries one.
+ */
+export function parseAssemblyRequests(
+  value: unknown,
+  t: Translator,
+): ParseResult<AssemblyLineRequest[]> {
+  if (value === undefined || value === null) {
+    return { value: [] };
+  }
+  if (!Array.isArray(value)) {
+    return { error: itemsError(t, "itemsMustBeList") };
+  }
+  if (value.length > MAX_ITEM_LINES) {
+    return { error: itemsError(t, "itemsTooMany") };
+  }
+
+  const lines: AssemblyLineRequest[] = [];
+  for (const [index, line] of value.entries()) {
+    const field = `assembly[${index}]`;
+    if (!isRecord(line)) {
+      return { error: itemsError(t, "lineMustBeObject", { field }) };
+    }
+    const quantity = parseQuantity(
+      line.quantity,
+      `${field}.quantity`,
+      MAX_LINE_QUANTITY,
+      t,
+    );
+    if ("error" in quantity) {
+      return quantity;
+    }
+    const service = parseAssemblyService(
+      line.assemblyService,
+      `${field}.assemblyService`,
+      t,
+    );
+    if ("error" in service) {
+      return service;
+    }
+    if (service.value === null) {
+      return {
+        error: itemsError(t, "assemblyServiceInvalid", {
+          field: `${field}.assemblyService`,
+          allowed: "DISASSEMBLY, ASSEMBLY, DISASSEMBLY_REASSEMBLY",
+        }),
+      };
+    }
+    if (line.kind === "CATALOGUE") {
+      if (typeof line.code !== "string" || line.code.trim().length === 0) {
+        return {
+          error: itemsError(t, "codeRequired", { field: `${field}.code` }),
+        };
+      }
+      lines.push({
+        kind: "CATALOGUE",
+        code: line.code.trim(),
+        quantity: quantity.value,
+        assemblyService: service.value,
+      });
+    } else if (line.kind === "CUSTOM") {
+      if (!isCustomAssemblyGroup(line.customGroup)) {
+        return {
+          error: itemsError(t, "customGroupInvalid", {
+            field: `${field}.customGroup`,
+            allowed: "LIVING_ROOM, BEDROOM",
+          }),
+        };
+      }
+      lines.push({
+        kind: "CUSTOM",
+        customGroup: line.customGroup,
+        quantity: quantity.value,
+        assemblyService: service.value,
+      });
+    } else {
+      return {
+        error: itemsError(t, "assemblyNotOffered", { field }),
+      };
+    }
+  }
+  return { value: lines };
 }

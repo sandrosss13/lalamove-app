@@ -95,6 +95,7 @@ const CARRIER_MONEY_KEYS = [
   "driverPayout",
   "fare",
   "helperPayout",
+  "assemblyPayout",
   "overtimeDriverPayout",
 ];
 
@@ -298,6 +299,14 @@ const jobSheet: HubJobSheet = {
   completedAt: null,
   driverPayout: 42.5,
   helperPayout: 15,
+  assemblyPayout: 0,
+  assemblyItems: [
+    {
+      label: "Double bed frame",
+      quantity: 1,
+      assemblyService: "DISASSEMBLY_REASSEMBLY",
+    },
+  ],
   overtimeDriverPayout: 0,
   waitingMinutes: null,
   pickupHelperMinutes: null,
@@ -983,6 +992,7 @@ test.describe("toHubJobSheetResponse", () => {
     expect(body.status).toBe("CANCELLED");
     expect(body.driverPayout).toBeNull();
     expect(body.helperPayout).toBeNull();
+    expect(body.assemblyPayout).toBeNull();
     expect(body.overtimeDriverPayout).toBeNull();
     expect(JSON.stringify(body)).not.toContain("42.5");
   });
@@ -995,6 +1005,7 @@ test.describe("toHubJobSheetResponse", () => {
       status: "CANCELLED",
       driverPayout: null,
       helperPayout: null,
+      assemblyPayout: null,
       overtimeDriverPayout: null,
     });
   });
@@ -1117,6 +1128,8 @@ test.describe("toHubOffer", () => {
     lifetimeSeconds: 30,
     driverPayout: 51,
     helperPayout: 0,
+    assemblyPayout: 0,
+    assemblyItems: [],
     distanceKm: 6.4,
     pickupDistanceKm: 1.2,
     pickupAddress: "12 Rustaveli Ave, Tbilisi",

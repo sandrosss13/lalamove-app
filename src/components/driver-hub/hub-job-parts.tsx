@@ -275,6 +275,11 @@ export type HubPayoutInput = {
    * payout line it always had.
    */
   helperPayout?: number;
+  /**
+   * `Order.assemblyPayout` — the furniture disassembly / assembly part of
+   * `driverPayout`, included in it (a pass-through, like helpers). Optional.
+   */
+  assemblyPayout?: number;
 };
 
 /** The payout line labels; `overtime` receives the recorded waiting minutes. */
@@ -284,6 +289,8 @@ export type HubPayoutLabels = {
   transport: string;
   /** The helpers' part of the payout. */
   helpers: string;
+  /** The furniture assembly part of the payout. */
+  assembly: string;
   overtime: (waitingMinutes: number | null) => string;
 };
 
@@ -298,6 +305,7 @@ const ENGLISH_PAYOUT_LABELS: HubPayoutLabels = {
   payout: "Payout",
   transport: "Transport",
   helpers: "Helpers",
+  assembly: "Furniture assembly",
   overtime: englishOvertimeLabel,
 };
 
@@ -309,6 +317,7 @@ export function useHubPayoutLabels(): HubPayoutLabels {
     payout: t("payout"),
     transport: t("transportPayout"),
     helpers: t("helpersPayout"),
+    assembly: t("assemblyPayout"),
     overtime: (waitingMinutes) =>
       waitingMinutes === null
         ? t("overtimePayout")
@@ -361,18 +370,28 @@ export function buildHubPayoutLines(
     overtimeDriverPayout,
     waitingMinutes,
     helperPayout = 0,
+    assemblyPayout = 0,
   }: HubPayoutInput,
   labels: HubPayoutLabels = ENGLISH_PAYOUT_LABELS,
 ): HubPayoutLine[] {
+  // Helpers and furniture assembly are both stored pass-throughs; when either
+  // is booked the payout splits into transport plus those parts.
   const lines: HubPayoutLine[] =
-    helperPayout > 0
+    helperPayout > 0 || assemblyPayout > 0
       ? [
           {
             label: labels.transport,
-            // Rounded to tetri: two stored 2-decimal figures, subtracted.
-            amountGel: Math.round((driverPayout - helperPayout) * 100) / 100,
+            // Rounded to tetri: stored 2-decimal figures, subtracted.
+            amountGel:
+              Math.round((driverPayout - helperPayout - assemblyPayout) * 100) /
+              100,
           },
-          { label: labels.helpers, amountGel: helperPayout },
+          ...(helperPayout > 0
+            ? [{ label: labels.helpers, amountGel: helperPayout }]
+            : []),
+          ...(assemblyPayout > 0
+            ? [{ label: labels.assembly, amountGel: assemblyPayout }]
+            : []),
         ]
       : [{ label: labels.payout, amountGel: driverPayout }];
 

@@ -1,224 +1,85 @@
 /**
- * The money and the helper-minute rules of closing a delivery
- * (`POST /api/orders/[id]/complete`), with nothing else attached.
+ * The body rules of closing a delivery (`POST /api/orders/[id]/complete`),
+ * with nothing else attached.
  *
- * Deliberately free of runtime imports beyond the pure money and stop-work modules — no
- * `server-only`, no Prisma, no Next — so `tests/order-completion.spec.ts` can
- * pin every rule without a server or a database, the arrangement
- * `pod-rules.ts` has. The route asks this module for every decision, so each
- * rule has one statement.
+ * Deliberately free of runtime imports — no `server-only`, no Prisma, no Next —
+ * so `tests/order-completion.spec.ts` can pin every rule without a server or a
+ * database, the arrangement `pod-rules.ts` has.
  *
- * ## What completion settles
+ * ## No time charges
  *
- * Two after-the-fact charges, both reported by the driver at completion and
- * both billed to the client ON TOP of the quoted total, never folded into
- * `price`:
+ * Completion used to settle two after-the-fact charges from minutes the driver
+ * reported: vehicle waiting overtime (`waitingMinutes` beyond the vehicle
+ * type's `freeLoadingMinutes`, into `Order.overtimeFee`) and helper overtime
+ * (`pickupHelperMinutes` / `dropoffHelperMinutes` beyond the included hour,
+ * into `Order.helperOvertimeFee`). Both were removed: there is no time limit
+ * on loading, waiting or helper work, and nothing is billed or paid for it.
  *
- * - **Vehicle waiting overtime** — `Order.overtimeFee`: the waiting minutes
- *   beyond the vehicle type's `freeLoadingMinutes`, at its
- *   `overtimeRatePerMinute`. Commissioned at the order's stored
- *   `commissionRate`, exactly as before pricing model v1.
- * - **Helper overtime** (pricing model v1 only) — `Order.helperOvertimeFee`:
- *   per stop, `helpers * ceil(max(0, minutes - 60) / 30) * 10` (the rules are
- *   `PricingConfig`'s). Passed through to the driver in full.
+ * Completion therefore writes no money at all. The overtime columns keep their
+ * default `0` on every new order, and only historic orders carry a non-zero
+ * value — every display shows those lines only when they are above zero.
  *
- * The driver's share of both lands in ONE column, `Order.overtimeDriverPayout`
- * (`overtimeDriverPayoutFor`), so every earnings surface and the wallet's
- * `JOB_OVERTIME` posting pick helper overtime up unchanged. The client is
- * billed `price + serviceLevelAdjustment + overtimeFee + helperOvertimeFee` —
- * see `adminOrderTotalGel`, which the service document prints.
+ * ## Backward compatibility
  *
- * ## Orders booked before v1
- *
- * `tariffVersion === null` marks them. They have no per-stop helpers, so no
- * helper minutes are asked for or stored, `helperOvertimeFee` stays 0 and
- * `overtimeDriverPayout` is `driverPayoutFor(overtimeFee, commissionRate)` —
- * byte for byte what completion wrote before v1.
+ * The separate driver app (and any older web client) still sends
+ * `waitingMinutes` and, on some jobs, the two helper-minute fields. They are
+ * accepted in any shape and ignored: never a 400, never stored, never charged.
  */
-
-import { driverPayoutFor, overtimeDriverPayoutFor } from "@/lib/orders/payout";
-import { helperMinutesRequired } from "@/lib/orders/stop-work";
-import {
-  DEFAULT_PRICING_CONFIG,
-  orderHelperOvertimeFee,
-  type HelperOvertimeRules,
-} from "@/lib/pricing-engine";
 
 /**
- * The most helper minutes one stop may report: a whole day. A cap rather than
- * none because the figure is billed to the client per started half hour, and a
- * mistyped extra digit should be refused rather than charged.
- */
-export const MAX_HELPER_MINUTES = 24 * 60;
-
-/** The two ends of a job, as the helper-minute fields name them. */
-export type CompletionStop = "pickup" | "dropoff";
-
-/**
- * Why the helper minutes were refused. Each maps to its own localised message
- * in the route (`errors.ordersComplete.*`).
- */
-export type HelperMinutesDenial =
-  | { kind: "INVALID"; stop: CompletionStop }
-  | { kind: "REQUIRED"; stop: CompletionStop };
-
-/**
- * One reported value, shape-checked: absent and `null` are the same answer
- * ("not reported"), anything else must be a whole number 0..`MAX_HELPER_MINUTES`.
- * Returns `undefined` for a malformed value.
- */
-function readMinutes(value: unknown): number | null | undefined {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value > MAX_HELPER_MINUTES
-  ) {
-    return undefined;
-  }
-  return value;
-}
-
-/**
- * Resolve the helper minutes to store, from the raw body fields and the order.
+ * How long a recipient's name may be.
  *
- * - A malformed value (wrong type, fractional, negative, over a day) is refused
- *   at either stop, helpers or not — a client sending it is broken.
- * - A stop with helpers on a v1 order MUST be reported.
- * - A stop without helpers, and every stop of a pre-v1 order, stores `null`
- *   whatever was sent: there is no helper work there to have minutes.
+ * A cap rather than no cap, because this is free text a driver types on a phone
+ * and nothing downstream truncates it. Generous rather than tight: the field
+ * collects "who did you hand it to", and in Georgia that is routinely a full
+ * name plus a role or a department in mixed Georgian and Latin script, which
+ * runs long. Matched to `MAX_TITLE_LENGTH` in the admin content routes, the
+ * closest existing precedent for a short free-text column.
+ *
+ * Counted in UTF-16 code units, as every other `MAX_*_LENGTH` in this API is.
  */
-export function resolveHelperMinutes(
-  raw: { pickupHelperMinutes: unknown; dropoffHelperMinutes: unknown },
-  order: {
-    tariffVersion: number | null;
-    pickupHelpers: number;
-    dropoffHelpers: number;
-  },
-):
-  | {
-      data: {
-        pickupHelperMinutes: number | null;
-        dropoffHelperMinutes: number | null;
-      };
-    }
-  | { denial: HelperMinutesDenial } {
-  const pickup = readMinutes(raw.pickupHelperMinutes);
-  if (pickup === undefined) {
-    return { denial: { kind: "INVALID", stop: "pickup" } };
-  }
-  const dropoff = readMinutes(raw.dropoffHelperMinutes);
-  if (dropoff === undefined) {
-    return { denial: { kind: "INVALID", stop: "dropoff" } };
-  }
+export const MAX_RECEIVED_BY_LENGTH = 200;
 
-  // `helperMinutesRequired` is the one rule the driver screens gate on too
-  // (through `StopWork`): v1 orders only — a pre-v1 order had no helper
-  // overtime, even though the migration backfilled its per-stop helpers — and
-  // only where helpers were booked.
-  const pickupHasHelpers = helperMinutesRequired(
-    order.tariffVersion,
-    order.pickupHelpers,
-  );
-  const dropoffHasHelpers = helperMinutesRequired(
-    order.tariffVersion,
-    order.dropoffHelpers,
-  );
-
-  if (pickupHasHelpers && pickup === null) {
-    return { denial: { kind: "REQUIRED", stop: "pickup" } };
-  }
-  if (dropoffHasHelpers && dropoff === null) {
-    return { denial: { kind: "REQUIRED", stop: "dropoff" } };
-  }
-
-  return {
-    data: {
-      pickupHelperMinutes: pickupHasHelpers ? pickup : null,
-      dropoffHelperMinutes: dropoffHasHelpers ? dropoff : null,
-    },
-  };
-}
-
-/** Round a currency amount to whole tetri. */
-function roundCurrency(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-/** The three money columns completion writes, in one update. */
-export type CompletionMoney = {
-  /** Vehicle waiting overtime billed to the client. Commissioned. */
-  overtimeFee: number;
-  /** Helper overtime billed to the client. 100% to the driver. */
-  helperOvertimeFee: number;
-  /** The driver's share of both — `Order.overtimeDriverPayout`. */
-  overtimeDriverPayout: number;
-};
+/** Why a completion body was refused; each maps to a localised message. */
+export type CompletionBodyError =
+  "NOT_AN_OBJECT" | "RECEIVED_BY_NOT_STRING" | "RECEIVED_BY_TOO_LONG";
 
 /**
- * Everything completion charges and pays, from the reported minutes.
+ * Parse a completion body. Hand-rolled, consistent with the rest of the API
+ * (the project deliberately uses no validation library).
  *
- * `commissionRate` must be the rate STORED on the order, never the current
- * constant (see the route's comment). `helperRules` are the CURRENT
- * `PricingConfig` helper rules: the helper overtime rule is not stamped onto
- * the order, so — like the vehicle overtime rate, read live from the
- * vehicle type's `PricingRule` — it applies as configured at completion.
+ * `receivedBy` is optional in every sense: absent, `null`, and a string that is
+ * empty once trimmed all resolve to `null`. A driver who does not catch the
+ * recipient's name must still be able to close the delivery, so the only way
+ * it produces a refusal is by being the wrong type or unreasonably long.
+ *
+ * Every other field — notably the legacy `waitingMinutes`,
+ * `pickupHelperMinutes` and `dropoffHelperMinutes` — is ignored whatever its
+ * value (see this module's doc comment).
  */
-export function completionMoney({
-  order,
-  waitingMinutes,
-  freeLoadingMinutes,
-  overtimeRatePerMinute,
-  pickupHelperMinutes,
-  dropoffHelperMinutes,
-  helperRules,
-}: {
-  order: {
-    tariffVersion: number | null;
-    commissionRate: number;
-    pickupHelpers: number;
-    dropoffHelpers: number;
-  };
-  waitingMinutes: number;
-  freeLoadingMinutes: number;
-  overtimeRatePerMinute: number;
-  pickupHelperMinutes: number | null;
-  dropoffHelperMinutes: number | null;
-  /** Null for a pre-v1 order, which never reads them. */
-  helperRules: HelperOvertimeRules | null;
-}): CompletionMoney {
-  const overtimeMinutes = Math.max(0, waitingMinutes - freeLoadingMinutes);
-  const overtimeFee = roundCurrency(overtimeMinutes * overtimeRatePerMinute);
-
-  if (order.tariffVersion === null) {
-    // Exactly the pre-v1 computation — see this module's doc comment.
-    return {
-      overtimeFee,
-      helperOvertimeFee: 0,
-      overtimeDriverPayout: driverPayoutFor(overtimeFee, order.commissionRate),
-    };
+export function parseCompletionBody(
+  body: unknown,
+): { data: { receivedBy: string | null } } | { error: CompletionBodyError } {
+  if (typeof body !== "object" || body === null) {
+    return { error: "NOT_AN_OBJECT" };
   }
 
-  const helperOvertimeFee = orderHelperOvertimeFee(
-    {
-      pickupHelpers: order.pickupHelpers,
-      pickupMinutes: pickupHelperMinutes,
-      dropoffHelpers: order.dropoffHelpers,
-      dropoffMinutes: dropoffHelperMinutes,
-    },
-    helperRules ?? DEFAULT_PRICING_CONFIG,
-  );
+  const { receivedBy } = body as Record<string, unknown>;
 
-  return {
-    overtimeFee,
-    helperOvertimeFee,
-    overtimeDriverPayout: overtimeDriverPayoutFor({
-      overtimeFee,
-      helperOvertimeFee,
-      commissionRate: order.commissionRate,
-    }),
-  };
+  if (receivedBy === undefined || receivedBy === null) {
+    return { data: { receivedBy: null } };
+  }
+
+  if (typeof receivedBy !== "string") {
+    return { error: "RECEIVED_BY_NOT_STRING" };
+  }
+
+  const trimmed = receivedBy.trim();
+  if (trimmed.length > MAX_RECEIVED_BY_LENGTH) {
+    return { error: "RECEIVED_BY_TOO_LONG" };
+  }
+
+  // An empty box in the dialog means "not recorded", not an empty string in
+  // the column — see `Order.receivedBy`.
+  return { data: { receivedBy: trimmed === "" ? null : trimmed } };
 }

@@ -246,7 +246,7 @@ export function toHubJobsResponse(data: HubJobsData): HubJobsResponse {
  * handed in has already passed `canViewJobSheet` inside `getHubJobSheet`.
  *
  * **A cancelled job carries no payout figure** — `driverPayout`,
- * `helperPayout` and `overtimeDriverPayout` are all null. The stored columns still hold what the
+ * `helperPayout`, `assemblyPayout` and `overtimeDriverPayout` are all null. The stored columns still hold what the
  * job was commissioned at, but a cancelled job is not going to pay it, and the
  * web sheet refuses to print it for every reader (`JobSheetCancelled` in
  * `job-sheet-screen.tsx`, `payout="none"`). Nulling it here rather than
@@ -320,6 +320,8 @@ export function toHubJobSheetResponse(
     completedAt: job.completedAt,
     driverPayout: isCancelled ? null : job.driverPayout,
     helperPayout: isCancelled ? null : job.helperPayout,
+    assemblyPayout: isCancelled ? null : job.assemblyPayout,
+    assemblyItems: job.assemblyItems.map((item) => ({ ...item })),
     overtimeDriverPayout: isCancelled ? null : job.overtimeDriverPayout,
     waitingMinutes: job.waitingMinutes,
     pickupHelperMinutes: job.pickupHelperMinutes,
@@ -556,6 +558,8 @@ export function toHubOffer(record: DriverOfferRecord): HubOffer {
     lifetimeSeconds: record.lifetimeSeconds,
     driverPayout: record.driverPayout,
     helperPayout: record.helperPayout,
+    assemblyPayout: record.assemblyPayout,
+    assemblyItems: record.assemblyItems.map((item) => ({ ...item })),
     distanceKm: record.distanceKm,
     pickupDistanceKm: record.pickupDistanceKm,
     pickupAddress: record.pickupAddress,

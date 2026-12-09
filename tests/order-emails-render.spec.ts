@@ -271,6 +271,39 @@ test.describe("English copy", () => {
     );
   });
 
+  test("ORDER_CONFIRMED names each item's furniture service and its total", () => {
+    const en = render({
+      ...confirmed("en"),
+      items: [
+        {
+          label: "Double bed frame",
+          quantity: 1,
+          assemblyService: "DISASSEMBLY_REASSEMBLY",
+        },
+        { label: "Boxes", quantity: 8, assemblyService: null },
+      ],
+      assemblyFeeGel: 144,
+    });
+    expect(en.text).toContain(
+      "- Double bed frame — disassembly & reassembly — 1 pcs",
+    );
+    expect(en.text).toContain("- Boxes — 8 pcs");
+    expect(en.text).toContain("Furniture assembly: ₾144.00");
+
+    const ka = render({
+      ...confirmed("ka"),
+      items: [
+        { label: "საწერი მაგიდა", quantity: 2, assemblyService: "ASSEMBLY" },
+      ],
+      assemblyFeeGel: 140,
+    });
+    expect(ka.text).toContain("საწერი მაგიდა — აწყობა");
+    expect(ka.text).toContain("ავეჯის დაშლა / აწყობა");
+
+    // No fee, no line.
+    expect(render(confirmed("en")).text).not.toContain("Furniture assembly");
+  });
+
   test("ORDER_CONFIRMED caps the item list at 20 with a +N more row", () => {
     const items = Array.from({ length: 23 }, (_, i) => ({
       label: `Thing ${i + 1}`,
@@ -351,6 +384,42 @@ test.describe("English copy", () => {
     });
     expect(email.text).toContain("As you asked, we've cancelled your order.");
     expectClean(email);
+  });
+});
+
+test.describe("VAT", () => {
+  test("a VAT order shows the VAT line and a total incl. VAT (en + ka)", () => {
+    const en = render({
+      ...confirmed("en"),
+      vatGel: 28.22,
+      vatRate: 0.18,
+      totalGel: 185,
+    });
+    expect(en.text).toContain("VAT 18%");
+    expect(en.text).toContain("₾28.22");
+    expect(en.text).toContain("Total incl. VAT");
+
+    const ka = render({
+      ...confirmed("ka"),
+      vatGel: 28.22,
+      vatRate: 0.18,
+      totalGel: 185,
+    });
+    expect(ka.text).toContain("დღგ 18%");
+    expect(ka.text).toContain("დღგ-ს ჩათვლით");
+
+    const delivered18 = render({
+      ...delivered("en"),
+      vatGel: 10,
+      vatRate: 0.18,
+    });
+    expect(delivered18.text).toContain("VAT 18%");
+  });
+
+  test("a pre-VAT order has no VAT line", () => {
+    const email = render(confirmed("en"));
+    expect(email.text).not.toContain("VAT");
+    expect(email.text).not.toContain("incl.");
   });
 });
 
