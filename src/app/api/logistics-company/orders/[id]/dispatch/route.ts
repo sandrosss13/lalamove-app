@@ -11,6 +11,7 @@ import {
   isDispatchApproved,
   type DispatchVerdict,
 } from "@/lib/orders/dispatch-fit";
+import { orderLifecycleTimes } from "@/lib/orders/lifecycle-times";
 import { prisma } from "@/lib/prisma";
 
 /** The request-locale translator the body parsers below phrase their errors with. */
@@ -435,6 +436,7 @@ export async function POST(
       driverId: driverUserId,
       vehicleId: vehicle.id,
       status: OrderStatus.ACCEPTED,
+      ...orderLifecycleTimes("COMPANY_DISPATCH"),
     },
     select: CARRIER_ORDER_PARTY_SELECT,
   });

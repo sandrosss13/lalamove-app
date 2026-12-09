@@ -4,10 +4,10 @@ import { Link } from "@/i18n/navigation";
 import { localeHref } from "@/i18n/server";
 import { adminNavSection } from "@/components/admin/admin-nav";
 import {
-  ADMIN_ORDER_STATUS_KEYS,
+  ORDER_MANAGEMENT_STATUS_KEYS,
   ADMIN_ORDER_STATUS_TONE,
   ORDER_MANAGEMENT_PAYMENT_METHOD_KEYS,
-  PAYMENT_STATUS_KEYS,
+  ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS,
   formatGel,
 } from "@/components/admin/orders/order-format";
 import { Badge } from "@/components/ui/badge";
@@ -149,6 +149,8 @@ export default async function AdminOrdersPage({
         commissionRate: true,
         driverPayout: true,
         overtimeDriverPayout: true,
+        helperPayout: true,
+        assemblyPayout: true,
         guestFirstName: true,
         guestLastName: true,
         guestEmail: true,
@@ -286,7 +288,7 @@ export default async function AdminOrdersPage({
               <option value="">{t("all")}</option>
               {ADMIN_ORDER_STATUSES.map((status) => (
                 <option key={status} value={status}>
-                  {tRoot(ADMIN_ORDER_STATUS_KEYS[status])}
+                  {tRoot(ORDER_MANAGEMENT_STATUS_KEYS[status])}
                 </option>
               ))}
             </select>
@@ -326,7 +328,7 @@ export default async function AdminOrdersPage({
               <option value="">{t("all")}</option>
               {ADMIN_ORDER_PAYMENT_STATUSES.map((status) => (
                 <option key={status} value={status}>
-                  {tRoot(PAYMENT_STATUS_KEYS[status])}
+                  {tRoot(ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS[status])}
                 </option>
               ))}
             </select>
@@ -427,7 +429,7 @@ export default async function AdminOrdersPage({
                           variant="outline"
                           className={ADMIN_ORDER_STATUS_TONE[order.status]}
                         >
-                          {tRoot(ADMIN_ORDER_STATUS_KEYS[order.status])}
+                          {tRoot(ORDER_MANAGEMENT_STATUS_KEYS[order.status])}
                         </Badge>
                       </span>
                       <Line
@@ -465,13 +467,21 @@ export default async function AdminOrdersPage({
                         label={t("feeAmount")}
                         value={formatGel(money.feeAmount)}
                       />
+                      <Line
+                        label={t("driverCost")}
+                        value={formatGel(money.totalDriverCost)}
+                      />
                     </TableCell>
                     <TableCell className="max-w-56 text-xs">
                       <Line
                         label={t("paymentStatus")}
                         value={
                           order.payment
-                            ? tRoot(PAYMENT_STATUS_KEYS[order.payment.status])
+                            ? tRoot(
+                                ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS[
+                                  order.payment.status
+                                ],
+                              )
                             : t("noPayment")
                         }
                       />

@@ -2064,6 +2064,29 @@ model Order {
   /// on a `REGULAR` order.
   invoiceSentAt DateTime?
 
+  /// Lifecycle times, each written by the same statement that makes the
+  /// transition (the rule lives in `src/lib/orders/lifecycle-times.ts`):
+  ///
+  /// - `claimedAt`: the order left the open market — a company claimed it
+  ///   (`PENDING -> CLAIMED`) or a driver took it (`PENDING -> ACCEPTED`,
+  ///   `claimOrderForDriver`; a driver's claim is also its acceptance, so both
+  ///   columns get the same instant).
+  /// - `acceptedAt`: the order got its driver and vehicle — a driver's own
+  ///   claim, or a company dispatching its claimed order (`CLAIMED ->
+  ///   ACCEPTED`).
+  /// - `cancelledAt`: the order was cancelled (client cancel of an unpaid
+  ///   order, company cancel).
+  ///
+  /// Nothing moves an order back to `PENDING` today; should something do so,
+  /// it clears `claimedAt` and `acceptedAt` (see the rule module), so the
+  /// columns always describe the current claim. Null on every order that has
+  /// not made the transition — and on every order made it before these
+  /// columns existed: there is no reliable source to backfill them from
+  /// (`updatedAt` is overwritten by any later write).
+  claimedAt   DateTime?
+  acceptedAt  DateTime?
+  cancelledAt DateTime?
+
   inTransitAt    DateTime?
   completedAt    DateTime?
   /// DEPRECATED, historic only: loading/unloading minutes once reported at

@@ -20,6 +20,12 @@ import {
   maskedCard,
   type OrderLogSource,
 } from "@/lib/admin/order-view";
+import { quotedOrderPayout } from "@/lib/orders/payout";
+import {
+  roundCurrency,
+  serviceLevelAdjustment,
+  vatAmountFor,
+} from "@/lib/pricing-engine";
 
 test("dates print as dd/MM/yyyy HH:mm in Tbilisi time", () => {
   expect(formatAdminDateTime(new Date("2026-11-13T10:05:00Z"))).toBe(
@@ -48,39 +54,128 @@ test.describe("adminOrderMoney", () => {
     // round(90 * 0.85) + 14 + 20
     driverPayout: 110.5,
     overtimeDriverPayout: 0,
+    helperPayout: 14,
+    assemblyPayout: 20,
   };
 
-  test("maps a pricing-v1 order to its stored columns", () => {
+  /** `paidAmount - vatAmount - totalDriverCost`, in tetri. */
+  const feeByIdentity = (money: ReturnType<typeof adminOrderMoney>) =>
+    Math.round(
+      (money.paidAmount - money.vatAmount - money.totalDriverCost) * 100,
+    ) / 100;
+
+  test("maps a pricing-v1 order to its stored columns, in two groups", () => {
     expect(adminOrderMoney(v1)).toEqual({
-      paidAmount: 146.32,
-      discount: 10,
+      // Client paid
       transportation: 100,
       helper: 14,
       additionalService: 20,
-      transportationPrice: 90,
+      surcharge: 0,
+      discount: 10,
+      overtime: 0,
       feeAmount: 13.5,
       commissionRate: 0.15,
       vatAmount: 22.32,
       vatRate: 0.18,
-      driverEarnings: 110.5,
+      paidAmount: 146.32,
+      // Driver side
+      driverSplitStored: true,
+      driverTransport: 76.5,
+      driverHelper: 14,
+      driverAdditionalService: 20,
+      driverOvertime: 0,
+      totalDriverCost: 110.5,
     });
   });
 
-  test("the fee is the commission on the transport price for a v1 order", () => {
+  test("driver lines add up to the total driver cost", () => {
     const money = adminOrderMoney(v1);
-    expect(money.feeAmount).toBeCloseTo(
-      money.transportationPrice * v1.commissionRate,
-      2,
-    );
-  });
-
-  test("Priority is no discount", () => {
     expect(
-      adminOrderMoney({ ...v1, serviceLevelAdjustment: 25 }).discount,
-    ).toBe(0);
+      money.driverTransport +
+        (money.driverHelper ?? 0) +
+        (money.driverAdditionalService ?? 0) +
+        money.driverOvertime,
+    ).toBeCloseTo(money.totalDriverCost, 2);
   });
 
-  test("a pre-v1 order's transport is the price less helpers and assembly", () => {
+  test("client lines add up to the total paid", () => {
+    for (const order of [
+      v1,
+      {
+        ...v1,
+        serviceLevelAdjustment: 25,
+        vatAmount: 28.62,
+        driverPayout: 140.25,
+      },
+    ]) {
+      const money = adminOrderMoney(order);
+      expect(
+        money.transportation +
+          money.helper +
+          money.additionalService +
+          money.surcharge -
+          money.discount +
+          money.overtime +
+          money.vatAmount,
+      ).toBeCloseTo(money.paidAmount, 2);
+    }
+  });
+
+  // The owner's sanity check: Total paid − VAT − Total driver cost = zomo fee,
+  // and on a v1 order that fee is the booking-time commission. Orders built
+  // the way `POST /api/orders` stamps them (pricing engine + payout split).
+  for (const level of ["REGULAR", "PRIORITY", "POOLING"] as const) {
+    for (const [transportFare, helperFee, assemblyFee, commissionRate] of [
+      [400.21, 80, 0, 0.12],
+      [87.37, 21, 45, 0.15],
+      [55, 0, 0, 0.2],
+      [133.33, 7, 12.5, 0.17],
+    ] as const) {
+      test(`v1 identity: ${level} ${transportFare}/${helperFee}/${assemblyFee} @ ${commissionRate}`, () => {
+        const adj = serviceLevelAdjustment(level, transportFare);
+        const price = roundCurrency(transportFare + helperFee + assemblyFee);
+        const vatRate = 0.18;
+        const vatAmount = vatAmountFor(roundCurrency(price + adj), vatRate);
+        const payout = quotedOrderPayout({
+          transportFare,
+          serviceLevelAdjustment: adj,
+          helperFee,
+          assemblyFee,
+          commissionRate,
+        });
+        const money = adminOrderMoney({
+          price,
+          serviceLevelAdjustment: adj,
+          vatRate,
+          vatAmount,
+          overtimeFee: 0,
+          helperOvertimeFee: 0,
+          transportFare,
+          helperFee,
+          assemblyFee,
+          commissionRate,
+          driverPayout: payout.driverPayout,
+          overtimeDriverPayout: 0,
+          helperPayout: payout.helperPayout,
+          assemblyPayout: payout.assemblyPayout,
+        });
+
+        expect(feeByIdentity(money)).toBe(money.feeAmount);
+        expect(money.feeAmount).toBe(payout.commission);
+        expect(money.driverTransport).toBe(payout.driverTransportPayout);
+        expect(money.driverHelper).toBe(payout.helperPayout);
+        expect(money.driverAdditionalService).toBe(payout.assemblyPayout);
+      });
+    }
+  }
+
+  test("Priority is a surcharge, not a discount", () => {
+    const money = adminOrderMoney({ ...v1, serviceLevelAdjustment: 25 });
+    expect(money.discount).toBe(0);
+    expect(money.surcharge).toBe(25);
+  });
+
+  test("a pre-v1 order: transport is the price less helpers and assembly; the driver split is not stored", () => {
     const money = adminOrderMoney({
       ...v1,
       transportFare: null,
@@ -93,11 +188,22 @@ test.describe("adminOrderMoney", () => {
       helperOvertimeFee: 5,
       driverPayout: 68,
       overtimeDriverPayout: 15.63,
+      helperPayout: 0,
+      assemblyPayout: 0,
     });
     expect(money.transportation).toBe(65);
     expect(money.helper).toBe(20);
+    expect(money.overtime).toBe(12.5);
     expect(money.paidAmount).toBe(97.5);
     expect(money.feeAmount).toBe(13.87);
+    expect(money.driverSplitStored).toBe(false);
+    expect(money.driverTransport).toBe(68);
+    expect(money.driverHelper).toBeNull();
+    expect(money.driverAdditionalService).toBeNull();
+    expect(money.driverOvertime).toBe(15.63);
+    expect(money.totalDriverCost).toBe(83.63);
+    // The identity holds for old orders too.
+    expect(feeByIdentity(money)).toBe(money.feeAmount);
   });
 });
 
@@ -329,12 +435,17 @@ test.describe("buildOrderLog", () => {
       paymentMethodType: "CARD",
       createdAt: at(0),
       updatedAt: at(50),
+      claimedAt: null,
+      acceptedAt: null,
+      cancelledAt: null,
       inTransitAt: at(20),
       completedAt: at(40),
       invoiceSentAt: null,
       receivedBy: "Nino",
       waitingMinutes: null,
       paidAmount: 118,
+      driverZomoId: "ZI-100003",
+      companyName: null,
     },
     payment: {
       provider: "none",
@@ -418,7 +529,71 @@ test.describe("buildOrderLog", () => {
     ]);
   });
 
-  test("a cancelled order is logged at its last update; unset steps are left out", () => {
+  test("claim and accept are logged at their exact times", () => {
+    // A driver's own claim: one instant for both.
+    const own = buildOrderLog({
+      ...base,
+      order: { ...base.order, claimedAt: at(6), acceptedAt: at(6) },
+    });
+    expect(own.find((e) => e.type === "order.claimed")).toEqual({
+      type: "order.claimed",
+      at: at(6),
+      payload: [["driver", "ZI-100003"]],
+    });
+    expect(own.find((e) => e.type === "order.accepted")?.at).toEqual(at(6));
+
+    // A company claim, dispatched later: the claim names the company only.
+    const fleet = buildOrderLog({
+      ...base,
+      offers: [],
+      order: {
+        ...base.order,
+        claimedAt: at(3),
+        acceptedAt: at(9),
+        companyName: "Fleet LLC",
+      },
+    });
+    expect(fleet.map((e) => e.type).slice(0, 5)).toEqual([
+      "order.created",
+      "payment.created",
+      "payment.paid",
+      "order.claimed",
+      "order.accepted",
+    ]);
+    expect(fleet.find((e) => e.type === "order.claimed")?.payload).toEqual([
+      ["company", "Fleet LLC"],
+    ]);
+    expect(fleet.find((e) => e.type === "order.accepted")).toEqual({
+      type: "order.accepted",
+      at: at(9),
+      payload: [["driver", "ZI-100003"]],
+    });
+  });
+
+  test("a cancelled order is logged at cancelledAt, without the fallback note", () => {
+    const log = buildOrderLog({
+      ...base,
+      order: {
+        ...base.order,
+        status: "CANCELLED",
+        cancelledAt: at(30),
+        inTransitAt: null,
+        completedAt: null,
+      },
+      payment: null,
+      offers: [],
+      podPhotos: [],
+      walletEntries: [],
+      serviceSnapshotLockedAt: null,
+      audits: [],
+    });
+    expect(log).toEqual([
+      expect.objectContaining({ type: "order.created" }),
+      { type: "order.cancelled", at: at(30), payload: [] },
+    ]);
+  });
+
+  test("a cancelled order without cancelledAt (before the column) is logged at its last update; unset steps are left out", () => {
     const log = buildOrderLog({
       ...base,
       order: {

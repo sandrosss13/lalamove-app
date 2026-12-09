@@ -42,15 +42,20 @@ export const ADMIN_ORDER_DATE_TIME_FORMAT = {
   minute: "2-digit",
 } as const;
 
-/** `admin.adminOrders.status.*` key for each status. */
-export const ADMIN_ORDER_STATUS_KEYS: Record<OrderStatus, string> = {
-  INITIATED: "admin.adminOrders.status.initiated",
-  PENDING: "admin.adminOrders.status.pending",
-  CLAIMED: "admin.adminOrders.status.claimed",
-  ACCEPTED: "admin.adminOrders.status.accepted",
-  IN_TRANSIT: "admin.adminOrders.status.inTransit",
-  COMPLETED: "admin.adminOrders.status.completed",
-  CANCELLED: "admin.adminOrders.status.cancelled",
+/**
+ * `OrderStatus` -> its Orders-management label key
+ * (`admin.orderManagement.orderStatus.*`): English in both locales, as the
+ * owner wants on the back office's Orders screens. Client-facing status text is
+ * separate and translated.
+ */
+export const ORDER_MANAGEMENT_STATUS_KEYS: Record<OrderStatus, string> = {
+  INITIATED: "admin.orderManagement.orderStatus.initiated",
+  PENDING: "admin.orderManagement.orderStatus.pending",
+  CLAIMED: "admin.orderManagement.orderStatus.claimed",
+  ACCEPTED: "admin.orderManagement.orderStatus.accepted",
+  IN_TRANSIT: "admin.orderManagement.orderStatus.inTransit",
+  COMPLETED: "admin.orderManagement.orderStatus.completed",
+  CANCELLED: "admin.orderManagement.orderStatus.cancelled",
 };
 
 /**
@@ -88,12 +93,18 @@ export const PAYMENT_METHOD_TYPE_KEYS: Record<PaymentMethodType, string> = {
   BANK_TRANSFER: "admin.adminOrders.paymentMethod.bankTransfer",
 };
 
-/** `PaymentStatus` → `admin.adminOrders.paymentStatus.*`. */
-export const PAYMENT_STATUS_KEYS: Record<PaymentStatus, string> = {
-  PENDING: "admin.adminOrders.paymentStatus.pending",
-  PAID: "admin.adminOrders.paymentStatus.paid",
-  FAILED: "admin.adminOrders.paymentStatus.failed",
-  REFUNDED: "admin.adminOrders.paymentStatus.refunded",
+/**
+ * `PaymentStatus` -> `admin.orderManagement.paymentStatusLabel.*`: English in
+ * both locales, like the order statuses above.
+ */
+export const ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS: Record<
+  PaymentStatus,
+  string
+> = {
+  PENDING: "admin.orderManagement.paymentStatusLabel.pending",
+  PAID: "admin.orderManagement.paymentStatusLabel.paid",
+  FAILED: "admin.orderManagement.paymentStatusLabel.failed",
+  REFUNDED: "admin.orderManagement.paymentStatusLabel.refunded",
 };
 
 /**

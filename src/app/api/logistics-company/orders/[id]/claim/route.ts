@@ -16,6 +16,7 @@ import {
   widestCapability,
   type LoadDimensions,
 } from "@/lib/orders/vehicle-fit";
+import { orderLifecycleTimes } from "@/lib/orders/lifecycle-times";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -339,7 +340,11 @@ export async function POST(
   // Atomic claim: only rows that are still PENDING and unclaimed are updated.
   const { count } = await prisma.order.updateMany({
     where: { id, status: OrderStatus.PENDING, companyId: null },
-    data: { companyId: company.id, status: OrderStatus.CLAIMED },
+    data: {
+      companyId: company.id,
+      status: OrderStatus.CLAIMED,
+      ...orderLifecycleTimes("COMPANY_CLAIM"),
+    },
   });
 
   // Losing the race is the one failure a well-behaved concurrent client has to

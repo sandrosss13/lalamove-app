@@ -1646,9 +1646,6 @@
     "transportation": "Transportation",
     "helper": "Helper",
     "additionalService": "Additional service",
-    "transportationPrice": "Transportation price",
-    "commissionAmount": "Commission amount",
-    "platformCommission": "Platform commission",
     "vat": "VAT",
     "nameSurname": "Name / Surname",
     "phone": "Phone",
@@ -1678,6 +1675,36 @@
     "occurredAt": "Occurred at",
     "parsedPayload": "Parsed payload",
     "noLogs": "No log entries",
-    "moreDetails": "Route, cargo and photos"
+    "moreDetails": "Route, cargo and photos",
+    "clientPaid": "Client paid",
+    "driverSide": "Driver side (cost)",
+    "prioritySurcharge": "Priority surcharge",
+    "overtimeHistoric": "Overtime (historic)",
+    "zomoFee": "zomo fee",
+    "totalPaid": "Total paid",
+    "driverTransportPayout": "Transport payout",
+    "driverHelperPayout": "Helper payout",
+    "driverAdditionalServicePayout": "Additional service payout",
+    "totalDriverCost": "Total driver cost",
+    "driverCost": "Driver cost",
+    "notStoredSeparately": "Not stored separately (in transport payout)",
+    "claimedAt": "Claimed at",
+    "acceptedAt": "Accepted at",
+    "cancelledAt": "Cancelled at",
+    "orderStatus": {
+      "initiated": "Initiated",
+      "pending": "Pending",
+      "claimed": "Claimed",
+      "accepted": "Accepted",
+      "inTransit": "In transit",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "paymentStatusLabel": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded"
+    }
   }
 }

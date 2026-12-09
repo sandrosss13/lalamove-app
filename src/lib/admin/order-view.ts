@@ -82,51 +82,85 @@ export type AdminOrderMoneySource = {
   commissionRate: number;
   driverPayout: number;
   overtimeDriverPayout: number;
+  helperPayout: number;
+  assemblyPayout: number;
 };
 
-/** Every amount the Orders screens show, in GEL, rounded to tetri. */
+/**
+ * Every amount the Orders screens show, in GEL, rounded to tetri, in two
+ * groups: what the client paid, and what the job costs in driver pay.
+ *
+ * The two meet in one identity, true of every order by construction:
+ * `paidAmount - vatAmount - totalDriverCost = feeAmount`.
+ */
 export type AdminOrderMoney = {
-  /**
-   * What the client pays, VAT included: `price + serviceLevelAdjustment +
-   * vatAmount + overtimeFee + helperOvertimeFee` (= `adminOrderTotalGel`).
-   */
-  paidAmount: number;
-  /**
-   * The only discount an order stores: the Pooling tier's reduction, a
-   * negative `serviceLevelAdjustment`, shown as a positive amount. 0 for
-   * Regular and Priority. (Promo codes are not wired into orders.)
-   */
-  discount: number;
+  /* --- Client paid ------------------------------------------------------- */
+
   /**
    * The transport charge before the tier: `transportFare` on a pricing-v1
    * order; on a pre-v1 order (no `transportFare`) the quoted `price` less the
    * helper and assembly lines.
    */
   transportation: number;
-  /** Helpers' standard charge (`helperFee`) plus any helper overtime. */
+  /** Helpers' standard charge (`helperFee`) plus any (historic) helper overtime. */
   helper: number;
   /** Furniture disassembly/assembly (`assemblyFee`). */
   additionalService: number;
   /**
-   * The transport charge after the tier (`transportation +
-   * serviceLevelAdjustment`) — the figure the platform's commission is taken
-   * from on a v1 order.
+   * The Priority tier's uplift: a positive `serviceLevelAdjustment`. 0 for
+   * Regular and Pooling. Shown only when non-zero.
    */
-  transportationPrice: number;
+  surcharge: number;
   /**
-   * The platform's cut, in GEL: the client's pre-VAT charge less everything
-   * the driver earns from the job (`driverPayout + overtimeDriverPayout`).
-   * Helpers and assembly pass through to the driver, so on a v1 order this is
-   * exactly `transportationPrice × commissionRate`, as stamped at booking.
+   * The only discount an order stores: the Pooling tier's reduction, a
+   * negative `serviceLevelAdjustment`, shown as a positive amount. 0 for
+   * Regular and Priority. (Promo codes are not wired into orders.)
+   */
+  discount: number;
+  /** Historic vehicle-waiting overtime (`overtimeFee`); 0 on new orders. */
+  overtime: number;
+  /**
+   * The platform's cut ("zomo fee"), in GEL: the client's pre-VAT charge less
+   * everything the driver earns from the job (`totalDriverCost`). Helpers and
+   * assembly pass through to the driver, so on a v1 order this is exactly the
+   * commission on `round(transportFare + serviceLevelAdjustment)` at
+   * `commissionRate`, as stamped at booking.
    */
   feeAmount: number;
   /** `commissionRate`, a fraction (0.15 = 15 %). */
   commissionRate: number;
-  /** `vatAmount`, and its rate as a fraction. */
+  /** `vatAmount`, and its rate as a fraction. VAT is ZOMO's, never the driver's. */
   vatAmount: number;
   vatRate: number;
-  /** What the driver earns from the job. */
-  driverEarnings: number;
+  /**
+   * What the client pays, VAT and fee included: `price +
+   * serviceLevelAdjustment + vatAmount + overtimeFee + helperOvertimeFee`.
+   */
+  paidAmount: number;
+
+  /* --- Driver side (cost) ------------------------------------------------ */
+
+  /**
+   * True on a pricing-v1 order, which stores the driver's helper and assembly
+   * money (`helperPayout`, `assemblyPayout`) beside `driverPayout`. A pre-v1
+   * order stores one `driverPayout` (helpers commissioned inside it), so its
+   * helper and assembly payouts are `null`: not stored separately.
+   */
+  driverSplitStored: boolean;
+  /**
+   * The driver's transport payout: `driverPayout - helperPayout -
+   * assemblyPayout` (the split `Order.assemblyPayout` documents); all of
+   * `driverPayout` on a pre-v1 order.
+   */
+  driverTransport: number;
+  /** `helperPayout` (= `helperFee`, uncommissioned); null on pre-v1. */
+  driverHelper: number | null;
+  /** `assemblyPayout` (= `assemblyFee`, uncommissioned); null on pre-v1. */
+  driverAdditionalService: number | null;
+  /** Historic overtime share (`overtimeDriverPayout`); 0 on new orders. */
+  driverOvertime: number;
+  /** Everything the driver earns: `driverPayout + overtimeDriverPayout`. */
+  totalDriverCost: number;
 };
 
 export function adminOrderMoney(order: AdminOrderMoneySource): AdminOrderMoney {
@@ -135,24 +169,36 @@ export function adminOrderMoney(order: AdminOrderMoneySource): AdminOrderMoney {
     order.serviceLevelAdjustment +
     order.overtimeFee +
     order.helperOvertimeFee;
-  const driverEarnings = order.driverPayout + order.overtimeDriverPayout;
+  const totalDriverCost = order.driverPayout + order.overtimeDriverPayout;
+  const driverSplitStored = order.transportFare !== null;
   const transportation =
     order.transportFare ?? order.price - order.helperFee - order.assemblyFee;
 
   return {
-    paidAmount: roundTetri(subtotal + order.vatAmount),
-    discount: roundTetri(Math.max(0, -order.serviceLevelAdjustment)),
     transportation: roundTetri(transportation),
     helper: roundTetri(order.helperFee + order.helperOvertimeFee),
     additionalService: roundTetri(order.assemblyFee),
-    transportationPrice: roundTetri(
-      transportation + order.serviceLevelAdjustment,
-    ),
-    feeAmount: roundTetri(subtotal - driverEarnings),
+    surcharge: roundTetri(Math.max(0, order.serviceLevelAdjustment)),
+    discount: roundTetri(Math.max(0, -order.serviceLevelAdjustment)),
+    overtime: roundTetri(order.overtimeFee),
+    feeAmount: roundTetri(subtotal - totalDriverCost),
     commissionRate: order.commissionRate,
     vatAmount: roundTetri(order.vatAmount),
     vatRate: order.vatRate,
-    driverEarnings: roundTetri(driverEarnings),
+    paidAmount: roundTetri(subtotal + order.vatAmount),
+
+    driverSplitStored,
+    driverTransport: roundTetri(
+      driverSplitStored
+        ? order.driverPayout - order.helperPayout - order.assemblyPayout
+        : order.driverPayout,
+    ),
+    driverHelper: driverSplitStored ? roundTetri(order.helperPayout) : null,
+    driverAdditionalService: driverSplitStored
+      ? roundTetri(order.assemblyPayout)
+      : null,
+    driverOvertime: roundTetri(order.overtimeDriverPayout),
+    totalDriverCost: roundTetri(totalDriverCost),
   };
 }
 
@@ -393,12 +439,19 @@ export type OrderLogSource = {
     paymentMethodType: PaymentMethodType | null;
     createdAt: Date;
     updatedAt: Date;
+    claimedAt: Date | null;
+    acceptedAt: Date | null;
+    cancelledAt: Date | null;
     inTransitAt: Date | null;
     completedAt: Date | null;
     invoiceSentAt: Date | null;
     receivedBy: string | null;
     waitingMinutes: number | null;
     paidAmount: number;
+    /** The assigned driver's zomo ID, if any (the claim/accept payload). */
+    driverZomoId: string | null;
+    /** The company that claimed the order, if any. */
+    companyName: string | null;
   };
   payment: {
     provider: string;
@@ -501,10 +554,11 @@ function pairs(
  * the service-document snapshot) and the `AuditLog` rows whose target is the
  * order.
  *
- * Two lifecycle steps have no timestamp of their own: a claim/accept made from
- * the load board (only an accepted **offer** records `respondedAt`), and a
- * cancellation, logged at the order's `updatedAt` — its last write — and
- * marked as such.
+ * Claim, accept and cancel are logged at `claimedAt` / `acceptedAt` /
+ * `cancelledAt`, stamped by the transition itself. Orders from before those
+ * columns existed have none: their claim/accept is only visible through an
+ * accepted offer's `respondedAt`, and their cancellation falls back to the
+ * order's `updatedAt` — its last write — marked as such.
  */
 export function buildOrderLog(source: OrderLogSource): OrderLogEntry[] {
   const { order, payment } = source;
@@ -562,6 +616,19 @@ export function buildOrderLog(source: OrderLogSource): OrderLogEntry[] {
     add("load.hidden_by_carrier", rejection.createdAt, [["by", rejection.by]]);
   }
 
+  add("order.claimed", order.claimedAt, [
+    ["company", order.companyName],
+    // A driver's own claim is also the acceptance (same instant); a company
+    // claim has no driver yet.
+    [
+      "driver",
+      order.acceptedAt?.getTime() === order.claimedAt?.getTime()
+        ? order.driverZomoId
+        : null,
+    ],
+  ]);
+  add("order.accepted", order.acceptedAt, [["driver", order.driverZomoId]]);
+
   add("trip.started", order.inTransitAt);
   add("document.provider_locked", source.serviceSnapshotLockedAt);
 
@@ -576,7 +643,9 @@ export function buildOrderLog(source: OrderLogSource): OrderLogEntry[] {
     ["waitingMinutes", order.waitingMinutes],
   ]);
 
-  if (order.status === "CANCELLED") {
+  if (order.cancelledAt) {
+    add("order.cancelled", order.cancelledAt);
+  } else if (order.status === "CANCELLED") {
     add("order.cancelled", order.updatedAt, [
       ["note", "time of the order's last update"],
     ]);

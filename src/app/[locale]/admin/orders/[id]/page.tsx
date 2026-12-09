@@ -4,12 +4,12 @@ import { getFormatter, getTranslations } from "next-intl/server";
 
 import { Link } from "@/i18n/navigation";
 import {
-  ADMIN_ORDER_STATUS_KEYS,
+  ORDER_MANAGEMENT_STATUS_KEYS,
   ADMIN_ORDER_STATUS_TONE,
   CHASSIS_TYPE_KEYS,
   CLIENT_ACCOUNT_TYPE_KEYS,
   ORDER_MANAGEMENT_PAYMENT_METHOD_KEYS,
-  PAYMENT_STATUS_KEYS,
+  ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS,
   formatGel,
 } from "@/components/admin/orders/order-format";
 import { serviceLevelLabel } from "@/components/orders-format";
@@ -183,6 +183,9 @@ export default async function AdminOrderDetailPage({
       status: true,
       createdAt: true,
       updatedAt: true,
+      claimedAt: true,
+      acceptedAt: true,
+      cancelledAt: true,
       scheduledAt: true,
       pickupWindowStart: true,
       pickupWindowEnd: true,
@@ -253,6 +256,8 @@ export default async function AdminOrderDetailPage({
       commissionRate: true,
       driverPayout: true,
       overtimeDriverPayout: true,
+      helperPayout: true,
+      assemblyPayout: true,
       paymentMethodType: true,
       paymentType: true,
       invoiceSentAt: true,
@@ -422,7 +427,7 @@ export default async function AdminOrderDetailPage({
 
   const money = adminOrderMoney(order);
   const contact = adminOrderContact(order);
-  const statusLabel = tRoot(ADMIN_ORDER_STATUS_KEYS[order.status]);
+  const statusLabel = tRoot(ORDER_MANAGEMENT_STATUS_KEYS[order.status]);
   const typeLabel = tRoot(`admin.clientPaymentType.${order.paymentType}`);
 
   // Driver info.
@@ -449,7 +454,12 @@ export default async function AdminOrderDetailPage({
 
   const attempts = adminPaymentAttempts(order);
   const log = buildOrderLog({
-    order: { ...order, paidAmount: money.paidAmount },
+    order: {
+      ...order,
+      paidAmount: money.paidAmount,
+      driverZomoId,
+      companyName: order.company?.companyName ?? null,
+    },
     payment: order.payment,
     offers: order.loadOffers.map((offer) => ({
       ...offer,
@@ -580,7 +590,11 @@ export default async function AdminOrderDetailPage({
               label={t("paymentStatus")}
               value={
                 order.payment
-                  ? tRoot(PAYMENT_STATUS_KEYS[order.payment.status])
+                  ? tRoot(
+                      ORDER_MANAGEMENT_PAYMENT_STATUS_KEYS[
+                        order.payment.status
+                      ],
+                    )
                   : t("noPayment")
               }
             />
@@ -623,23 +637,12 @@ export default async function AdminOrderDetailPage({
           ) : null}
         </Section>
 
-        {/* 2. Amount info */}
+        {/* 2. Amount info: what the client paid, then the driver cost. */}
         <Section title={t("amountInfo")}>
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {t("clientPaid")}
+          </h3>
           <dl className="divide-y divide-border tabular-nums">
-            <Field
-              always
-              label={t("paidAmount")}
-              value={
-                <span className="font-semibold">
-                  {formatGel(money.paidAmount)}
-                </span>
-              }
-            />
-            <Field
-              always
-              label={t("discount")}
-              value={formatGel(money.discount)}
-            />
             <Field
               always
               label={t("transportation")}
@@ -651,20 +654,31 @@ export default async function AdminOrderDetailPage({
               label={t("additionalService")}
               value={formatGel(money.additionalService)}
             />
+            {money.surcharge > 0 ? (
+              <Field
+                label={t("prioritySurcharge")}
+                value={formatGel(money.surcharge)}
+              />
+            ) : null}
             <Field
               always
-              label={t("transportationPrice")}
-              value={formatGel(money.transportationPrice)}
+              label={t("discount")}
+              value={
+                money.discount > 0
+                  ? `−${formatGel(money.discount)}`
+                  : formatGel(0)
+              }
             />
+            {money.overtime > 0 ? (
+              <Field
+                label={t("overtimeHistoric")}
+                value={formatGel(money.overtime)}
+              />
+            ) : null}
             <Field
               always
-              label={t("commissionAmount")}
-              value={formatGel(money.feeAmount)}
-            />
-            <Field
-              always
-              label={t("platformCommission")}
-              value={percent(money.commissionRate)}
+              label={t("zomoFee")}
+              value={`${formatGel(money.feeAmount)} (${percent(money.commissionRate)})`}
             />
             <Field
               always
@@ -672,8 +686,56 @@ export default async function AdminOrderDetailPage({
               value={`${formatGel(money.vatAmount)} (${vatPercent(money.vatRate)}%)`}
             />
             <Field
-              label={tOrders("driverPayout")}
-              value={formatGel(money.driverEarnings)}
+              always
+              label={t("totalPaid")}
+              value={
+                <span className="font-semibold">
+                  {formatGel(money.paidAmount)}
+                </span>
+              }
+            />
+          </dl>
+          <h3 className="pt-3 text-sm font-medium text-muted-foreground">
+            {t("driverSide")}
+          </h3>
+          <dl className="divide-y divide-border tabular-nums">
+            <Field
+              always
+              label={t("driverTransportPayout")}
+              value={formatGel(money.driverTransport)}
+            />
+            <Field
+              always
+              label={t("driverHelperPayout")}
+              value={
+                money.driverHelper === null
+                  ? t("notStoredSeparately")
+                  : formatGel(money.driverHelper)
+              }
+            />
+            <Field
+              always
+              label={t("driverAdditionalServicePayout")}
+              value={
+                money.driverAdditionalService === null
+                  ? t("notStoredSeparately")
+                  : formatGel(money.driverAdditionalService)
+              }
+            />
+            {money.driverOvertime > 0 ? (
+              <Field
+                label={t("overtimeHistoric")}
+                value={formatGel(money.driverOvertime)}
+              />
+            ) : null}
+            <Field
+              always
+              label={t("totalDriverCost")}
+              value={
+                <span className="font-semibold">
+                  {formatGel(money.totalDriverCost)}
+                </span>
+              }
             />
           </dl>
         </Section>
@@ -967,14 +1029,20 @@ export default async function AdminOrderDetailPage({
           t("identifier"),
           t("status"),
           t("createdAt"),
+          t("claimedAt"),
+          t("acceptedAt"),
           t("completedAt"),
+          t("cancelledAt"),
         ]}
         rows={[
           [
             order.reference,
             statusLabel,
             formatAdminDateTime(order.createdAt),
+            formatAdminDateTime(order.claimedAt),
+            formatAdminDateTime(order.acceptedAt),
             formatAdminDateTime(order.completedAt),
+            formatAdminDateTime(order.cancelledAt),
           ],
         ]}
         empty=""
