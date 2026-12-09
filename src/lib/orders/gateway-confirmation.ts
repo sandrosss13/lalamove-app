@@ -56,11 +56,11 @@ export type GatewayConfirmationOutcome =
  * (`./payment-settlement`, which re-exports it), and the only writer of
  * `Payment.gatewayConfirmedAt`.
  *
- * **No card gateway is integrated.** The one application caller today is
- * `markInvoicePaid` (`./invoice-payment`): staff recording an invoice order's
- * bank transfer ("Mark invoice paid" in admin) confirm it here under the
- * gateway name `"invoice"`. Besides that, the local-only
- * `scripts/simulate-gateway-payment.ts` calls it. When a card provider is chosen, its verified webhook (or the capture call's
+ * **No gateway is integrated, so nothing in the application calls this**; the
+ * one caller today is the local-only `scripts/simulate-gateway-payment.ts`.
+ * (An invoice order is never confirmed here: it credits the driver on
+ * completion, and "Mark invoice paid" only records the company's transfer —
+ * see `markInvoicePaid`.) When a provider is chosen, its verified webhook (or the capture call's
  * success path) calls this once the money is captured, and that is the whole
  * integration as far as driver wallets are concerned: this function then asks
  * `creditWalletForOrder` to credit the job, which it does if the order is

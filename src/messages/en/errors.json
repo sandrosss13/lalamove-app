@@ -665,6 +665,7 @@
   },
   "adminOrderInvoice": {
     "notAnInvoiceOrder": "This order is not paid by invoice.",
+    "orderCancelled": "This order is cancelled, so its invoice cannot be marked paid.",
     "cannotResendInThisStatus": "The invoice can only be sent for a booked, not cancelled order.",
     "referenceTooLong": "The reference must be {max} characters or fewer.",
     "invoiceNotSent": "The invoice was not sent ({reason})."

@@ -108,6 +108,9 @@ export type WalletCreditOutcome =
  * - `confirmGatewayPayment` (`src/lib/orders/payment-settlement.ts`), after
  *   the gateway confirmation commits.
  *
+ * An invoice order needs no confirmation (`walletCreditDecisionFor`, rule 2),
+ * so it is always credited by the first of these, at completion.
+ *
  * Safe to call any number of times, concurrently, for any order:
  *
  * - it runs under the order's row lock, so two calls for one order run in turn;
@@ -138,6 +141,7 @@ export async function creditWalletForOrder(
       select: {
         status: true,
         paymentMethodType: true,
+        paymentType: true,
         companyId: true,
         driverClaimedAs: true,
         driverClaimCompanyId: true,
@@ -157,6 +161,8 @@ export async function creditWalletForOrder(
       orderStatus: order.status,
       paymentMethodType: order.paymentMethodType,
       gatewayConfirmed: (order.payment?.gatewayConfirmedAt ?? null) !== null,
+      // An invoice order credits on completion without a confirmation.
+      paymentType: order.paymentType,
       orderCompanyId: order.companyId,
       // The capacity recorded at the claim — not the roster as it stands now,
       // which may have changed since. See `walletCreditDecisionFor`.

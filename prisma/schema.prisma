@@ -229,8 +229,9 @@ enum ClientAccountType {
 ///   (`POST /api/orders/[id]/pay`), by card or — business only — pay later.
 /// - `INVOICE` — the client books without a card step: the order goes to
 ///   drivers the moment it is created, the order-details PDF is emailed as the
-///   invoice, and staff record the bank transfer with "Mark invoice paid" on
-///   the admin order page. Only a zomo admin can switch a client to it
+///   invoice, the company pays it by bank transfer after delivery, and staff
+///   record that transfer with "Mark invoice paid" on the admin order page.
+///   The driver is credited at completion and never waits for it. Only a zomo admin can switch a client to it
 ///   (`PATCH /api/admin/users/clients/[userId]/payment-type`), and only a
 ///   `BUSINESS` client can hold it — see `src/lib/orders/invoice-rules.ts`.
 enum ClientPaymentType {
@@ -2049,10 +2050,11 @@ model Order {
   ///
   /// An `INVOICE` order is created with `paymentMethodType: BANK_TRANSFER` and
   /// a `PENDING` `Payment` (provider `"invoice"`) and is settled to `PENDING`
-  /// at once — no checkout. `POST /api/orders/[id]/pay` refuses it. "Mark
-  /// invoice paid" in admin is its funds-received event: it confirms the
-  /// payment through `confirmGatewayPayment` under the gateway name
-  /// `"invoice"`, which is what lets the job credit the driver's wallet
+  /// at once — no checkout. `POST /api/orders/[id]/pay` refuses it. Invoice
+  /// is post-payment: the job credits the driver's wallet on completion with
+  /// no gateway confirmation (`walletCreditDecisionFor`, rule 2). "Mark
+  /// invoice paid" in admin only records the company's transfer — `Payment`
+  /// `PAID`, `paidAt`, bank reference — with no wallet effect
   /// (`markInvoicePaid`, `src/lib/orders/invoice-payment.ts`).
   paymentType ClientPaymentType @default(REGULAR)
   /// When the invoice email (the order confirmation with the order-details PDF
@@ -3037,13 +3039,12 @@ model Payment {
   updatedAt         DateTime      @updatedAt
 
   /// **Funds confirmed received by a payment gateway** — the only fact that
-  /// lets a job credit a driver's wallet. Deliberately distinct from `status`
+  /// lets a card job credit a driver's wallet. Deliberately distinct from `status`
   /// and `provider`: with no gateway integrated, `POST /api/orders/[id]/pay`
   /// writes `PAID` for a card without charging anything and `provider: "none"`,
   /// so neither proves money arrived. Null on every card row until a real
-  /// gateway exists. The one confirmation the app writes today is an invoice
-  /// order's: "Mark invoice paid" in admin confirms it under the gateway name
-  /// `"invoice"` with the order id as the reference (`markInvoicePaid`).
+  /// gateway exists. An invoice order's payment is never confirmed here: it
+  /// credits the driver on completion without one (`walletCreditDecisionFor`).
   /// Written by exactly one function, `confirmGatewayPayment`
   /// (`src/lib/orders/payment-settlement.ts`), and never directly by a route.
   gatewayConfirmedAt DateTime?

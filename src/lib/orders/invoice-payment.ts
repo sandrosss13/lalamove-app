@@ -2,23 +2,16 @@
 // bundle. Fails the build loudly if a client component ever imports it.
 import "server-only";
 
-import { ClientPaymentType, PaymentStatus } from "@prisma/client";
+import { OrderStatus, PaymentStatus } from "@prisma/client";
 
-import { confirmGatewayPayment } from "@/lib/orders/gateway-confirmation";
-import {
-  INVOICE_GATEWAY_NAME,
-  invoiceGatewayReference,
-} from "@/lib/orders/invoice-rules";
+import { markInvoicePaidRefusal } from "@/lib/orders/invoice-rules";
 import { prisma } from "@/lib/prisma";
-import type { WalletCreditOutcome } from "@/lib/wallet/ledger";
 
 export type MarkInvoicePaidOutcome =
   | {
       kind: "PAID";
       /** True when the invoice had already been marked paid before this call. */
       alreadyPaid: boolean;
-      /** What the driver's wallet did with the job (`creditWalletForOrder`). */
-      credit: WalletCreditOutcome;
     }
   | {
       kind: "REFUSED";
@@ -26,34 +19,29 @@ export type MarkInvoicePaidOutcome =
         | "ORDER_NOT_FOUND"
         /** A regular order: it is paid at checkout, never by invoice. */
         | "NOT_INVOICE"
+        /** A cancelled order: there is nothing to pay. */
+        | "ORDER_CANCELLED"
         /** No `Payment` row — cannot happen for an order booked as INVOICE. */
         | "PAYMENT_NOT_FOUND";
     };
 
 /**
- * Records that the client's bank transfer for an **invoice order** has arrived
- * — the "Mark invoice paid" action on the admin order page, and the invoice
- * order's equivalent of a card gateway's capture.
+ * Records that the company's bank transfer for an **invoice order** has
+ * arrived — the "Mark invoice paid" action on the admin order page.
  *
- * It *is* a gateway confirmation, recorded through `confirmGatewayPayment`
- * under the gateway name `"invoice"` with the order id as the reference
- * (`invoiceGatewayReference`). Reusing that seam rather than writing a second
- * settlement path is the point: `confirmGatewayPayment` is what asks
- * `creditWalletForOrder` to credit the driver, and
- * `POST /api/orders/[id]/complete` asks the same function after completion —
- * so the driver is credited by whichever of "marked paid" and "completed"
- * happens second, exactly once (the ledger's `(orderId, type)` unique index),
- * the same as for a card. Invoice orders carry `paymentMethodType:
- * BANK_TRANSFER`, which the wallet rule treats like a card, not like cash.
+ * **Bookkeeping only.** An invoice is post-payment: the driver is credited
+ * when the job is completed (`walletCreditDecisionFor`, rule 2), whether or
+ * not the company has paid yet, so this has no wallet effect and is not a
+ * gateway confirmation (`Payment.gatewayConfirmedAt`, `gatewayName` and
+ * `gatewayReference` are left untouched).
  *
- * Then the `Payment` row is brought in line for every reader that looks at
- * `status`: `PAID`, `paidAt` = the confirmation time, and the bank `reference`
- * staff typed (if any) in `providerPaymentId`. Conditional on the row still
- * being `PENDING`, so a repeat press never overwrites the first reference or
- * time; a crash between the two writes is repaired by pressing again.
+ * It sets the `Payment` row to `PAID`, `paidAt` = now (or `paidAt`), and the
+ * bank `reference` staff typed (if any) in `providerPaymentId`. The write is
+ * conditional on the row not being `PAID` yet and the order not being
+ * `CANCELLED`, so a repeat press is `alreadyPaid` and never overwrites the
+ * first reference or time, and a cancellation racing the press wins.
  *
- * Throws only on a database failure — the confirmation and the credit are
- * both idempotent, so the caller can simply retry.
+ * Throws only on a database failure.
  */
 export async function markInvoicePaid(input: {
   orderId: string;
@@ -64,57 +52,55 @@ export async function markInvoicePaid(input: {
 
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { paymentType: true, payment: { select: { id: true } } },
+    select: {
+      paymentType: true,
+      status: true,
+      payment: { select: { id: true } },
+    },
   });
 
   if (!order) {
     return { kind: "REFUSED", reason: "ORDER_NOT_FOUND" };
   }
 
-  if (order.paymentType !== ClientPaymentType.INVOICE) {
-    return { kind: "REFUSED", reason: "NOT_INVOICE" };
+  const refusal = markInvoicePaidRefusal(order);
+  if (refusal !== null) {
+    return { kind: "REFUSED", reason: refusal };
   }
 
   if (!order.payment) {
     return { kind: "REFUSED", reason: "PAYMENT_NOT_FOUND" };
   }
 
-  const confirmed = await confirmGatewayPayment({
-    orderId,
-    gatewayName: INVOICE_GATEWAY_NAME,
-    gatewayReference: invoiceGatewayReference(orderId),
-    confirmedAt: input.paidAt ?? new Date(),
-  });
-
-  if (confirmed.kind === "REFUSED") {
-    // The reference is the order's own id and the method BANK_TRANSFER, so
-    // only a missing row could refuse; anything else is a broken invariant.
-    if (confirmed.reason === "PAYMENT_NOT_FOUND") {
-      return { kind: "REFUSED", reason: "PAYMENT_NOT_FOUND" };
-    }
-
-    throw new Error(
-      `Invoice confirmation for order ${orderId} refused: ${confirmed.reason}`,
-    );
-  }
-
-  const payment = await prisma.payment.findUniqueOrThrow({
-    where: { orderId },
-    select: { gatewayConfirmedAt: true },
-  });
-
-  await prisma.payment.updateMany({
-    where: { orderId, status: { not: PaymentStatus.PAID } },
+  const { count } = await prisma.payment.updateMany({
+    where: {
+      orderId,
+      status: { not: PaymentStatus.PAID },
+      order: { status: { not: OrderStatus.CANCELLED } },
+    },
     data: {
       status: PaymentStatus.PAID,
-      paidAt: payment.gatewayConfirmedAt,
+      paidAt: input.paidAt ?? new Date(),
       providerPaymentId: input.reference,
     },
   });
 
-  return {
-    kind: "PAID",
-    alreadyPaid: confirmed.alreadyConfirmed,
-    credit: confirmed.credit,
-  };
+  if (count > 0) {
+    return { kind: "PAID", alreadyPaid: false };
+  }
+
+  // Nothing written: either it was already paid (a repeat press), or the
+  // order was cancelled between the read above and the write.
+  const now = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { status: true, payment: { select: { status: true } } },
+  });
+
+  if (now.payment?.status === PaymentStatus.PAID) {
+    return { kind: "PAID", alreadyPaid: true };
+  }
+
+  return now.status === OrderStatus.CANCELLED
+    ? { kind: "REFUSED", reason: "ORDER_CANCELLED" }
+    : { kind: "REFUSED", reason: "PAYMENT_NOT_FOUND" };
 }

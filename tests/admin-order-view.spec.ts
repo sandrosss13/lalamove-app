@@ -267,7 +267,8 @@ test.describe("adminPaymentAttempts", () => {
         status: "PENDING",
         provider: "invoice",
         providerPaymentId: "TRF-1",
-        gatewayReference: "ord_1",
+        // Never gateway-confirmed: no order id leaks into the external id.
+        gatewayReference: null,
         bankRrn: " 6001 ",
       },
       paymentMethodType: "BANK_TRANSFER",
@@ -278,7 +279,7 @@ test.describe("adminPaymentAttempts", () => {
       cardNumber: null,
       cardType: null,
       providerId: "invoice",
-      externalId: "TRF-1 · ord_1",
+      externalId: "TRF-1",
       bankRrn: "6001",
       cardExpiresAt: null,
     });

@@ -303,6 +303,7 @@ test.describe("when a job credits the wallet", () => {
     orderStatus: "COMPLETED",
     paymentMethodType: "CARD",
     gatewayConfirmed: true,
+    paymentType: "REGULAR",
     orderCompanyId: null,
     claimedAs: "INDEPENDENT" as DriverClaimCapacity | null,
     driver: { companyId: null },
@@ -330,6 +331,27 @@ test.describe("when a job credits the wallet", () => {
     expect(
       walletCreditDecisionFor({ ...creditable, gatewayConfirmed: false }),
     ).toEqual({ kind: "SKIP", reason: "NOT_GATEWAY_CONFIRMED" });
+  });
+
+  test("an invoice job credits on completion without a confirmation", () => {
+    // Invoice is post-payment: the company pays after delivery and the driver
+    // does not wait for it.
+    expect(
+      walletCreditDecisionFor({
+        ...creditable,
+        paymentMethodType: "BANK_TRANSFER",
+        paymentType: "INVOICE",
+        gatewayConfirmed: false,
+      }),
+    ).toEqual({ kind: "CREDIT" });
+    expect(
+      walletCreditDecisionFor({
+        ...creditable,
+        paymentType: "INVOICE",
+        gatewayConfirmed: false,
+        orderStatus: "IN_TRANSIT",
+      }),
+    ).toEqual({ kind: "SKIP", reason: "NOT_COMPLETED" });
   });
 
   test("a cash job never credits, even if its payment were marked confirmed", () => {

@@ -42,6 +42,7 @@ import {
   MARK_INVOICE_PAID_ROLES,
   invoicePaymentState,
   invoiceResendRefusal,
+  markInvoicePaidRefusal,
 } from "@/lib/orders/invoice-rules";
 import { stopInfoOf, stopInfoRows } from "@/lib/orders/stop-info";
 import { prisma } from "@/lib/prisma";
@@ -399,8 +400,11 @@ export default async function AdminOrderDetailPage({
   const invoiceState = invoicePaymentState(order);
   const isInvoice = invoiceState !== "NOT_INVOICE";
   const { systemUserProfile } = await requireSystemUser();
+  // Not for a cancelled order (the endpoint refuses it too); any other status
+  // is fine — a company may pay before delivery.
   const canMarkInvoicePaid =
     invoiceState === "AWAITING" &&
+    markInvoicePaidRefusal(order) === null &&
     hasAdminRole(systemUserProfile, MARK_INVOICE_PAID_ROLES);
   const canResendInvoice = isInvoice && invoiceResendRefusal(order) === null;
 

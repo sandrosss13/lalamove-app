@@ -1,9 +1,13 @@
 /**
  * Invoice clients (`src/lib/orders/invoice-rules.ts`): who may be invoiced,
  * the payment type an order snapshots at booking, the pay route's refusal,
- * the admin request bodies and how an invoice order's payment reads. Pure —
+ * the admin request bodies, how an invoice order's payment reads, and that
+ * an invoice job credits its driver on completion. Pure —
  * no database, no server.
  */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -14,10 +18,10 @@ import {
   MARK_INVOICE_PAID_ROLES,
   MAX_INVOICE_REFERENCE_LENGTH,
   clientPaymentTypeRefusal,
-  invoiceGatewayReference,
   invoicePaymentState,
   invoiceResendRefusal,
   isClientPaymentType,
+  markInvoicePaidRefusal,
   orderPaymentTypeFor,
   parseClientPaymentTypeBody,
   parseMarkInvoicePaidBody,
@@ -133,16 +137,16 @@ test.describe("invoice payment state", () => {
     expect(
       invoicePaymentState({
         paymentType: "REGULAR",
-        payment: { gatewayConfirmedAt: new Date() },
+        payment: { status: "PAID" },
       }),
     ).toBe("NOT_INVOICE");
   });
 
-  test("awaiting until confirmed, paid after", () => {
+  test("awaiting until the payment is PAID, paid after", () => {
     expect(
       invoicePaymentState({
         paymentType: "INVOICE",
-        payment: { gatewayConfirmedAt: null },
+        payment: { status: "PENDING" },
       }),
     ).toBe("AWAITING");
     expect(invoicePaymentState({ paymentType: "INVOICE", payment: null })).toBe(
@@ -151,7 +155,7 @@ test.describe("invoice payment state", () => {
     expect(
       invoicePaymentState({
         paymentType: "INVOICE",
-        payment: { gatewayConfirmedAt: new Date("2026-12-12T10:00:00Z") },
+        payment: { status: "PAID" },
       }),
     ).toBe("PAID");
   });
@@ -181,42 +185,93 @@ test.describe("resend", () => {
   });
 });
 
-test.describe("settlement", () => {
-  test("the confirmation is recorded as the invoice gateway, keyed by order", () => {
-    expect(INVOICE_GATEWAY_NAME).toBe("invoice");
-    // Never the "no gateway" marker `confirmGatewayPayment` refuses.
-    expect(INVOICE_GATEWAY_NAME).not.toBe("none");
-    // Stable per order, so a repeat press is the same confirmation.
-    expect(invoiceGatewayReference("ord_1")).toBe(
-      invoiceGatewayReference("ord_1"),
-    );
-    expect(invoiceGatewayReference("ord_1")).not.toBe(
-      invoiceGatewayReference("ord_2"),
-    );
-  });
-
-  // An invoice order is BANK_TRANSFER; the wallet rule must credit it once it
-  // is both completed and confirmed — in either order — and never before.
-  const job = (orderStatus: string, gatewayConfirmed: boolean) =>
+test.describe("driver credit", () => {
+  // An invoice is post-payment: the company pays after delivery, so the
+  // driver is credited on completion with no gateway confirmation at all.
+  const job = (
+    orderStatus: string,
+    paymentType: "REGULAR" | "INVOICE",
+    gatewayConfirmed = false,
+  ) =>
     walletCreditDecisionFor({
       orderStatus,
       paymentMethodType: "BANK_TRANSFER",
       gatewayConfirmed,
+      paymentType,
       orderCompanyId: null,
       claimedAs: "INDEPENDENT",
       driver: { companyId: null },
     });
 
-  test("credits only when completed and marked paid", () => {
-    expect(job("IN_TRANSIT", true)).toEqual({
-      kind: "SKIP",
-      reason: "NOT_COMPLETED",
-    });
-    expect(job("COMPLETED", false)).toEqual({
+  test("an invoice job credits on completion, unconfirmed", () => {
+    expect(job("COMPLETED", "INVOICE")).toEqual({ kind: "CREDIT" });
+  });
+
+  test("never before completion, whatever the invoice's payment", () => {
+    for (const status of ["PENDING", "ACCEPTED", "IN_TRANSIT", "CANCELLED"]) {
+      expect(job(status, "INVOICE", true)).toEqual({
+        kind: "SKIP",
+        reason: "NOT_COMPLETED",
+      });
+    }
+  });
+
+  test("a regular bank-transfer job still waits for a confirmation", () => {
+    expect(job("COMPLETED", "REGULAR")).toEqual({
       kind: "SKIP",
       reason: "NOT_GATEWAY_CONFIRMED",
     });
-    expect(job("COMPLETED", true)).toEqual({ kind: "CREDIT" });
+  });
+
+  test("company and roster rules still apply to an invoice job", () => {
+    expect(
+      walletCreditDecisionFor({
+        orderStatus: "COMPLETED",
+        paymentMethodType: "BANK_TRANSFER",
+        gatewayConfirmed: false,
+        paymentType: "INVOICE",
+        orderCompanyId: "company",
+        claimedAs: "INDEPENDENT",
+        driver: { companyId: null },
+      }),
+    ).toEqual({ kind: "SKIP", reason: "COMPANY_JOB" });
+  });
+});
+
+test.describe("mark invoice paid", () => {
+  test("only an invoice order, in any status but cancelled", () => {
+    expect(
+      markInvoicePaidRefusal({ paymentType: "REGULAR", status: "COMPLETED" }),
+    ).toBe("NOT_INVOICE");
+    for (const status of [
+      "INITIATED",
+      "PENDING",
+      "CLAIMED",
+      "ACCEPTED",
+      "IN_TRANSIT",
+      "COMPLETED",
+    ]) {
+      expect(markInvoicePaidRefusal({ paymentType: "INVOICE", status })).toBe(
+        null,
+      );
+    }
+    expect(
+      markInvoicePaidRefusal({ paymentType: "INVOICE", status: "CANCELLED" }),
+    ).toBe("ORDER_CANCELLED");
+  });
+
+  test("the invoice provider is never the no-gateway marker", () => {
+    expect(INVOICE_GATEWAY_NAME).toBe("invoice");
+    expect(INVOICE_GATEWAY_NAME).not.toBe("none");
+  });
+
+  test("it has no wallet effect: no confirmation, no ledger call", () => {
+    const source = readFileSync(
+      join(process.cwd(), "src", "lib", "orders", "invoice-payment.ts"),
+      "utf8",
+    );
+    expect(source).not.toMatch(/confirmGatewayPayment\(|creditWalletForOrder/);
+    expect(source).not.toMatch(/gatewayReference\s*:/);
   });
 });
 

@@ -234,10 +234,11 @@ export async function POST(
   }
 
   // The job is done: credit the driver's wallet **if** a payment gateway has
-  // already confirmed the client's payment. No gateway is integrated, so today
-  // this credits nothing — see `walletCreditDecisionFor`. When the confirmation
-  // arrives after completion instead, `confirmGatewayPayment` makes the same
-  // call. Never throws: the completion has committed and is what this request
+  // already confirmed the client's payment — or, for an invoice order, at once:
+  // the company pays the invoice after delivery and the driver does not wait
+  // for it (see `walletCreditDecisionFor`). No card gateway is integrated, so
+  // today a card job credits nothing here. When a confirmation arrives after
+  // completion instead, `confirmGatewayPayment` makes the same call. Never throws: the completion has committed and is what this request
   // reports, and the credit is idempotent, so a failure here is recoverable.
   await creditWalletForOrderSafely(id);
 

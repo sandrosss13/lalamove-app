@@ -302,7 +302,13 @@ export type DriverClaimCapacity = "INDEPENDENT" | "ROSTER";
  *
  * 1. The order is `COMPLETED`.
  * 2. Its payment is **gateway-confirmed** (`Payment.gatewayConfirmedAt`) — not
- *    merely `PAID`, which today is written without any charge.
+ *    merely `PAID`, which today is written without any charge — **or it is an
+ *    invoice order** (`Order.paymentType: INVOICE`). An invoice is
+ *    post-payment: the company pays it by bank transfer after delivery, and
+ *    the driver is not made to wait for that. So an invoice job credits on
+ *    completion alone; "Mark invoice paid" only records the company's payment
+ *    and has no wallet effect (`markInvoicePaid`). This is the only place the
+ *    invoice exception exists.
  * 3. It was not a cash job. Cash is settled between client and driver and
  *    stays out of the wallet entirely, in both directions.
  * 4. It has a driver with a profile.
@@ -337,6 +343,8 @@ export function walletCreditDecisionFor(job: {
   orderStatus: string;
   paymentMethodType: string | null;
   gatewayConfirmed: boolean;
+  /** `Order.paymentType` — `"REGULAR"` or `"INVOICE"`. See rule 2. */
+  paymentType: string;
   orderCompanyId: string | null;
   /** `Order.driverClaimedAs`; `null` for a job claimed before it was recorded. */
   claimedAs: DriverClaimCapacity | null;
@@ -347,7 +355,13 @@ export function walletCreditDecisionFor(job: {
     return { kind: "SKIP", reason: "NOT_COMPLETED" };
   }
 
-  if (!job.gatewayConfirmed) {
+  // Rule 2. An invoice order needs no gateway confirmation: the company pays
+  // the invoice after delivery, and the driver is paid on completion, exactly
+  // like a card job whose money is already confirmed.
+  const moneyConfirmed =
+    job.gatewayConfirmed || job.paymentType === "INVOICE";
+
+  if (!moneyConfirmed) {
     return { kind: "SKIP", reason: "NOT_GATEWAY_CONFIRMED" };
   }
 

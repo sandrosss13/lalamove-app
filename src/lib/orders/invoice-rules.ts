@@ -14,10 +14,13 @@
  *    `"invoice"` provider and goes to drivers at once — no checkout — and the
  *    confirmation email goes out with the order-details PDF attached as the
  *    invoice. `POST /api/orders/[id]/pay` refuses it (`payRouteRefusesOrder`).
- * 3. Staff press "Mark invoice paid" once the bank transfer arrives
- *    (`parseMarkInvoicePaidBody`, `markInvoicePaid`), which confirms the payment
- *    under `INVOICE_GATEWAY_NAME` — the funds-received event that credits the
- *    driver, whether the job completes before or after it.
+ * 3. An invoice is **post-payment**: the company pays it after delivery. The
+ *    driver is credited when the job is completed, exactly like a card job,
+ *    and never waits for the company (`walletCreditDecisionFor`, rule 2).
+ * 4. Staff press "Mark invoice paid" once the bank transfer arrives
+ *    (`markInvoicePaidRefusal`, `parseMarkInvoicePaidBody`,
+ *    `markInvoicePaid`). That only records the company's payment — `Payment`
+ *    `PAID`, `paidAt`, the bank reference — and has no wallet effect.
  */
 
 /** Mirrors the Prisma enum `ClientPaymentType`. */
@@ -38,29 +41,21 @@ export function isClientPaymentType(
 }
 
 /**
- * `Payment.provider` on an invoice order, and the gateway name its "Mark
- * invoice paid" confirmation is recorded under (`Payment.gatewayName`).
+ * `Payment.provider` on an invoice order. An invoice payment is never
+ * gateway-confirmed (`Payment.gatewayName`/`gatewayReference` stay `null`):
+ * the bank transfer reference staff type is kept in
+ * `Payment.providerPaymentId`, free text, because one transfer may pay
+ * several invoices.
  */
 export const INVOICE_GATEWAY_NAME = "invoice";
 
 /**
- * The `Payment.gatewayReference` an invoice confirmation is recorded with: the
- * order's own id. Unique per order (the `(gatewayName, gatewayReference)`
- * index can never refuse it), and the same on a repeat press, so marking an
- * invoice paid twice is the "already confirmed" success and never a second
- * confirmation. The bank's own transfer reference is kept apart, in
- * `Payment.providerPaymentId`, because one transfer may pay several invoices.
- */
-export function invoiceGatewayReference(orderId: string): string {
-  return orderId;
-}
-
-/**
  * Staff roles (`AdminRole`) that may press "Mark invoice paid". SUPER_ADMIN
- * only: it is the event that releases the job's money to the driver's wallet,
- * and of the roles that can open an order (SUPER_ADMIN, SUPPORT,
- * USER_MANAGER) only SUPER_ADMIN otherwise moves money — the finance
- * endpoints add FINANCE_MANAGER, which cannot open the order pages.
+ * only: it records that a company's money has arrived — a finance fact — and
+ * of the roles that can open an order (SUPER_ADMIN, SUPPORT, USER_MANAGER)
+ * only SUPER_ADMIN otherwise deals with money; the finance endpoints add
+ * FINANCE_MANAGER, which cannot open the order pages. (It moves no money
+ * itself: the driver was or will be credited at completion.)
  */
 export const MARK_INVOICE_PAID_ROLES = ["SUPER_ADMIN"] as const;
 
@@ -142,6 +137,22 @@ export function parseClientPaymentTypeBody(
 }
 
 /**
+ * Why "Mark invoice paid" is refused for an order, or `null` when it is
+ * allowed: only an invoice order, and never a cancelled one (there is nothing
+ * to pay). Any other status is allowed — a company may pay before delivery.
+ */
+export function markInvoicePaidRefusal(order: {
+  paymentType: ClientPaymentTypeValue;
+  status: string;
+}): "NOT_INVOICE" | "ORDER_CANCELLED" | null {
+  if (order.paymentType !== "INVOICE") {
+    return "NOT_INVOICE";
+  }
+
+  return order.status === "CANCELLED" ? "ORDER_CANCELLED" : null;
+}
+
+/**
  * The body of `POST /api/admin/orders/[id]/invoice/mark-paid`: an optional
  * bank transfer `reference` — trimmed, blank meaning none, at most
  * `MAX_INVOICE_REFERENCE_LENGTH` characters. An absent or empty body is a
@@ -184,22 +195,22 @@ export function parseMarkInvoicePaidBody(
  *
  * - `NOT_INVOICE` — a regular order; the invoice block is not shown.
  * - `AWAITING` — invoiced, no funds recorded yet.
- * - `PAID` — "Mark invoice paid" has confirmed it (`gatewayConfirmedAt`).
+ * - `PAID` — "Mark invoice paid" has recorded the company's transfer
+ *   (`Payment.status` `PAID`).
  *
- * Read off the gateway confirmation rather than `Payment.status`, because the
- * confirmation is the fact that settles the driver.
+ * Says nothing about the driver, who is credited at completion either way.
  */
 export type InvoicePaymentState = "NOT_INVOICE" | "AWAITING" | "PAID";
 
 export function invoicePaymentState(order: {
   paymentType: ClientPaymentTypeValue;
-  payment: { gatewayConfirmedAt: Date | string | null } | null;
+  payment: { status: string } | null;
 }): InvoicePaymentState {
   if (order.paymentType !== "INVOICE") {
     return "NOT_INVOICE";
   }
 
-  return order.payment?.gatewayConfirmedAt ? "PAID" : "AWAITING";
+  return order.payment?.status === "PAID" ? "PAID" : "AWAITING";
 }
 
 /** Statuses an order can be in when its invoice is worth (re)sending. */

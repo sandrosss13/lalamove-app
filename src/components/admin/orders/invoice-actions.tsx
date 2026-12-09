@@ -31,8 +31,10 @@ async function readErrorMessage(
  * The two staff actions on an **invoice order** (admin order page):
  *
  * - **Mark invoice paid** — with an optional bank transfer reference
- *   (`POST /api/admin/orders/[id]/invoice/mark-paid`). Shown only while the
- *   invoice is unpaid, and only to roles that may press it.
+ *   (`POST /api/admin/orders/[id]/invoice/mark-paid`). Records the company's
+ *   transfer only — the driver is credited at completion regardless. Shown
+ *   only while the invoice is unpaid and the order not cancelled, and only to
+ *   roles that may press it.
  * - **Resend invoice** — emails the invoice PDF to the client again
  *   (`POST /api/admin/orders/[id]/invoice/resend`), waiting for the answer.
  *
@@ -45,7 +47,7 @@ export function InvoiceActions({
   canResend,
 }: {
   orderId: string;
-  /** Unpaid, and the viewer's role may mark it paid. */
+  /** Unpaid, not cancelled, and the viewer's role may mark it paid. */
   canMarkPaid: boolean;
   /** The order is in a status an invoice can be sent for. */
   canResend: boolean;
