@@ -119,6 +119,7 @@ function driverAssigned(locale: AppLocale): DriverAssignedData {
     vehicleLabel: "Van · up to 1.5 t",
     vehicle: { make: "Ford", model: "Transit", plate: "AB-123-CD" },
     companyName: "Kartli Logistics",
+    driver: null,
   };
 }
 
@@ -328,6 +329,19 @@ test.describe("English copy", () => {
     expect(email.text).toContain("pay only through zomo");
     expect(email.html).toContain("letter-spacing:0.12em");
     expect(email.html).toContain("#e8f0fa");
+    expect(email.text).not.toContain("Personal number");
+  });
+
+  test("DRIVER_ASSIGNED to a business client shows the driver", () => {
+    const email = render({
+      ...driverAssigned("en"),
+      driver: { fullName: "Levan Beridze", idNumber: "01001012345" },
+    });
+
+    expect(email.text).toContain("Driver: Levan Beridze");
+    expect(email.text).toContain("Personal number: 01001012345");
+    expect(email.html).toContain(">Levan Beridze</td>");
+    expect(email.html).toContain(">01001012345</td>");
   });
 
   test("ORDER_DELIVERED", () => {

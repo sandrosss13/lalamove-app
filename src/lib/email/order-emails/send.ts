@@ -53,7 +53,7 @@ const ORDER_EMAIL_SELECT = {
     select: {
       email: true,
       deactivatedAt: true,
-      clientProfile: { select: { firstName: true } },
+      clientProfile: { select: { firstName: true, accountType: true } },
     },
   },
   guestEmail: true,
@@ -86,6 +86,14 @@ const ORDER_EMAIL_SELECT = {
   completedAt: true,
   receivedBy: true,
   vehicle: { select: { make: true, model: true, plateNumber: true } },
+  driver: {
+    select: {
+      name: true,
+      driverProfile: {
+        select: { firstName: true, lastName: true, idNumber: true },
+      },
+    },
+  },
   vehicleTypeSpec: { select: { code: true, label: true } },
   company: { select: { companyName: true } },
   driverClaimCompanyId: true,

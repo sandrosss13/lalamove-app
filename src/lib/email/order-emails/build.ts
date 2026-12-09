@@ -39,7 +39,11 @@ export type OrderEmailSource = {
   client: {
     email: string;
     deactivatedAt: Date | null;
-    clientProfile: { firstName: string | null } | null;
+    clientProfile: {
+      firstName: string | null;
+      /** BUSINESS clients also see the driver's name and personal number. */
+      accountType?: "INDIVIDUAL" | "BUSINESS" | null;
+    } | null;
   } | null;
   guestEmail: string | null;
   guestFirstName: string | null;
@@ -85,6 +89,16 @@ export type OrderEmailSource = {
     make: string | null;
     model: string | null;
     plateNumber: string | null;
+  } | null;
+
+  /** The assigned driver; read only for DRIVER_ASSIGNED to a BUSINESS client. */
+  driver?: {
+    name: string | null;
+    driverProfile: {
+      firstName: string | null;
+      lastName: string | null;
+      idNumber: string | null;
+    } | null;
   } | null;
 };
 
@@ -245,6 +259,34 @@ export function overtimeGel(
   return roundGel(source.overtimeFee + source.helperOvertimeFee);
 }
 
+/**
+ * The driver block of DRIVER_ASSIGNED: only for a registered BUSINESS client,
+ * and only when there is a name or a personal number to show. Name is the
+ * driver profile's first + last name, else the account name.
+ */
+export function assignedDriverForClient(
+  source: Pick<OrderEmailSource, "clientId" | "client" | "driver">,
+): { fullName: string | null; idNumber: string | null } | null {
+  if (
+    source.clientId === null ||
+    source.client?.clientProfile?.accountType !== "BUSINESS" ||
+    !source.driver
+  ) {
+    return null;
+  }
+
+  const profile = source.driver.driverProfile;
+  const fullName =
+    nonEmpty(
+      [nonEmpty(profile?.firstName), nonEmpty(profile?.lastName)]
+        .filter(Boolean)
+        .join(" "),
+    ) ?? nonEmpty(source.driver.name);
+  const idNumber = nonEmpty(profile?.idNumber);
+
+  return fullName || idNumber ? { fullName, idNumber } : null;
+}
+
 function stop(
   address: string,
   floor: number,
@@ -335,6 +377,7 @@ export function buildOrderEmailData(
           plate: nonEmpty(source.vehicle?.plateNumber),
         },
         companyName: nonEmpty(input.companyName),
+        driver: assignedDriverForClient(source),
       };
     case "ORDER_DELIVERED":
       if (!source.completedAt) {

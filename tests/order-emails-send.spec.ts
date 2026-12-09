@@ -403,6 +403,75 @@ test.describe("buildOrderEmailData", () => {
     });
   });
 
+  test("DRIVER_ASSIGNED: business client sees the driver's name and personal number", () => {
+    const data = buildOrderEmailData({
+      ...common,
+      kind: "DRIVER_ASSIGNED",
+      source: source({
+        client: {
+          email: "ops@acme.ge",
+          deactivatedAt: null,
+          clientProfile: { firstName: null, accountType: "BUSINESS" },
+        },
+        driver: {
+          name: "Account Name",
+          driverProfile: {
+            firstName: " Levan ",
+            lastName: "Beridze",
+            idNumber: "01001012345",
+          },
+        },
+      }),
+    });
+
+    expect(data).toMatchObject({
+      driver: { fullName: "Levan Beridze", idNumber: "01001012345" },
+    });
+  });
+
+  test("DRIVER_ASSIGNED: business driver falls back to the account name", () => {
+    const data = buildOrderEmailData({
+      ...common,
+      kind: "DRIVER_ASSIGNED",
+      source: source({
+        client: {
+          email: "ops@acme.ge",
+          deactivatedAt: null,
+          clientProfile: { firstName: null, accountType: "BUSINESS" },
+        },
+        driver: { name: "Levan B.", driverProfile: null },
+      }),
+    });
+
+    expect(data).toMatchObject({
+      driver: { fullName: "Levan B.", idNumber: null },
+    });
+  });
+
+  test("DRIVER_ASSIGNED: individual client gets no driver details", () => {
+    const data = buildOrderEmailData({
+      ...common,
+      kind: "DRIVER_ASSIGNED",
+      source: source({
+        client: {
+          email: "nino@example.com",
+          deactivatedAt: null,
+          clientProfile: { firstName: "Nino", accountType: "INDIVIDUAL" },
+        },
+        driver: {
+          name: "Levan",
+          driverProfile: {
+            firstName: "Levan",
+            lastName: "Beridze",
+            idNumber: "01001012345",
+          },
+        },
+      }),
+    });
+
+    expect(data).toMatchObject({ driver: null });
+  });
+
   test("DRIVER_ASSIGNED: vehicle, plate and company — no driver", () => {
     const data = buildOrderEmailData({
       ...common,
@@ -417,9 +486,7 @@ test.describe("buildOrderEmailData", () => {
       vehicle: { make: "Ford", model: "Transit", plate: "AA-123-BB" },
       companyName: "Fast Cargo LLC",
     });
-    expect(
-      Object.keys(data ?? {}).filter((key) => /driver/i.test(key)),
-    ).toEqual([]);
+    expect(data).toMatchObject({ driver: null });
   });
 
   test("DRIVER_ASSIGNED with no vehicle or company", () => {
